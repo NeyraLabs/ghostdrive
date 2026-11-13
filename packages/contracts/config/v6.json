@@ -1,0 +1,84 @@
+{
+  "$comment": "Suite v6: v5's supply, pools, curve, faucet, Safe and vanity, with three changes. Staking is LockStaking (terms of 30/60/90/369 days at 1.0/1.25/1.5/2.5x, real-yield rewards streamed over 7 days, early-exit fee 3.69% x the share of the term left); the fee split pays stakers 50%, the treasury 30% and liquidity 20%; the Governor's proposal threshold is 36.9 stDRIVE (369 on mainnet); the 1% float goes into a Uniswap v3 tDRIVE/USDC pool (Circle's USDC on Base Sepolia) instead of tDRIVE/WETH. Loaded by loadSuiteConfigV6.",
+  "profile": "v6",
+  "supplyDrive": "369000000",
+  "pools": {
+    "utilityMining": 81000,
+    "knowledgeMining": 9000,
+    "community": 2690,
+    "faucet": 1000,
+    "liquidity": 1000,
+    "treasury": 3690,
+    "devInfra": 810,
+    "earlyContributors": 810
+  },
+  "faucet": {
+    "$comment": "Test DRIVE per wallet per interval (36.9 a day); the 3,690,000 lasts 100,000 claims.",
+    "dripDrive": "36.9",
+    "intervalSeconds": 86400
+  },
+  "pool": {
+    "$comment": "Uniswap v3 on Base Sepolia, checked on chain 11 Nov 2026: Circle USDC 0x036C…CF7e (symbol USDC, 6 decimals); factory fee 10000 has tick spacing 200. Every vanity address (0x369…) sorts above USDC, so tDRIVE is token1 and the position ends at the last step at or below the $0.08 start price: it holds tDRIVE only. `weth` names the quote token, `ethUsd` its USD price.",
+    "factory": "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24",
+    "positionManager": "0x27F971cb582BF9E50F397e4d29a5C7A34f11faA2",
+    "weth": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "fee": 10000,
+    "tickSpacing": 200,
+    "priceUsd": "0.08",
+    "ethUsd": "1",
+    "tickUpper": 887200,
+    "quoteDecimals": 6,
+    "quoteSymbol": "USDC"
+  },
+  "vanity": {
+    "$comment": "Lower-case hex the address must start and end with (after 0x).",
+    "prefix": "369",
+    "suffix": "369"
+  },
+  "createX": "0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed",
+  "safe": {
+    "$comment": "Safe v1.4.1 (L2) on Base Sepolia, checked on chain 10 Nov 2026. Owners: the owner's wallet and four signer keys; threshold 3.",
+    "singletonL2": "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762",
+    "proxyFactory": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+    "fallbackHandler": "0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99",
+    "multiSendCallOnly": "0x9641d764fc13c8B624c04430C7356C1C7C8102e2",
+    "threshold": 3
+  },
+  "stakingContract": "LockStaking",
+  "staking": {
+    "$comment": "Bonds and delays as v5; the contract is LockStaking.",
+    "nodeBondDrive": "3690",
+    "evaluatorBondDrive": "36900",
+    "unstakeDelay": {
+      "rehearsal": 3600,
+      "paper": 1328400
+    },
+    "bounds": {
+      "minDelay": 3600,
+      "maxDelay": 7776000,
+      "minBondDrive": "369",
+      "maxBondDrive": "369000"
+    }
+  },
+  "governance": {
+    "$comment": "36.9 stDRIVE on testnet (mainnet: 369), counted at the proposal's past snapshot.",
+    "proposalThresholdDrive": "36.9"
+  },
+  "growthGate": {
+    "baselineBytes": {
+      "rehearsal": "36900000000",
+      "paper": "36900000000000"
+    }
+  },
+  "feeSplitBps": {
+    "treasury": 3000,
+    "stakers": 5000,
+    "liquidity": 2000
+  },
+  "utilitySplitBps": {
+    "storage": 6000,
+    "compute": 2900,
+    "retrieval": 1100,
+    "learning": 0
+  }
+}

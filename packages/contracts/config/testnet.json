@@ -1,0 +1,84 @@
+{
+  "$comment": "Base Sepolia (84532) parameters for packages/contracts/scripts/deploy-testnet.ts. Public addresses only; private keys never go in this repository (Hardhat keystore or env: BASE_SEPOLIA_RPC_URL, BASE_DEPLOYER_KEY, EVALUATOR_KEYS). `timing` picks a profile: `rehearsal` compresses the governance and unbonding days into minutes/hours so every flow can be tried in a day; `paper` keeps the real durations and is what mainnet should use.",
+  "chainId": 84532,
+  "network": "baseSepolia",
+  "roles": {
+    "$comment": "Testnet only: the owner's testnet wallet is guardian, community publisher (registrar placeholder) and the early-contributor test beneficiary. Mainnet: a multisig guardian, a registrar committee or the timelock as publisher, real beneficiaries. Suites v3 to v6: three evaluator keys, a testnet stand-in (docs/MINING.md); the v1 suite (deployments/84532.json) used throwaway keys.",
+    "guardian": "0x462cce7a68e60118a4e2bc65c80b62d861c4b199",
+    "communityPublisher": "0x462cce7a68e60118a4e2bc65c80b62d861c4b199",
+    "evaluators": [
+      "0xb0F373eE605D34CE01EEA888C5A8BF5a51688B81",
+      "0x7BdA0179Ef5CDF1c6eEB2C98981039d16DdF0264",
+      "0x788379D8d8289590713D5B58020c8255dA9A202F"
+    ],
+    "threshold": 2,
+    "expectedDeployer": "0xC58FD460fE00c02e493342475C5cc44F4C64ac70"
+  },
+  "earlyContributors": [
+    {
+      "beneficiary": "0x462cce7a68e60118a4e2bc65c80b62d861c4b199",
+      "parts": 1
+    }
+  ],
+  "timing": "rehearsal",
+  "timings": {
+    "rehearsal": {
+      "miningChallengeWindow": 3600,
+      "waveLength": 86400,
+      "waveChallengeWindow": 3600,
+      "devCliff": 86400,
+      "devDuration": 2592000,
+      "treasuryPeriod": 86400,
+      "ecCliff": 3600,
+      "ecDuration": 2592000,
+      "votingDelay": 600,
+      "votingPeriod": 3600,
+      "timelockDelay": 600,
+      "highRiskExtraDelay": 1200,
+      "unbondingSeconds": 86400
+    },
+    "paper": {
+      "miningChallengeWindow": 604800,
+      "waveLength": 7776000,
+      "waveChallengeWindow": 604800,
+      "devCliff": 31536000,
+      "devDuration": 126144000,
+      "treasuryPeriod": 7776000,
+      "ecCliff": 31536000,
+      "ecDuration": 126144000,
+      "votingDelay": 518400,
+      "votingPeriod": 777600,
+      "timelockDelay": 259200,
+      "highRiskExtraDelay": 518400,
+      "unbondingSeconds": 604800
+    }
+  },
+  "governance": {
+    "$comment": "Real durations: 3-day discussion (off-chain) -> 6-day technical review (votingDelay) -> 9-day vote (votingPeriod) -> 3-day timelock; high-risk changes 9 days in total (standard 3 + high-risk 6). Threshold 3,690 DRIVE and quorum 1% on mainnet; testnet quorum is 0.01% so the owner's vested test tokens can pass a vote.",
+    "proposalThresholdDrive": "3690",
+    "quorumBps": {
+      "rehearsal": 1,
+      "paper": 100
+    }
+  },
+  "treasury": {
+    "$comment": "Bounded governance spending: at most periodCapBps of the treasury per treasuryPeriod (open decision; 3.69% mirrors the community wave rule).",
+    "periodCapBps": 369
+  },
+  "market": {
+    "$comment": "token = 'usdc' deploys TestUSDC (faucet) and uses it for deal settlement AND the registry bond, so slashing works in one token. 'drive' uses Test DRIVE for both.",
+    "token": "usdc",
+    "minStake": "100",
+    "slashBps": 2000,
+    "drandBlockSeconds": 2
+  },
+  "registry": {
+    "$comment": "Suite v3: RegistryAnchor deployed before the mining vaults, both vaults bound to it at construction (MiningVault 9th constructor argument). Two publisher keys (prover1 and prover2); a checkpoint is anchored only when both publish it. The vk and committee hashes come from the registry-v2 fixture whose real o1js proofs are anchored first.",
+    "publishers": [
+      "0x84b735025c134013624caCfe00e15459b9FfD898",
+      "0xAd8821a8475381180ae4439F356B9cDBa884283f"
+    ],
+    "publisherThreshold": 2,
+    "fixture": "test/fixtures/registry-v2-checkpoints.json"
+  }
+}

@@ -1,0 +1,7 @@
+Ghostdrive
+Copyright 2026 Neyra Labs.
+
+This product includes software developed by third parties under their own licenses, listed in
+packages/*/package.json, packages/contracts/package.json and the lockfiles beside them (for example libp2p,
+Automerge, the noble cryptography libraries, viem, Hardhat and OpenZeppelin Contracts). Third-party source that is
+copied into this repository keeps its own licence header: see packages/contracts/contracts/vendor/.

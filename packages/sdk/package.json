@@ -1,0 +1,41 @@
+{
+  "name": "@ghostdrive/sdk",
+  "version": "0.1.0",
+  "description": "A person's Ghostdrive node as memory for agents: remember, recall, files and sealed messages over the node's local API.",
+  "author": "Ghostdrive contributors · NeyraLabs",
+  "homepage": "https://www.ghostdrive.com",
+  "license": "Apache-2.0 OR MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "example": "tsx examples/quickstart.ts"
+  },
+  "dependencies": {
+    "@ghostdrive/protocol": "0.1.0"
+  },
+  "devDependencies": {
+    "@ghostdrive/node": "0.1.0"
+  }
+}

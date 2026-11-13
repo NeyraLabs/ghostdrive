@@ -1,0 +1,26 @@
+{
+  "name": "@ghostdrive/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ghostdrive on-chain storage market: escrow paid only for publicly verifiable storage proofs.",
+  "license": "Apache-2.0 OR MIT",
+  "type": "module",
+  "scripts": {
+    "build": "hardhat build",
+    "test": "hardhat test nodejs",
+    "deploy:testnet": "hardhat run scripts/deploy-testnet.ts --network baseSepolia",
+    "deploy:rehearse": "DEPLOY_LOCAL=1 hardhat run scripts/deploy-testnet.ts",
+    "verify:testnet": "hardhat run scripts/verify-testnet.ts --network baseSepolia",
+    "sizes": "tsx scripts/sizes.ts"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox-viem": "^5.0.7",
+    "@types/node": "^22.20.5",
+    "hardhat": "^3.19.0",
+    "typescript": "^5.8.2",
+    "viem": "^2.57.5"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.6.1"
+  }
+}

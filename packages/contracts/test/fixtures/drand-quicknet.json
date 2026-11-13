@@ -1,0 +1,43 @@
+{
+  "chainHash": "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
+  "genesisTime": 1692803367,
+  "period": 3,
+  "source": "https://api.drand.sh",
+  "rounds": [
+    {
+      "round": 1000,
+      "signature": "b44679b9a59af2ec876b1a6b1ad52ea9b1615fc3982b19576350f93447cb1125e342b73a8dd2bacbe47e4b6b63ed5e39",
+      "randomness": "fe290beca10872ef2fb164d2aa4442de4566183ec51c56ff3cd603d930e54fdd"
+    },
+    {
+      "round": 20000000,
+      "signature": "96892582a33552a7b67ba44ef09c3ccd535bbebe760c93ecf45be8958d0c0f06390c6d19d7bf492eb806af7eef6b125c",
+      "randomness": "f39c98df5525968e6622e0c63edb3d1f9c5607cf780db78abdded36e4b3dba95"
+    },
+    {
+      "round": 20000001,
+      "signature": "b1b728fec35dcf5d330bef07179628bdaa4ce18184d85d03898a1278063952d294d6e3fc8443ddea9b8a567eba726866",
+      "randomness": "da2d2ef69a2f8d9d3885e0808ff4e76a3e7d636e20d9fd94a6be8bc223efe9c7"
+    },
+    {
+      "round": 20000002,
+      "signature": "afb68e81068e54d545c9868108250765ba6051338be1ecf50f37e19b2ddaeb62c9fb32bf5665eff6020464756131910c",
+      "randomness": "96abffd40227ce8e96d8b64e5ce2921e5856b28565c1ccfb652b88f063da9748"
+    },
+    {
+      "round": 20000010,
+      "signature": "af945429c321806869ce3a1fad00bc835fbc517991202fcefa8c8742141a461c99d0b0c33a557a13f7a316aa395990d9",
+      "randomness": "3c010ef8f40eb62562823e358096e68560cc6311d8b5aa6cfd866c6330de3eaa"
+    },
+    {
+      "round": 20000020,
+      "signature": "b5f3e88ad0dd175d31469e69344916c617b2e3406714158c409cdd225d6fc2824c26c85603ab13090a1d4ff2b6c99b54",
+      "randomness": "ef693afe4ad823947b0fb663a8ed381de5310c5904036054dbd6bc9550e05ef8"
+    },
+    {
+      "round": 20000030,
+      "signature": "b0c8ee3061532382e5245f09d7754cf8b1cc496cac826ed3debea59403f976e6483ac840eeeab3023ce94aab4a77678c",
+      "randomness": "ebcb34a406d3f4502e7b3db72eedfb0f76b6dbfc6cf462561c72a13b0f8af885"
+    }
+  ]
+}

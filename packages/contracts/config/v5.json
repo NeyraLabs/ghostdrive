@@ -1,0 +1,46 @@
+{
+  "$comment": "Suite v5: 90% of the 369,000,000 is mined on the 369-year curve (halving every 36.9 years) in two vaults, Proof-of-Utility 81% and knowledge and AI training 9%; 1% is the float, held by the guardian Safe and seeded single-sided into Uniswap v3 tDRIVE/WETH (1% fee) from $0.08; DAO treasury 3.69%; community 2.69% plus the faucet's 1% (the owner's 3.69% for community); the remaining 1.62% split evenly between development and infrastructure and early contributors. Staking pays fees only, as in v4. Every contract is deployed through CreateX at an address 0x369…369. Units: pcm = 1/100,000 of the supply. Read with packages/contracts/config/testnet.json (roles, timings, governance, market) by packages/contracts/scripts/lib/configV5.ts.",
+  "supplyDrive": "369000000",
+  "pools": {
+    "utilityMining": 81000,
+    "knowledgeMining": 9000,
+    "community": 2690,
+    "faucet": 1000,
+    "liquidity": 1000,
+    "treasury": 3690,
+    "devInfra": 810,
+    "earlyContributors": 810
+  },
+  "faucet": { "$comment": "Test DRIVE per wallet per interval (36.9 a day); the 3,690,000 lasts 100,000 claims.", "dripDrive": "36.9", "intervalSeconds": 86400 },
+  "pool": {
+    "$comment": "Uniswap v3 on Base Sepolia, checked on chain 10 Nov 2026. Price $0.08 at ETH $2,116.53: 0.0000377977 WETH per tDRIVE, tick -101838; the position starts at the next multiple of 200 above it so it holds tDRIVE only.",
+    "factory": "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24",
+    "positionManager": "0x27F971cb582BF9E50F397e4d29a5C7A34f11faA2",
+    "weth": "0x4200000000000000000000000000000000000006",
+    "fee": 10000,
+    "tickSpacing": 200,
+    "priceUsd": "0.08",
+    "ethUsd": "2116.53",
+    "tickUpper": 887200
+  },
+  "vanity": { "$comment": "Lower-case hex the address must start and end with (after 0x).", "prefix": "369", "suffix": "369" },
+  "createX": "0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed",
+  "safe": {
+    "$comment": "Safe v1.4.1 (L2) on Base Sepolia, checked on chain 10 Nov 2026. Owners: the owner's wallet and four signer keys; threshold 3.",
+    "singletonL2": "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762",
+    "proxyFactory": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+    "fallbackHandler": "0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99",
+    "multiSendCallOnly": "0x9641d764fc13c8B624c04430C7356C1C7C8102e2",
+    "threshold": 3
+  },
+  "staking": {
+    "$comment": "As v4.",
+    "nodeBondDrive": "3690",
+    "evaluatorBondDrive": "36900",
+    "unstakeDelay": { "rehearsal": 3600, "paper": 1328400 },
+    "bounds": { "minDelay": 3600, "maxDelay": 7776000, "minBondDrive": "369", "maxBondDrive": "369000" }
+  },
+  "growthGate": { "baselineBytes": { "rehearsal": "36900000000", "paper": "36900000000000" } },
+  "feeSplitBps": { "treasury": 5000, "stakers": 3000, "liquidity": 2000 },
+  "utilitySplitBps": { "storage": 6000, "compute": 2900, "retrieval": 1100, "learning": 0 }
+}

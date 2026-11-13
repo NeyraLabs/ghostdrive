@@ -1,0 +1,35 @@
+{
+  "$comment": "DRIVE genesis allocation: the ONE place the vault shares live. Units are pcm (per cent mille, 1/100,000 of the 369,000,000 supply), so every profile maps to whole wei with no dust; packages/contracts/scripts/lib/config.ts asserts that each profile sums to exactly 100,000 pcm = 369,000,000e18 wei. Switch profiles by changing `active`.",
+  "active": "table7",
+  "supplyDrive": "369000000",
+  "profiles": {
+    "table7": {
+      "source": "The allocation: Proof-of-Utility 69.30% over 369 years, Knowledge 3.69% mined by the first contributors in the year after it opens (firstYearTable, docs/MINING.md)",
+      "vaults": {
+        "utilityMining": 69300,
+        "knowledgeMining": 3690,
+        "devInfra": 10000,
+        "community": 9630,
+        "treasury": 3690,
+        "earlyContributors": 3690
+      }
+    },
+    "mining-md": {
+      "source": "Earlier proposal, superseded: 72.99% mining split 50/50 between knowledge and node utility",
+      "vaults": {
+        "utilityMining": 36495,
+        "knowledgeMining": 36495,
+        "devInfra": 10000,
+        "community": 9630,
+        "treasury": 3690,
+        "earlyContributors": 3690
+      }
+    }
+  },
+  "utilitySplitBps": {
+    "$comment": "Proof-of-Utility budget split per epoch (storage 63 / compute 27 / retrieval 10). Applied off-chain by an epoch runner; it is not on-chain.",
+    "storage": 6300,
+    "compute": 2700,
+    "retrieval": 1000
+  }
+}

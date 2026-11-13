@@ -1,0 +1,8 @@
+node_modules
+artifacts
+cache
+types
+# Runtime state of the epoch runner and local rehearsal records (public data: back it up, do not commit).
+deployments/*-totals.json
+deployments/claims/
+deployments/31337.json

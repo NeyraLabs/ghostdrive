@@ -1,0 +1,44 @@
+{
+  "$comment": "Suite v4. Read with config/testnet.json (roles, timings, governance, market) by scripts/lib/configV4.ts. Units: pcm = 1/100,000 of the 369,000,000 supply. The liquidity row is the 2.5% of supply set aside for the DAO's own Uniswap position, held by LiquidityManager from genesis so its gates bind on chain: T0 + T1 (1.5%) come out of the treasury's 3.69%, T2 + T3 (1.0%) out of development's 10% (infrastructure half).",
+  "supplyDrive": "369000000",
+  "pools": {
+    "utilityMining": 69300,
+    "knowledgeMining": 3690,
+    "city": 3690,
+    "community": 5940,
+    "devInfra": 9000,
+    "treasury": 2190,
+    "liquidity": 2500,
+    "earlyContributors": 3690
+  },
+  "tablePools": {
+    "$comment": "The allocation (the seven pools); treasury and development include their liquidity earmarks.",
+    "Proof-of-Utility mining": 69300,
+    "Knowledge and AI training": 3690,
+    "Application rewards": 3690,
+    "Community activity": 5940,
+    "Development and infrastructure": 10000,
+    "DAO treasury": 3690,
+    "Early contributors": 3690
+  },
+  "liquidityTranchesPcm": [1000, 500, 500, 500],
+  "liquidityThresholds": {
+    "$comment": "Distinct wallets (staked or paid for work) before tranche 1, 2, 3. Mainnet: 3,690 / 36,900 / 369,000; testnet lowered.",
+    "rehearsal": [0, 36, 369, 3690],
+    "paper": [0, 3690, 36900, 369000]
+  },
+  "liquiditySpacing": { "rehearsal": 3600, "paper": 7776000 },
+  "staking": {
+    "$comment": "Bonds in DRIVE; delay in seconds (369 hours on mainnet). Bounds are fixed at deploy; the DAO moves values inside them.",
+    "nodeBondDrive": "3690",
+    "evaluatorBondDrive": "36900",
+    "unstakeDelay": { "rehearsal": 3600, "paper": 1328400 },
+    "bounds": { "minDelay": 3600, "maxDelay": 7776000, "minBondDrive": "369", "maxBondDrive": "369000" }
+  },
+  "growthGate": {
+    "$comment": "Bytes of proved storage that unlock the whole 70% at launch, doubling every year. Mainnet 36.9 TB (decimal); testnet 36.9 GB so the gate can be crossed.",
+    "baselineBytes": { "rehearsal": "36900000000", "paper": "36900000000000" }
+  },
+  "feeSplitBps": { "treasury": 5000, "stakers": 3000, "liquidity": 2000 },
+  "utilitySplitBps": { "storage": 5400, "compute": 2700, "retrieval": 1000, "learning": 900 }
+}

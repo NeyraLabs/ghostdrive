@@ -1,0 +1,24 @@
+{
+  "name": "ghostdrive-workspace",
+  "private": true,
+  "workspaces": [
+    "protocol",
+    "swarm",
+    "node",
+    "sdk"
+  ],
+  "scripts": {
+    "build": "npm run build -w @ghostdrive/protocol && npm run build -w @ghostdrive/swarm && npm run build -w @ghostdrive/node && npm run build -w @ghostdrive/sdk",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run build && npm test --workspaces"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "4.23.15",
+    "typescript": "5.8.2",
+    "vitest": "^5.1.0"
+  },
+  "overrides": {
+    "zod": "^4.6.7"
+  }
+}

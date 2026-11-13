@@ -1,0 +1,46 @@
+{
+  "name": "@ghostdrive/swarm",
+  "version": "0.1.0",
+  "description": "Ghostdrive swarm: libp2p block exchange and peer configs for browsers and servers.",
+  "author": "Ghostdrive contributors · NeyraLabs",
+  "homepage": "https://www.ghostdrive.com",
+  "license": "Apache-2.0 OR MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@chainsafe/libp2p-noise": "17.0.0",
+    "@chainsafe/libp2p-yamux": "8.0.1",
+    "@ghostdrive/protocol": "0.1.0",
+    "@libp2p/bootstrap": "12.0.33",
+    "@libp2p/circuit-relay-v2": "4.2.14",
+    "@libp2p/crypto": "5.1.24",
+    "@libp2p/gossipsub": "17.1.1",
+    "@libp2p/identify": "4.1.15",
+    "@libp2p/interface": "*",
+    "@libp2p/kad-dht": "16.4.6",
+    "@libp2p/peer-id": "6.0.16",
+    "@libp2p/ping": "3.1.14",
+    "@libp2p/utils": "7.4.2",
+    "@libp2p/webrtc": "6.1.0",
+    "@libp2p/websockets": "10.1.22",
+    "@multiformats/multiaddr": "13.0.3",
+    "libp2p": "3.3.12",
+    "multiformats": "^14.0.5"
+  }
+}

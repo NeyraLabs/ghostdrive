@@ -1,0 +1,58 @@
+{
+  "name": "@ghostdrive/protocol",
+  "version": "0.1.0",
+  "description": "Ghostdrive protocol v3: encrypted, ciphertext-addressed, IPFS-interoperable content storage.",
+  "author": "Ghostdrive contributors · NeyraLabs",
+  "homepage": "https://www.ghostdrive.com",
+  "license": "Apache-2.0 OR MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./node-secret": {
+      "types": "./dist/nodeSecret.d.ts",
+      "import": "./dist/nodeSecret.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1",
+    "@scure/bip39": "1.6.0",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@sqlite.org/sqlite-wasm": "^3.53.4-build2",
+    "@automerge/automerge": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "@sqlite.org/sqlite-wasm": {
+      "optional": true
+    },
+    "@automerge/automerge": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@sqlite.org/sqlite-wasm": "3.53.4-build2",
+    "@automerge/automerge": "3.5.0"
+  }
+}

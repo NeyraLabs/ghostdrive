@@ -1,0 +1,8 @@
+{
+  "chainId": 84532,
+  "suite": "84532-v6",
+  "escrow": "0x3693e69140bb8202793496A316F0902F6746C369",
+  "repairVault": "0x61742f5bf13be04f8699c878e664c2279bfd2f5a",
+  "deployBlock": 57689924,
+  "deployedAt": "2026-11-12T05:04:13.950Z"
+}
