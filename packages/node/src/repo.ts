@@ -141,6 +141,7 @@ export async function initRepo(path: string = DEFAULT_REPO, overrides: Partial<N
   if (isInitialized(path)) throw new Error(`repository already initialized at ${path}`);
   if (vaultRoot && vaultRoot.length !== 32) throw new Error('vault root must be 32 bytes');
   if (vaultRoot && overrides.storageOnly) throw new Error('a storage-only node never holds your vault: drop --restore');
+  const config = parseConfig(overrides);
   await mkdir(path, { recursive: true, mode: 0o700 });
   await mkdir(join(path, 'blocks'), { recursive: true, mode: 0o700 });
   await mkdir(join(path, 'index'), { recursive: true, mode: 0o700 });
@@ -149,7 +150,6 @@ export async function initRepo(path: string = DEFAULT_REPO, overrides: Partial<N
   await writeSecret(path, secret, { storageOnly: overrides.storageOnly === true });
   secret.fill(0);
   await writeFile(join(path, 'api.token'), randomBytes(24).toString('base64url'), { mode: 0o600 });
-  const config = parseConfig(overrides);
   await writeConfig(path, config);
   return openRepo(path);
 }
