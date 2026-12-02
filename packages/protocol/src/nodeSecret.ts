@@ -74,13 +74,22 @@ export function kekFilePath(): string | null {
   return creds && existsSync(join(creds, KEK_CREDENTIAL)) ? join(creds, KEK_CREDENTIAL) : null;
 }
 
-/** The operator's KEK: GHOSTDRIVE_NODE_KEK, else the file kekFilePath() names. */
+/** The operator's KEK: GHOSTDRIVE_NODE_KEK, else the file kekFilePath() names. A KEK that is set but does not
+ * parse is an operator error, not an absence: refuse loudly instead of silently falling back to an unsealed secret. */
 function operatorKek(): Buffer | null {
-  const direct = hexKey(process.env.GHOSTDRIVE_NODE_KEK ?? '');
-  if (direct) return direct;
+  const raw = (process.env.GHOSTDRIVE_NODE_KEK ?? '').trim();
+  if (raw) {
+    const direct = hexKey(raw);
+    if (!direct) throw new Error('GHOSTDRIVE_NODE_KEK is set but is not 64 hex characters; refusing to fall back to an unsealed secret');
+    return direct;
+  }
   const file = kekFilePath();
   if (!file) return null;
-  try { return hexKey(readFileSync(file, 'utf8')); } catch { return null; }
+  let text: string;
+  try { text = readFileSync(file, 'utf8'); } catch { return null; }
+  const fromFile = hexKey(text);
+  if (!fromFile) throw new Error(`the KEK file ${file} does not hold 64 hex characters; refusing to fall back to an unsealed secret`);
+  return fromFile;
 }
 
 /** The KEK of one store: read it, or keep a new one. */
