@@ -27,9 +27,11 @@ export const MAX_POW2_BUCKET = 256 * 1024;
 export class PaddedFormatError extends Error {}
 
 /**
- * The bucket a sealed message of `sealedLength` bytes goes to: the smallest power of two from 1 KiB that holds it,
- * a Padmé class above 256 KiB, never more than `max` (a channel's frame limit; a payload that only fits at `max`
- * is grown to exactly `max`). `min` is the smallest bucket (1 KiB, or 256 bytes for document blocks).
+  * The bucket a sealed message of `sealedLength` bytes goes to: the smallest power of two from 1 KiB that holds it,
+   * a Padmé class above 256 KiB, and at most `max` (a channel's frame limit; a payload that only fits at `max`
+    * is grown to exactly `max`) — unless the input already exceeds `max`, in which case it is returned unchanged,
+     * because no bucket at or under the limit can hold it. `min` is the smallest bucket (1 KiB, or 256 bytes for
+      * document blocks).
  */
 export function bucketFor(sealedLength: number, max = Number.POSITIVE_INFINITY, min = MIN_BUCKET): number {
   let b: number;
