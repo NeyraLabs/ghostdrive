@@ -20,3 +20,4 @@
 | [SDK](SDK.md) | `@ghostdrive/sdk` for agent builders |
 | [MCP](MCP.md) | The MCP server: the node as memory for agents |
 | [PINNING](PINNING.md) | Keeping files on the network, hot or cold |
+| [PROVIDER-SETUP](PROVIDER-SETUP.md) | Running a storage provider on a small server: field notes |
