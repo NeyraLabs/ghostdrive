@@ -295,7 +295,10 @@ export class Messages {
     const [identity, mailbox] = await Promise.all([keys.identity(), keys.mailbox()]);
     let boxKey = opts.boxKey;
     if (!boxKey) {
-      const found = await this.gd.json<{ record?: { boxKey: string } }>('POST', '/v1/lookup', { ghostId: to }).catch(() => null);
+      const found = await this.gd.json<{ record?: { boxKey: string } }>('POST', '/v1/lookup', { ghostId: to }).catch((err: unknown) => {
+        if (err instanceof GhostdriveError && err.status === 404) return null;
+        throw err;
+      });
       boxKey = found?.record?.boxKey;
       if (!boxKey) throw new GhostdriveError('nobody is receiving for that Ghost ID right now; pass their mailbox key as boxKey');
     }
