@@ -221,8 +221,8 @@ program.command('pulse').argument('<port|off>', 'a loopback port for the pulse (
 cliPoint('after-pulse', program, cliCtx);
 
 program.command('faucet').argument('<port|off>', 'a loopback port for the one-click testnet faucet relay (e.g. 4374), or off')
-  .description('on a public relay: submit signed test-DRIVE claims for wallets and pay their gas on Base Sepolia, on 127.0.0.1, for the tunnel to expose at /faucet/; the relayer key is read from GHOSTDRIVE_FAUCET_KEY')
-  .option('--address <faucet>', 'the TestDriveFaucetV2 address on Base Sepolia')
+  .description('on a public relay: submit signed test-DRIVE claims for wallets and pay their gas on the testnet GHOSTDRIVE_FAUCET_RPC reports (the live relay serves DRIVE 369), on 127.0.0.1, for the tunnel to expose at /faucet/; the relayer key is read from GHOSTDRIVE_FAUCET_KEY')
+  .option('--address <faucet>', 'the TestDriveFaucetV2 address on that testnet')
   .option('--daily-cap <n>', 'claims per UTC day across everyone (default 369)')
   .action(async (arg: string, o: { address?: string; dailyCap?: string }) => {
     const repo = await openRepo(repoPath());
@@ -261,11 +261,11 @@ program.command('storage-broker').argument('<port|off>', 'a loopback port for th
   });
 
 program.command('faucet-key').argument('<file>', 'the environment file the relay unit reads (e.g. /etc/ghostdrive/faucet.env)')
-  .description('make the faucet relayer key once (kept in that file, owner-only); prints only its address, to fund with Base Sepolia ETH')
+  .description('make the faucet relayer key once (kept in that file, owner-only); prints only its address, to fund with testnet ETH for gas')
   .action(async (file: string) => {
     const { makeFaucetKey } = await import('./faucet.js');
     const r = await makeFaucetKey(file);
-    print(`${r.created ? 'made' : 'kept'} the faucet relayer key in ${file}; fund this address with Base Sepolia ETH: ${r.address}`);
+    print(`${r.created ? 'made' : 'kept'} the faucet relayer key in ${file}; fund this address with testnet ETH for gas: ${r.address}`);
   });
 
 program.command('daemon').description('run the node')

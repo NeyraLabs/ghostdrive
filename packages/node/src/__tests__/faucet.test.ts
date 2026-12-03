@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { recoverTypedDataAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { FAUCET_EIP712_TYPES, Identity, faucetDomain, signFaucetRequest } from '@ghostdrive/protocol';
+import { FAUCET_CHAIN_ID, FAUCET_EIP712_TYPES, Identity, faucetClaimMessage, faucetDomain, signFaucetRequest } from '@ghostdrive/protocol';
 import { FaucetRelay, GAS_TOP_UP, makeFaucetKey, type FaucetChain } from '../faucet.js';
 
 const dirs: string[] = [];
@@ -22,36 +22,36 @@ function fakeChain(opts: { id?: number; balance?: bigint; relayerEth?: bigint; n
   const last = new Map<string, number>();
   const eth = new Map<string, bigint>();
   let balance = opts.balance ?? DRIP * 10n;
-  const sent: { kind: 'drip' | 'eth'; to: string }[] = [];
+  const sent: { kind: 'drip' | 'eth'; to: string; chain?: bigint }[] = [];
   const relayer: Hex = '0x000000000000000000000000000000000000beef';
   eth.set(relayer, opts.relayerEth ?? 10n ** 18n);
   let n = 0;
   const chain: FaucetChain = {
     relayer,
-    chainId: async () => opts.id ?? 84532,
+    chainId: async () => opts.id ?? FAUCET_CHAIN_ID,
     nonce: async (w) => nonces.get(w) ?? 0n,
     nextDripAt: async (w) => BigInt(last.has(w) ? Math.floor(last.get(w)! / 1000) + 86_400 : 0),
     amount: async () => DRIP,
     faucetBalance: async () => balance,
     ethBalance: async (a) => eth.get(a.toLowerCase()) ?? 0n,
-    dripFor: async (to) => {
+    dripFor: async (to, chainId) => {
       if (balance < DRIP) throw new Error('reverted: Empty()');
-      nonces.set(to, (nonces.get(to) ?? 0n) + 1n); last.set(to, opts.now()); balance -= DRIP; sent.push({ kind: 'drip', to });
+      nonces.set(to, (nonces.get(to) ?? 0n) + 1n); last.set(to, opts.now()); balance -= DRIP; sent.push({ kind: 'drip', to, chain: chainId });
       return `0x${(++n).toString(16).padStart(64, '0')}` as Hex;
     },
     sendEth: async (to, wei) => { eth.set(to.toLowerCase(), (eth.get(to.toLowerCase()) ?? 0n) + wei); sent.push({ kind: 'eth', to }); return `0x${(++n).toString(16).padStart(64, 'e')}` as Hex; },
-    recoverClaimer: (faucet, to, nonce, deadline, sig) => recoverTypedDataAddress({ domain: faucetDomain(faucet), types: FAUCET_EIP712_TYPES, primaryType: 'Claim', message: { to, nonce, deadline }, signature: sig }),
+    recoverClaimer: (faucet, to, chainId, nonce, deadline, sig) => recoverTypedDataAddress({ domain: faucetDomain(faucet), types: FAUCET_EIP712_TYPES, primaryType: 'Claim', message: faucetClaimMessage(to, Number(chainId), nonce, deadline), signature: sig }),
   };
   return { chain, sent, eth, setBalance: (b: bigint) => { balance = b; } };
 }
 
-async function person(n: number, now: number, nonce = 0n) {
+async function person(n: number, now: number, nonce = 0n, chainId = FAUCET_CHAIN_ID) {
   const account = privateKeyToAccount(key(100 + n));
   const id = await Identity.fromSeed(new Uint8Array(32).fill(n));
   const wallet = account.address.toLowerCase() as Hex;
   const deadline = BigInt(Math.floor(now / 1000) + 300);
-  const sig = await account.signTypedData({ domain: faucetDomain(FAUCET), types: FAUCET_EIP712_TYPES, primaryType: 'Claim', message: { to: wallet, nonce, deadline } });
-  const request = await signFaucetRequest(id, wallet, now);
+  const sig = await account.signTypedData({ domain: faucetDomain(FAUCET), types: FAUCET_EIP712_TYPES, primaryType: 'Claim', message: faucetClaimMessage(wallet, chainId, nonce, deadline) });
+  const request = await signFaucetRequest(id, wallet, now, chainId);
   return { account, id, wallet, body: { wallet, deadline: Number(deadline), sig, request } };
 }
 
@@ -92,7 +92,7 @@ describe('the one-click faucet relay', () => {
     const anna = await person(1, T0);
     const res = await r.claim(anna.body, '203.0.113.1');
     expect(res.status).toBe('sent');
-    expect(fake.sent).toEqual([{ kind: 'drip', to: anna.wallet }, { kind: 'eth', to: anna.wallet }]);
+    expect(fake.sent).toEqual([{ kind: 'drip', to: anna.wallet, chain: 6290369n }, { kind: 'eth', to: anna.wallet }]);
     expect(fake.eth.get(anna.wallet)).toBe(GAS_TOP_UP);
     // the log keeps hashes, never the wallet, the Ghost ID or the address
     const log = await readFile(join(dir, 'claims.jsonl'), 'utf8');
@@ -191,10 +191,29 @@ describe('the one-click faucet relay', () => {
     expect((await r.claim({ ...anna.body, turnstile: 'human' }, '1.1.1.1')).status).toBe('sent');
   });
 
-  it('serves Base Sepolia only', async () => {
+  it('serves the testnet its RPC reports, and refuses mainnets', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'gd-faucet-')); dirs.push(dir);
-    const fake = fakeChain({ id: 8453, now: () => T0 });
-    await expect(new FaucetRelay({ dir, port: 0, faucet: FAUCET, chain: fake.chain }).load()).rejects.toThrow(/Base Sepolia/);
+    const main = fakeChain({ id: 8453, now: () => T0 });
+    await expect(new FaucetRelay({ dir, port: 0, faucet: FAUCET, chain: main.chain }).load()).rejects.toThrow(/testnets only/);
+    // the live relay serves DRIVE 369 (6290369); a relay pointed at Base Sepolia serves that instead — the chain
+    // comes from the deployment, and the status names it so clients sign for the right one (issue #5)
+    const { r } = await relay();
+    expect((await r.status(null)).chainId).toBe(6290369);
+    const sepolia = await relay({ id: 84532 });
+    expect((await sepolia.r.status(null)).chainId).toBe(84532);
+    expect((await sepolia.r.claim((await person(1, T0, 0n, 84532)).body, '1.1.1.1')).status).toBe('sent');
+    expect(sepolia.fake.sent.filter((x) => x.kind === 'drip')[0]?.chain).toBe(84532n);
+  });
+
+  it('refuses a claim signed for another chain before spending gas', async () => {
+    const { r, fake } = await relay();
+    // a claim and request made for Base Sepolia, sent to the DRIVE 369 relay
+    expect(await r.claim((await person(1, T0, 0n, 84532)).body, '1.1.1.1')).toMatchObject({ status: 'invalid' });
+    // the request names this chain but the wallet signed the claim for another
+    const anna = await person(1, T0);
+    const wrongClaim = await person(1, T0, 0n, 84532);
+    expect(await r.claim({ ...anna.body, sig: wrongClaim.body.sig }, '1.1.1.1')).toMatchObject({ status: 'invalid' });
+    expect(fake.sent).toEqual([]);
   });
 
   it('reports status for a wallet over HTTP, with CORS', async () => {
@@ -207,7 +226,7 @@ describe('the one-click faucet relay', () => {
       const anna = await person(1, Date.now());
       const s = await fetch(`http://127.0.0.1:${port}/faucet/status?wallet=${anna.wallet}`, { headers: { origin: 'https://www.ghostdrive.com' } });
       expect(s.headers.get('access-control-allow-origin')).toBe('https://www.ghostdrive.com');
-      expect(await s.json()).toMatchObject({ enabled: true, chainId: 84532, amount: DRIP.toString(), nonce: '0', nextAt: 0, leftToday: 369, empty: false, paused: false });
+      expect(await s.json()).toMatchObject({ enabled: true, chainId: FAUCET_CHAIN_ID, amount: DRIP.toString(), nonce: '0', nextAt: 0, leftToday: 369, empty: false, paused: false });
       const c = await fetch(`http://127.0.0.1:${port}/faucet/claim`, { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '5.5.5.5' }, body: JSON.stringify(anna.body) });
       expect(c.status).toBe(200);
       const again = await fetch(`http://127.0.0.1:${port}/faucet/claim`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(anna.body) });
