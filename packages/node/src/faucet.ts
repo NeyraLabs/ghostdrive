@@ -4,19 +4,21 @@
  *   GET  /faucet/status?wallet=0x…   enabled, amount, claims left today, and for a wallet its claim nonce and next time
  *   POST /faucet/claim               { wallet, deadline, sig, request, turnstile? }: the wallet's EIP-712 claim and the
  *                                    Ghost ID's faucet_request; submits TestDriveFaucetV2.dripFor and pays the gas,
- *                                    and sends a little Base Sepolia ETH when the wallet has none for its own fees
+ *                                    and sends a little testnet ETH when the wallet has none for its own fees
  *   GET  /faucet/stats               counts only
  * Limits: one claim a day per Ghost ID and per wallet (the contract holds the wallet one too), a few per address a day
  * (CF-Connecting-IP; the tunnel makes every peer 127.0.0.1), and a global cap per UTC day. With a Turnstile secret the
- * claim also needs a Turnstile token. Base Sepolia only; the relayer key comes from the environment, never from a file
- * in the repo, and is never logged. Addresses are kept only as salted hashes, and only for a day: the claim log on disk
- * holds the last 24 hours and is rewritten without older lines at every start and every claim.
+ * claim also needs a Turnstile token. The relay serves the testnet its RPC reports (the live one is DRIVE 369, chain
+ * 6290369) and refuses mainnets, as the contract does; the status names the chain so clients sign for the right one.
+ * The relayer key comes from the environment, never from a file in the repo, and is never logged. Addresses are kept
+ * only as salted hashes, and only for a day: the claim log on disk holds the last 24 hours and is rewritten without
+ * older lines at every start and every claim.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { FAUCET_CHAIN_ID, FAUCET_EIP712_TYPES, FAUCET_REQUEST_TTL, faucetDomain, faucetRequestProblem } from '@ghostdrive/protocol';
+import { FAUCET_EIP712_TYPES, FAUCET_REQUEST_TTL, faucetClaimMessage, faucetDomain, faucetRequestProblem } from '@ghostdrive/protocol';
 import { networkOf, requestIp } from './clientIp.js';
 import { relayCors } from './cors.js';
 
@@ -42,7 +44,10 @@ export const GAS_FLOOR = 5_000_000_000_000n; // 0.000005 ETH
 export const GAS_TOP_UP = 20_000_000_000_000n; // 0.00002 ETH
 /** The relayer stops taking claims below this: enough for a top-up and the drip itself, with room to spare. */
 export const RELAYER_FLOOR = 100_000_000_000_000n; // 0.0001 ETH
+/** Where the relay reads its chain when GHOSTDRIVE_FAUCET_RPC is unset; the live relay sets its own (DRIVE 369). */
 export const FAUCET_RPC = 'https://base-sepolia-rpc.publicnode.com';
+/** Mainnets the relay refuses to serve, as the faucet contract refuses to deploy on them. */
+export const FAUCET_MAINNETS: ReadonlySet<number> = new Set([1, 8453]);
 const DAY = 86_400_000;
 const MAX_BODY = 8 * 1024;
 
@@ -59,10 +64,10 @@ export interface FaucetChain {
   faucetBalance(): Promise<bigint>;
   ethBalance(address: Hex): Promise<bigint>;
   /** Submits dripFor and waits for it; throws with the contract's error name when it would revert. */
-  dripFor(to: Hex, deadline: bigint, sig: Hex): Promise<Hex>;
+  dripFor(to: Hex, chain: bigint, deadline: bigint, sig: Hex): Promise<Hex>;
   sendEth(to: Hex, wei: bigint): Promise<Hex>;
   /** The address that signed the claim, recovered off-chain. */
-  recoverClaimer(faucet: Hex, to: Hex, nonce: bigint, deadline: bigint, sig: Hex): Promise<Hex>;
+  recoverClaimer(faucet: Hex, to: Hex, chain: bigint, nonce: bigint, deadline: bigint, sig: Hex): Promise<Hex>;
 }
 
 export interface FaucetRelayOptions {
@@ -95,6 +100,8 @@ export class FaucetRelay {
   private attempts = new Map<string, number[]>();
   private claims: Logged[] = [];
   private salt = '';
+  /** The chain this relay serves, read from its RPC at load; claims and requests must name it. */
+  private chainId = 0;
 
   constructor(private readonly o: FaucetRelayOptions) {}
 
@@ -103,10 +110,11 @@ export class FaucetRelay {
   private get cap(): number { return this.o.dailyCap ?? FAUCET_DAILY_CAP; }
   private hash(x: string): string { return createHash('sha256').update(`${this.salt}\0${x.toLowerCase()}`).digest('hex').slice(0, 32); }
 
-  /** Refuses to serve any chain but Base Sepolia; loads the last day of claims so a restart keeps the limits. */
+  /** Refuses mainnets; serves the testnet its RPC reports. Loads the last day of claims so a restart keeps the limits. */
   async load(): Promise<void> {
     const id = await this.o.chain.chainId();
-    if (id !== FAUCET_CHAIN_ID) throw new Error(`the faucet relay serves Base Sepolia (${FAUCET_CHAIN_ID}) only, not chain ${id}`);
+    if (FAUCET_MAINNETS.has(id)) throw new Error(`the faucet relay serves testnets only, not mainnet chain ${id}`);
+    this.chainId = id;
     await mkdir(this.o.dir, { recursive: true, mode: 0o700 });
     const saltFile = join(this.o.dir, 'salt');
     try { this.salt = (await readFile(saltFile, 'utf8')).trim(); } catch { /* first start */ }
@@ -154,7 +162,7 @@ export class FaucetRelay {
 
   async status(wallet: string | null): Promise<Record<string, unknown>> {
     const out: Record<string, unknown> = {
-      enabled: true, chainId: FAUCET_CHAIN_ID, faucet: this.o.faucet, relayer: this.o.chain.relayer,
+      enabled: true, chainId: this.chainId, faucet: this.o.faucet, relayer: this.o.chain.relayer,
       leftToday: Math.max(0, this.cap - this.today()), turnstile: Boolean(this.o.turnstileSecret),
     };
     try {
@@ -216,7 +224,7 @@ export class FaucetRelay {
     const nowS = BigInt(Math.floor(t / 1000));
     if (deadline < nowS || deadline > nowS + BigInt(FAUCET_REQUEST_TTL + 60)) return { status: 'invalid', error: 'the claim has expired; try again' };
     const wallet = b.wallet.toLowerCase() as Hex;
-    const problem = await faucetRequestProblem(b.request, wallet, t);
+    const problem = await faucetRequestProblem(b.request, wallet, t, this.chainId);
     if (problem) return { status: 'invalid', error: problem };
     const ghost = (b.request as { signer: string }).signer;
 
@@ -239,15 +247,15 @@ export class FaucetRelay {
     try {
       const sig = b.sig as Hex;
       const nonce = await this.o.chain.nonce(wallet);
-      const signer = (await this.o.chain.recoverClaimer(this.o.faucet, wallet, nonce, deadline, sig)).toLowerCase();
+      const signer = (await this.o.chain.recoverClaimer(this.o.faucet, wallet, BigInt(this.chainId), nonce, deadline, sig)).toLowerCase();
       if (signer !== wallet) return { status: 'invalid', error: 'the wallet signature does not hold' };
       const next = Number(await this.o.chain.nextDripAt(wallet)) * 1000;
       if (next > t) return { status: 'too_soon', error: 'this wallet already claimed today', nextAt: next };
       const [amount, balance, gas] = await Promise.all([this.o.chain.amount(), this.o.chain.faucetBalance(), this.o.chain.ethBalance(this.o.chain.relayer)]);
       if (balance < amount) return { status: 'empty', error: 'the faucet is empty right now; it is refilled soon' };
-      if (gas < RELAYER_FLOOR) { this.o.log?.('faucet: the relayer is low on Base Sepolia ETH; claims paused'); return { status: 'paused', error: 'the faucet is paused for a refill; try later' }; }
+      if (gas < RELAYER_FLOOR) { this.o.log?.('faucet: the relayer is low on gas; claims paused'); return { status: 'paused', error: 'the faucet is paused for a refill; try later' }; }
 
-      const drip = await this.o.chain.dripFor(wallet, deadline, sig);
+      const drip = await this.o.chain.dripFor(wallet, BigInt(this.chainId), deadline, sig);
       const entry: Logged = { at: this.now(), ghost: g, wallet: w, addr: a };
       this.claims.push(entry);
       await this.persist();
@@ -261,7 +269,7 @@ export class FaucetRelay {
       const m = short(err);
       if (/TooSoon/.test(m)) return { status: 'too_soon', error: 'this wallet already claimed today' };
       if (/Empty/.test(m)) return { status: 'empty', error: 'the faucet is empty right now; it is refilled soon' };
-      if (/BadSignature|Expired/.test(m)) return { status: 'invalid', error: 'the wallet signature does not hold; try again' };
+      if (/BadSignature|Expired|WrongChain/.test(m)) return { status: 'invalid', error: 'the wallet signature does not hold; try again' };
       this.o.log?.(`faucet: claim failed: ${m}`);
       return { status: 'failed', error: 'the network did not take the claim; try again in a minute' };
     }
@@ -322,23 +330,30 @@ const FAUCET_ABI = [
   { type: 'function', name: 'nextDripAt', stateMutability: 'view', inputs: [{ name: 'a', type: 'address' }], outputs: [{ type: 'uint256' }] },
   { type: 'function', name: 'amount', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint256' }] },
   { type: 'function', name: 'token', stateMutability: 'view', inputs: [], outputs: [{ type: 'address' }] },
-  { type: 'function', name: 'dripFor', stateMutability: 'nonpayable', inputs: [{ name: 'to', type: 'address' }, { name: 'deadline', type: 'uint256' }, { name: 'sig', type: 'bytes' }], outputs: [] },
+  { type: 'function', name: 'dripFor', stateMutability: 'nonpayable', inputs: [{ name: 'to', type: 'address' }, { name: 'chain', type: 'uint256' }, { name: 'deadline', type: 'uint256' }, { name: 'sig', type: 'bytes' }], outputs: [] },
   { type: 'error', name: 'TooSoon', inputs: [{ name: 'nextAt', type: 'uint64' }] },
   { type: 'error', name: 'Empty', inputs: [] },
   { type: 'error', name: 'Expired', inputs: [] },
   { type: 'error', name: 'BadSignature', inputs: [] },
+  { type: 'error', name: 'WrongChain', inputs: [] },
 ] as const;
 const ERC20_BALANCE = [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ name: 'a', type: 'address' }], outputs: [{ type: 'uint256' }] }] as const;
 
-/** The real chain: Base Sepolia through `rpc`, signing with the relayer key (0x + 64 hex) held only in memory. */
+/** The real chain: the testnet `rpc` reports (the live relay runs on DRIVE 369), signing with the relayer key (0x + 64 hex) held only in memory. */
 export async function viemFaucetChain(o: { rpc?: string; faucet: Hex; key: Hex }): Promise<FaucetChain> {
-  const { createPublicClient, createWalletClient, http, recoverTypedDataAddress } = await import('viem');
+  const { createPublicClient, createWalletClient, defineChain, http, recoverTypedDataAddress } = await import('viem');
   const { privateKeyToAccount } = await import('viem/accounts');
-  const { baseSepolia } = await import('viem/chains');
-  const transport = http(o.rpc ?? FAUCET_RPC, { timeout: 20_000 });
-  const pub = createPublicClient({ chain: baseSepolia, transport });
+  const rpc = o.rpc ?? FAUCET_RPC;
+  const transport = http(rpc, { timeout: 20_000 });
+  const probe = createPublicClient({ transport });
+  const id = await probe.getChainId();
+  const chain = defineChain({
+    id, name: `testnet ${id}`, nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    rpcUrls: { default: { http: [rpc] } },
+  });
+  const pub = createPublicClient({ chain, transport });
   const account = privateKeyToAccount(o.key);
-  const wallet = createWalletClient({ chain: baseSepolia, transport, account });
+  const wallet = createWalletClient({ chain, transport, account });
   let token: Hex | null = null;
   const read = <T>(functionName: 'nonces' | 'nextDripAt' | 'amount' | 'token', args: readonly unknown[] = []): Promise<T> =>
     pub.readContract({ address: o.faucet, abi: FAUCET_ABI, functionName, args } as never) as Promise<T>;
@@ -358,14 +373,14 @@ export async function viemFaucetChain(o: { rpc?: string; faucet: Hex; key: Hex }
       return pub.readContract({ address: token, abi: ERC20_BALANCE, functionName: 'balanceOf', args: [o.faucet] });
     },
     ethBalance: (address) => pub.getBalance({ address }),
-    dripFor: async (to, deadline, sig) => {
+    dripFor: async (to, chainId, deadline, sig) => {
       // simulate first: a claim that would revert costs nothing and names its reason
-      const { request } = await pub.simulateContract({ address: o.faucet, abi: FAUCET_ABI, functionName: 'dripFor', args: [to, deadline, sig], account });
+      const { request } = await pub.simulateContract({ address: o.faucet, abi: FAUCET_ABI, functionName: 'dripFor', args: [to, chainId, deadline, sig], account });
       return mined(await wallet.writeContract(request));
     },
     sendEth: async (to, wei) => mined(await wallet.sendTransaction({ to, value: wei })),
-    recoverClaimer: (faucet, to, nonce, deadline, sig) => recoverTypedDataAddress({
-      domain: faucetDomain(faucet), types: FAUCET_EIP712_TYPES, primaryType: 'Claim', message: { to, nonce, deadline }, signature: sig,
+    recoverClaimer: (faucet, to, chainId, nonce, deadline, sig) => recoverTypedDataAddress({
+      domain: faucetDomain(faucet), types: FAUCET_EIP712_TYPES, primaryType: 'Claim', message: faucetClaimMessage(to, Number(chainId), nonce, deadline), signature: sig,
     }),
   };
 }

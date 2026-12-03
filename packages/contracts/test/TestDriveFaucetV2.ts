@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
-import { getAddress, parseEther } from 'viem';
+import { encodeAbiParameters, getAddress, keccak256, parseAbiParameters, parseEther, toHex } from 'viem';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { viem, networkHelpers } = await network.create();
@@ -12,7 +12,7 @@ const DAY = 86_400;
 const DRIP = parseEther('369');
 const as = (w: any) => ({ account: w.account });
 
-const TYPES = { Claim: [{ name: 'to', type: 'address' }, { name: 'nonce', type: 'uint256' }, { name: 'deadline', type: 'uint256' }] } as const;
+const TYPES = { Claim: [{ name: 'to', type: 'address' }, { name: 'chain', type: 'uint256' }, { name: 'nonce', type: 'uint256' }, { name: 'deadline', type: 'uint256' }] } as const;
 
 async function setup(fund = DRIP * 3n) {
   const token = await viem.deployContract('MockToken');
@@ -21,11 +21,11 @@ async function setup(fund = DRIP * 3n) {
   return { token, faucet };
 }
 
-async function sign(w: any, faucet: `0x${string}`, nonce: bigint, deadline: bigint, to = w.account.address) {
+async function sign(w: any, faucet: `0x${string}`, nonce: bigint, deadline: bigint, to = w.account.address, chain = BigInt(chainId)) {
   return w.signTypedData({
     account: w.account,
-    domain: { name: 'Ghostdrive Test DRIVE Faucet', version: '1', chainId, verifyingContract: faucet },
-    types: TYPES, primaryType: 'Claim', message: { to, nonce, deadline },
+    domain: { name: 'Ghostdrive Test DRIVE Faucet', version: '1', verifyingContract: faucet },
+    types: TYPES, primaryType: 'Claim', message: { to, chain, nonce, deadline },
   }) as Promise<`0x${string}`>;
 }
 
@@ -39,7 +39,7 @@ describe('TestDriveFaucetV2', () => {
     const deadline = await later(600);
     const sig = await sign(alice, faucet.address, 0n, deadline);
     const before = await publicClient.getBalance({ address: alice.account.address });
-    await faucet.write.dripFor([alice.account.address, deadline, sig], as(relayer));
+    await faucet.write.dripFor([alice.account.address, BigInt(chainId), deadline, sig], as(relayer));
     assert.equal(await token.read.balanceOf([alice.account.address]), DRIP);
     assert.equal(await token.read.balanceOf([relayer.account.address]), 0n);
     assert.equal(await publicClient.getBalance({ address: alice.account.address }), before); // alice paid no gas
@@ -50,9 +50,9 @@ describe('TestDriveFaucetV2', () => {
     const { faucet } = await setup();
     const deadline = await later(10 * DAY);
     const sig = await sign(alice, faucet.address, 0n, deadline);
-    await faucet.write.dripFor([alice.account.address, deadline, sig], as(relayer));
+    await faucet.write.dripFor([alice.account.address, BigInt(chainId), deadline, sig], as(relayer));
     await networkHelpers.time.increase(DAY);
-    await assert.rejects(faucet.write.dripFor([alice.account.address, deadline, sig], as(relayer)), /BadSignature/);
+    await assert.rejects(faucet.write.dripFor([alice.account.address, BigInt(chainId), deadline, sig], as(relayer)), /BadSignature/);
   });
 
   it('refuses an expired claim', async () => {
@@ -60,7 +60,7 @@ describe('TestDriveFaucetV2', () => {
     const deadline = await later(60);
     const sig = await sign(alice, faucet.address, 0n, deadline);
     await networkHelpers.time.increase(120);
-    await assert.rejects(faucet.write.dripFor([alice.account.address, deadline, sig], as(relayer)), /Expired/);
+    await assert.rejects(faucet.write.dripFor([alice.account.address, BigInt(chainId), deadline, sig], as(relayer)), /Expired/);
   });
 
   it('refuses a claim signed by someone else, or for another wallet', async () => {
@@ -68,14 +68,14 @@ describe('TestDriveFaucetV2', () => {
     const deadline = await later(600);
     // bob signs a claim naming alice: the tokens would go to alice without her asking
     const bobForAlice = await sign(bob, faucet.address, 0n, deadline, alice.account.address);
-    await assert.rejects(faucet.write.dripFor([alice.account.address, deadline, bobForAlice], as(relayer)), /BadSignature/);
+    await assert.rejects(faucet.write.dripFor([alice.account.address, BigInt(chainId), deadline, bobForAlice], as(relayer)), /BadSignature/);
     // alice's own claim cannot be redirected to bob
     const aliceSig = await sign(alice, faucet.address, 0n, deadline);
-    await assert.rejects(faucet.write.dripFor([bob.account.address, deadline, aliceSig], as(relayer)), /BadSignature/);
+    await assert.rejects(faucet.write.dripFor([bob.account.address, BigInt(chainId), deadline, aliceSig], as(relayer)), /BadSignature/);
     // a claim for another faucet (another domain) does not work here
     const other = await setup();
     const elsewhere = await sign(alice, other.faucet.address, 0n, deadline);
-    await assert.rejects(faucet.write.dripFor([alice.account.address, deadline, elsewhere], as(relayer)), /BadSignature/);
+    await assert.rejects(faucet.write.dripFor([alice.account.address, BigInt(chainId), deadline, elsewhere], as(relayer)), /BadSignature/);
   });
 
   it('gives once per interval, signed or not', async () => {
@@ -83,13 +83,13 @@ describe('TestDriveFaucetV2', () => {
     await faucet.write.drip(as(alice));
     const deadline = await later(600);
     const sig = await sign(alice, faucet.address, 0n, deadline);
-    await assert.rejects(faucet.write.dripFor([alice.account.address, deadline, sig], as(relayer)), /TooSoon/);
+    await assert.rejects(faucet.write.dripFor([alice.account.address, BigInt(chainId), deadline, sig], as(relayer)), /TooSoon/);
     // the failed claim did not use the nonce: the same signature works once the day has passed
     assert.equal(await faucet.read.nonces([alice.account.address]), 0n);
     await networkHelpers.time.increase(DAY);
     const deadline2 = await later(600);
     const sig2 = await sign(alice, faucet.address, 0n, deadline2);
-    await faucet.write.dripFor([alice.account.address, deadline2, sig2], as(relayer));
+    await faucet.write.dripFor([alice.account.address, BigInt(chainId), deadline2, sig2], as(relayer));
     assert.equal(await faucet.read.nextDripAt([alice.account.address]), BigInt(await networkHelpers.time.latest()) + BigInt(DAY));
   });
 
@@ -97,7 +97,7 @@ describe('TestDriveFaucetV2', () => {
     const { faucet } = await setup(0n);
     const deadline = await later(600);
     const sig = await sign(alice, faucet.address, 0n, deadline);
-    await assert.rejects(faucet.write.dripFor([alice.account.address, deadline, sig], as(relayer)), /Empty/);
+    await assert.rejects(faucet.write.dripFor([alice.account.address, BigInt(chainId), deadline, sig], as(relayer)), /Empty/);
   });
 
   it('has no owner and no way to take the tokens out', async () => {
@@ -106,6 +106,30 @@ describe('TestDriveFaucetV2', () => {
     const writes = abi.filter((x) => x.type === 'function' && x.stateMutability !== 'view' && x.stateMutability !== 'pure').map((x) => x.name).sort();
     assert.deepEqual(writes, ['drip', 'dripFor']);
     assert.notEqual(getAddress(await faucet.read.token()), getAddress(alice.account.address));
+  });
+
+  it('refuses a claim made for another chain', async () => {
+    const { faucet } = await setup();
+    const deadline = await later(600);
+    // signed for chain 6290369 (the live DRIVE 369 testnet), submitted here: the domain has no chainId,
+    // so the claim's own chain field is what stops the replay
+    const elsewhere = await sign(alice, faucet.address, 0n, deadline, alice.account.address, 6290369n);
+    await assert.rejects(faucet.write.dripFor([alice.account.address, 6290369n, deadline, elsewhere], as(relayer)), /WrongChain/);
+    assert.equal(await faucet.read.nonces([alice.account.address]), 0n);
+  });
+
+  it('verifies the claim format the live faucet uses (issue #5)', async () => {
+    const { faucet } = await setup();
+    assert.equal(await faucet.read.CLAIM_TYPEHASH(), keccak256(toHex('Claim(address to,uint256 chain,uint256 nonce,uint256 deadline)')));
+    const domainTypehash = keccak256(toHex('EIP712Domain(string name,string version,address verifyingContract)'));
+    const expected = keccak256(encodeAbiParameters(parseAbiParameters('bytes32, bytes32, bytes32, address'), [
+      domainTypehash, keccak256(toHex('Ghostdrive Test DRIVE Faucet')), keccak256(toHex('1')), faucet.address,
+    ]));
+    assert.equal(await faucet.read.domainSeparator(), expected);
+    const fields = await faucet.read.eip712Domain();
+    assert.equal(fields[0], '0x0b'); // name + version + verifyingContract, no chainId
+    assert.equal(fields[3], 0n);
+    assert.equal(getAddress(fields[4]), getAddress(faucet.address));
   });
 
   it('refuses to deploy on Base mainnet', async () => {

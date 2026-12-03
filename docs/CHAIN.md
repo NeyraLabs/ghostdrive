@@ -109,6 +109,21 @@ Escrow and ProviderRegistry on mainnet (not externally audited; `contracts/vendo
 emission, the mining distributor. The escrow and the registry are deployed on Base Sepolia only (the `escrow` and
 `registry` entries of the records in `packages/contracts/deployments/`) and use the same `baseSepolia` network entry.
 
+## The testnet faucet
+
+The one-click faucet (protocol `faucet.ts`, relay in node `faucet.ts`, contract `TestDriveFaucetV2`) drips test DRIVE
+once a day per wallet and per Ghost ID. The live deployment is on the **DRIVE 369 testnet (chain 6290369)**: faucet
+`0xB8019A743071225cFeC6856B33c7C775F949457A`, 36.9 test DRIVE a claim, relay at `https://relay.ghostdrive.com/faucet/`
+(`GET /faucet/status?wallet=0x…`, `POST /faucet/claim`). Test tokens have no value and never count toward rewards.
+
+A claim is two signatures: the wallet's EIP-712 `Claim(to, chain, nonce, deadline)` and the Ghost ID's
+`faucet_request` naming the wallet and the chain. The EIP-712 domain is the faucet's name, version and address only —
+no chainId — so the claim itself names its chain, and the contract refuses a claim made for another one
+(`WrongChain`). A client reads the chain, the faucet address and its claim nonce from `/faucet/status` and signs for
+that chain; it does not assume one. The relay serves the testnet its RPC reports (`GHOSTDRIVE_FAUCET_RPC`) and refuses
+mainnets, as the contract does. `packages/contracts/scripts/deploy-faucet-v2.ts` deploys the faucet on any testnet the
+same way.
+
 ## Ghost names on the testnet
 
 Testnet first: Ghost names are minted on **Base Sepolia**, free (the wallet pays only the Sepolia fee). Clients keep one name per Ghost ID; the contract does not enforce it (a later registration re-points `nameOf`),
