@@ -379,11 +379,11 @@ contract GhostNames {
                 emit GuardianSet(h, address(0));
             }
         } else if (p.kind == Kind.Repoint) {
-            if (p.ghostId != r.ghostId) {
-                if (nameOfId[r.ghostId] == h) delete nameOfId[r.ghostId];
-                nameOfId[p.ghostId] = h;
-                r.ghostId = p.ghostId;
-            }
+            if (p.ghostId != r.ghostId && nameOfId[r.ghostId] == h) delete nameOfId[r.ghostId];
+            // A re-point to the same Ghost ID re-asserts the reverse binding, so an owner can take
+            // `nameOf` back after a later squat registration overwrote it.
+            nameOfId[p.ghostId] = h;
+            r.ghostId = p.ghostId;
             r.ghostSig = p.ghostSig;
             r.recordHash = p.recordHash;
             r.updated = uint64(block.timestamp);
