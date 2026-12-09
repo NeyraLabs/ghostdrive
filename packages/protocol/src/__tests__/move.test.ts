@@ -48,6 +48,13 @@ describe('succession', () => {
     expect(await previousGhostIds([ab, bc], c.ghostId)).toEqual([b.ghostId, a.ghostId]);
     expect(await previousGhostIds([ab, { ...bc, at: 3 }], c.ghostId)).toEqual([]);
   });
+
+  it('stops at a cycle instead of returning the current Ghost ID as its own predecessor', async () => {
+    const [a, b] = await Promise.all([identity(), identity()]);
+    const ab = await signSuccession(a, b, 1);
+    const ba = await signSuccession(b, a, 2);
+    expect(await previousGhostIds([ab, ba], a.ghostId)).toEqual([b.ghostId]);
+  });
 });
 
 describe('moveVault', () => {
