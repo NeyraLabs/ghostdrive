@@ -29,9 +29,11 @@ export class PaddedFormatError extends Error {}
 /**
  * The bucket a sealed message of `sealedLength` bytes goes to: the smallest power of two from 1 KiB that holds it,
  * a Padmé class above 256 KiB, never more than `max` (a channel's frame limit; a payload that only fits at `max`
- * is grown to exactly `max`). `min` is the smallest bucket (1 KiB, or 256 bytes for document blocks).
+ * is grown to exactly `max`; a payload longer than `max` fits no bucket and throws). `min` is the smallest
+ * bucket (1 KiB, or 256 bytes for document blocks).
  */
 export function bucketFor(sealedLength: number, max = Number.POSITIVE_INFINITY, min = MIN_BUCKET): number {
+  if (sealedLength > max) throw new RangeError(`sealed length ${sealedLength} exceeds frame limit ${max}`);
   let b: number;
   if (sealedLength <= min) b = min;
   else if (sealedLength <= MAX_POW2_BUCKET) b = 2 ** Math.ceil(Math.log2(sealedLength));
