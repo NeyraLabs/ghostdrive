@@ -167,6 +167,7 @@ function u64be(n: bigint): Uint8Array { return u256be(n).subarray(24); }
  */
 export async function challengeIndex(beacon: Uint8Array, dealId: bigint, epoch: bigint, j: number, segmentCount: number): Promise<number> {
   if (beacon.length !== 32) throw new RangeError('beacon must be 32 bytes');
+  if (!Number.isInteger(segmentCount) || segmentCount < 1) throw new RangeError('segmentCount must be an integer >= 1');
   const buf = new Uint8Array(32 + 32 + 8 + 1);
   buf.set(beacon, 0);
   buf.set(u256be(dealId), 32);
@@ -243,6 +244,7 @@ export async function verifyEpoch(
   challenges = DEFAULT_CHALLENGES,
 ): Promise<boolean> {
   checkChallenges(challenges);
+  if (!Number.isInteger(c.segmentCount) || c.segmentCount < 1) return false;
   if (proofs.length !== challenges) return false;
   for (let j = 0; j < challenges; j++) {
     const p = proofs[j] as SegmentProof;
