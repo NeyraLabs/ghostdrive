@@ -88,9 +88,11 @@ export async function verifySuccession(s: Succession): Promise<boolean> {
  */
 export async function previousGhostIds(history: readonly Succession[] | undefined, current: string): Promise<string[]> {
   const out: string[] = [];
+  const seen = new Set([current]);
   let at = current;
   for (const s of [...(history ?? [])].reverse()) {
-    if (s.to !== at || !(await verifySuccession(s))) break;
+    if (s.to !== at || seen.has(s.from) || !(await verifySuccession(s))) break;
+    seen.add(s.from);
     out.push(s.from);
     at = s.from;
   }
