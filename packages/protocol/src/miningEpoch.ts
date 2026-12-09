@@ -202,7 +202,14 @@ export async function runMiningEpoch(input: EpochInput): Promise<EpochResult> {
 }
 
 const hexBytes = (h: string): Uint8Array => Uint8Array.from((h.slice(2).match(/../g) ?? []).map((x) => parseInt(x, 16)));
-const word = (v: bigint): Uint8Array => hexBytes(`0x${v.toString(16).padStart(64, '0')}`);
+const word = (v: bigint): Uint8Array => {
+  if (v < 0n || v >= 1n << 256n) throw new RangeError('uint256 out of range');
+  return hexBytes(`0x${v.toString(16).padStart(64, '0')}`);
+};
+const word64 = (v: bigint, field: string): Uint8Array => {
+  if (v < 0n || v >= 1n << 64n) throw new RangeError(`${field} out of uint64 range`);
+  return word(v);
+};
 const toHex = (b: Uint8Array): Hex32 => `0x${Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')}`;
 const keccak = (b: Uint8Array): Uint8Array => keccak_256(b);
 const keccakText = (t: string): Uint8Array => keccak(new TextEncoder().encode(t));
@@ -250,8 +257,8 @@ const typedDigest = (chainId: bigint, vaultAddress: string, struct: Uint8Array):
 /** MiningVault.digest(...) computed off-chain: keccak256(0x1901 ‖ domainSeparator ‖ hashStruct(Root)). */
 export function vaultDigest(chainId: bigint, vaultAddress: string, m: RootMessage): Hex32 {
   return typedDigest(chainId, vaultAddress, keccak(concat([
-    hexBytes(MINING_ROOT_TYPEHASH), word(m.epoch), hexBytes(m.root), word(m.cumulativeTotal), hexBytes(m.proofHash),
-    word(m.prevEpoch), hexBytes(m.prevRoot), word(m.validUntil),
+    hexBytes(MINING_ROOT_TYPEHASH), word64(m.epoch, 'epoch'), hexBytes(m.root), word(m.cumulativeTotal), hexBytes(m.proofHash),
+    word64(m.prevEpoch, 'prevEpoch'), hexBytes(m.prevRoot), word64(m.validUntil, 'validUntil'),
   ])));
 }
 
@@ -265,14 +272,14 @@ export interface NoteClaimMessage {
 /** MiningVault.noteClaimDigest(...) computed off-chain: what a note's secret signs to spend it. */
 export function vaultNoteClaimDigest(chainId: bigint, vaultAddress: string, m: NoteClaimMessage): Hex32 {
   return typedDigest(chainId, vaultAddress, keccak(concat([
-    hexBytes(MINING_NOTE_CLAIM_TYPEHASH), word(m.epoch), word(m.amount), word(BigInt(normalizeAddress(m.recipient))),
+    hexBytes(MINING_NOTE_CLAIM_TYPEHASH), word64(m.epoch, 'epoch'), word(m.amount), word(BigInt(normalizeAddress(m.recipient))),
   ])));
 }
 
 /** MiningVault.anchoredDigest(...) computed off-chain. */
 export function vaultAnchoredDigest(chainId: bigint, vaultAddress: string, m: AnchoredRootMessage): Hex32 {
   return typedDigest(chainId, vaultAddress, keccak(concat([
-    hexBytes(MINING_ANCHORED_ROOT_TYPEHASH), word(m.epoch), hexBytes(m.root), word(m.cumulativeTotal), hexBytes(m.proofHash),
-    hexBytes(m.registryHead), word(m.prevEpoch), hexBytes(m.prevRoot), word(m.validUntil),
+    hexBytes(MINING_ANCHORED_ROOT_TYPEHASH), word64(m.epoch, 'epoch'), hexBytes(m.root), word(m.cumulativeTotal), hexBytes(m.proofHash),
+    hexBytes(m.registryHead), word64(m.prevEpoch, 'prevEpoch'), hexBytes(m.prevRoot), word64(m.validUntil, 'validUntil'),
   ])));
 }
