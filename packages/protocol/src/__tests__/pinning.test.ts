@@ -74,6 +74,11 @@ describe('pinning tiers', () => {
     expect(() => tierLayout('cold', 0)).toThrow(PinError);
   });
 
+  it('a denormal-tiny token price fails as PinError, not a raw RangeError', () => {
+    expect(() => quotePin({ tier: 'cold', bytes: GiB, blocks: 8192, months: 1, tokenUsd: 1e-305 })).toThrow(PinError);
+    expect(() => quotePin({ tier: 'hot', bytes: GiB, blocks: 8192, months: 1, tokenUsd: 5e-324 })).toThrow(PinError);
+  });
+
   it('hot needs three SSD providers on the pinned list', () => {
     expect(tierProviders('cold', [])).toBeNull();
     expect(() => tierProviders('hot', ['0x' + 'a'.repeat(40)])).toThrow(PinError);

@@ -100,7 +100,9 @@ export interface PinQuote {
  */
 export function tokenBaseUnits(tokens: number, decimals: number): bigint {
   if (!Number.isFinite(tokens) || tokens < 0) throw new PinError('a price must be a positive number of tokens');
-  const pico = BigInt(Math.round(tokens * 1e12));
+  const scaled = tokens * 1e12;
+  if (!Number.isFinite(scaled)) throw new PinError('a price is too large to quote in tokens');
+  const pico = BigInt(Math.round(scaled));
   const units = decimals >= 12 ? pico * 10n ** BigInt(decimals - 12) : (pico + 10n ** BigInt(12 - decimals) / 2n) / 10n ** BigInt(12 - decimals);
   return units > 0n ? units : 1n;
 }
