@@ -106,6 +106,20 @@ describe('resumable uploads', () => {
   });
 });
 
+describe('upload session locks', () => {
+  it('removes settled lock entries, including after a failed operation', async () => {
+    const sessions = new UploadSessions(join(dir, 'locks'));
+    const { Readable } = await import('node:stream');
+    for (let i = 0; i < 3; i++) {
+      const s = await sessions.create({ size: 3 });
+      await sessions.append(s.id, 0, Readable.from([Buffer.from('abc')]));
+    }
+    const failed = await sessions.create({ size: 3 });
+    await expect(sessions.append(failed.id, 1, Readable.from([Buffer.from('abc')]))).rejects.toThrow(/offset/);
+    expect((sessions as unknown as { locks: Map<string, unknown> }).locks.size).toBe(0);
+  });
+});
+
 describe('upload disk quota', () => {
   it('open sessions together cannot promise more than the quota or the free disk', async () => {
     const sessions = new UploadSessions(join(dir, 'quota'));

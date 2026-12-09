@@ -68,8 +68,9 @@ export class UploadSessions {
   private async serial<T>(id: string, fn: () => Promise<T>): Promise<T> {
     const prev = this.locks.get(id) ?? Promise.resolve();
     const run = prev.then(fn, fn);
-    this.locks.set(id, run.catch(() => undefined));
-    try { return await run; } finally { if (this.locks.get(id) === run) this.locks.delete(id); }
+    const chained = run.catch(() => undefined);
+    this.locks.set(id, chained);
+    try { return await run; } finally { if (this.locks.get(id) === chained) this.locks.delete(id); }
   }
 
   async create(input: Record<string, unknown>): Promise<UploadMeta & { offset: number }> {
