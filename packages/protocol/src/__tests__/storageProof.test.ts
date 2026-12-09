@@ -81,6 +81,16 @@ describe('epoch challenges', () => {
     expect(await verifyEpoch(c, beacon, 1n, 0n, other)).toBe(false);
   });
 
+  it('returns false instead of throwing on a malformed commitment segmentCount', async () => {
+    const beacon = bytes(32, 4);
+    const proofs = Array.from({ length: DEFAULT_CHALLENGES }, () => ({ index: 0, segment: '00'.repeat(SEGMENT_SIZE), path: [] }));
+    for (const segmentCount of [0, -1, 2.5, Number.NaN]) {
+      const c = { root: '00'.repeat(32), segmentCount, segmentSize: SEGMENT_SIZE };
+      expect(await verifyEpoch(c, beacon, 1n, 0n, proofs)).toBe(false);
+      await expect(challengeIndex(beacon, 1n, 0n, 0, segmentCount)).rejects.toThrow(RangeError);
+    }
+  });
+
   it('uses DEFAULT_CHALLENGES unless the deal sets another count in [MIN, MAX]', async () => {
     const tree = await StorageTree.build([bytes(100 * SEGMENT_SIZE)]);
     const c = tree.commitment();
