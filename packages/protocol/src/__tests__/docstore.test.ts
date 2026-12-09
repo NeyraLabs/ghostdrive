@@ -142,6 +142,18 @@ describe('DocStore', () => {
     expect((await b.store.get<Notes>('notes:v1')).n1?.body).toBe('one more');
   });
 
+  it('removes settled lock entries instead of keeping one per document forever', async () => {
+    const a = await device(10);
+    const locks = (a.store as unknown as { locks: Map<string, Promise<unknown>> }).locks;
+    await a.store.change<Notes>('notes:v1', (d) => { d.n1 = { title: 'x', body: '' }; });
+    await a.store.change<Notes>('other:v1', (d) => { d.n1 = { title: 'y', body: '' }; });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(locks.size).toBe(0);
+    // Serialization still holds for work queued after the cleanup.
+    await a.store.change<Notes>('notes:v1', (d) => { d.n1!.body = 'again'; });
+    expect((await a.store.get<Notes>('notes:v1')).n1?.body).toBe('again');
+  });
+
   it('refuses bad document ids and oversized remote heads', async () => {
     const a = await device(7);
     await expect(a.store.get('../x')).rejects.toThrow(/invalid document id/);

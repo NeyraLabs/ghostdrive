@@ -113,7 +113,9 @@ export class DocStore {
   private serial<R>(docId: string, fn: () => Promise<R>): Promise<R> {
     const prev = this.locks.get(docId) ?? Promise.resolve();
     const next = prev.then(fn, fn);
-    this.locks.set(docId, next.catch(() => undefined));
+    const settled = next.catch(() => undefined);
+    this.locks.set(docId, settled);
+    void settled.then(() => { if (this.locks.get(docId) === settled) this.locks.delete(docId); });
     return next;
   }
 
