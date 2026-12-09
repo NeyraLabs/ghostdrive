@@ -104,10 +104,16 @@ export function recoverNoteSecret(claimSecret: Uint8Array, ephemeralPub: Hex | U
 
 /** The notes in a published list that `claimSecret` can spend, each with its spending secret. */
 export function scanNotes(claimSecret: Uint8Array, notes: readonly PublishedNote[]): (PublishedNote & { noteSecret: Uint8Array })[] {
+  checkScalar(bigintOf(claimSecret), 'claim secret');
   const out: (PublishedNote & { noteSecret: Uint8Array })[] = [];
   for (const n of notes) {
-    const noteSecret = recoverNoteSecret(claimSecret, n.ephemeralPub);
-    if (addressOf(secp256k1.getPublicKey(noteSecret, true)) === n.noteAddress.toLowerCase()) out.push({ ...n, noteSecret });
+    try {
+      const noteSecret = recoverNoteSecret(claimSecret, n.ephemeralPub);
+      if (addressOf(secp256k1.getPublicKey(noteSecret, true)) === n.noteAddress.toLowerCase()) out.push({ ...n, noteSecret });
+    } catch {
+      // A malformed published entry (e.g. an ephemeral key outside the scalar range) must not
+      // blind the scanner to every valid note after it; skip that entry and keep scanning.
+    }
   }
   return out;
 }
