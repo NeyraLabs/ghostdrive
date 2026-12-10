@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { DealIntake, TEMPORARY_REFUSAL_MS, parseOfferReply, parsePreflightReply } from '../offers.js';
 import { GasWatch } from '../providerGas.js';
 import { serialized } from '../accountQueue.js';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MIN_RETRY_MS, ShardKeeper, keeperRunning, refusalWait } from '../replacement.js';
-import { leaveRetryMark, retryProblem, takeRetryMark } from '../retryMark.js';
+import { RETRY_MARK, leaveRetryMark, retryProblem, takeRetryMark } from '../retryMark.js';
 
 const HOUR = 3_600_000;
 
@@ -90,6 +90,12 @@ describe('owner side: refusal memory and `owner retry`', () => {
     await leaveRetryMark(dir);
     expect(await takeRetryMark(dir)).toBe(true);
     expect(await takeRetryMark(dir)).toBe(false);
+  });
+
+  it('an unremovable retry mark throws instead of looking like no mark', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'gd-retry-'));
+    await mkdir(join(dir, RETRY_MARK));
+    await expect(takeRetryMark(dir)).rejects.toThrow();
   });
 });
 

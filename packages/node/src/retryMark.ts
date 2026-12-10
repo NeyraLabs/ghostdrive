@@ -12,9 +12,10 @@ export async function leaveRetryMark(repoPath: string, now = new Date()): Promis
   await writeFile(join(repoPath, RETRY_MARK), `${now.toISOString()}\n`, { mode: 0o600 });
 }
 
-/** True once per mark left: the mark is removed as it is read. */
+/** True once per mark left: the mark is removed as it is read. A mark that cannot be removed throws instead of looking like no mark, so the daemon's log says why `owner retry` never applies. */
 export async function takeRetryMark(repoPath: string): Promise<boolean> {
-  try { await unlink(join(repoPath, RETRY_MARK)); return true; } catch { return false; }
+  try { await unlink(join(repoPath, RETRY_MARK)); return true; }
+  catch (err) { if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false; throw err; }
 }
 
 /** Why `ghostdrive owner retry` cannot reach a keeper, from the daemon's /v1/status (null: no daemon answered). */
