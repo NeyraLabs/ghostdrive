@@ -139,11 +139,14 @@ export class RendezvousServer {
     // A signed record is public (any lookup returns it), so a replay from another peer is not "newer": it only wins
     // when the owner signed it later than the entry it would replace, which only the owner can do.
     const existing = this.keys.get(key);
+    // The other peers' entries this registration replaces, kept so a refusal below can put them back: dropping
+    // them first and then refusing (a full table) would leave the owner with no entry at all.
+    const replaced: Stored[] = [];
     if (owner && existing) {
       for (const [id, e] of existing) {
         if (id !== peer && e.owner === owner && e.expires > now && ownerAt !== undefined && e.ownerAt !== undefined && ownerAt <= e.ownerAt) return false;
       }
-      for (const [id, e] of existing) if (id !== peer && e.owner === owner) this.drop(key, id);
+      for (const [id, e] of existing) if (id !== peer && e.owner === owner) { replaced.push(e); this.drop(key, id); }
     }
     const kept = addrs.slice(0, MAX_ADDRS);
     const size = sizeOf(key, peer, blob, kept);
@@ -153,11 +156,11 @@ export class RendezvousServer {
     const evictIdle = (): boolean => this.evictOldest(now);
     let evictions = 0;
     while (this.used + size > this.budget) {
-      if (evictions++ >= MAX_EVICTIONS_PER_REGISTER || !evictIdle()) return this.restore(key, peer, previous);
+      if (evictions++ >= MAX_EVICTIONS_PER_REGISTER || !evictIdle()) return this.restore(key, peer, previous, replaced);
     }
     if (!this.keys.has(key)) {
       while (this.keys.size >= this.maxKeys) {
-        if (evictions++ >= MAX_EVICTIONS_PER_REGISTER || !evictIdle()) return this.restore(key, peer, previous);
+        if (evictions++ >= MAX_EVICTIONS_PER_REGISTER || !evictIdle()) return this.restore(key, peer, previous, replaced);
       }
     }
     const entries = this.keys.get(key);
@@ -166,7 +169,7 @@ export class RendezvousServer {
       let stalest: Stored | undefined;
       for (const e of entries.values()) if (!stalest || e.at < stalest.at) stalest = e;
       const idle = stalest && (stalest.expires <= now || now - stalest.at >= (this.opts.minIdleToEvictMs ?? MIN_IDLE_TO_EVICT_MS));
-      if (!stalest || !idle) return this.restore(key, peer, previous);
+      if (!stalest || !idle) return this.restore(key, peer, previous, replaced);
       this.drop(key, stalest.id);
       this.stats.evicted += 1;
     }
@@ -174,9 +177,11 @@ export class RendezvousServer {
     return true;
   }
 
-  /** Puts a refused refresh's old entry back (it was taken out to measure the room). Always false. */
-  private restore(key: string, peer: string, previous: Stored | undefined): false {
-    if (previous && this.used + previous.size <= this.budget && (this.keys.has(key) || this.keys.size < this.maxKeys)) this.put(key, previous);
+  /** Puts a refused registration's old entries back (taken out to measure the room). Always false. */
+  private restore(key: string, peer: string, previous: Stored | undefined, replaced: readonly Stored[] = []): false {
+    for (const e of [...(previous ? [previous] : []), ...replaced]) {
+      if (this.used + e.size <= this.budget && (this.keys.has(key) || this.keys.size < this.maxKeys)) this.put(key, e);
+    }
     const entries = this.keys.get(key);
     if (entries && entries.size === 0) this.keys.delete(key);
     return false;
