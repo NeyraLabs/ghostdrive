@@ -64,10 +64,14 @@ export function loadSuiteConfigV4(overrides: Parameters<typeof loadSuiteConfig>[
   if (table !== PCM) throw new Error(`v4: the allocation sums to ${table} pcm`);
   const tranches = v4.liquidityTranchesPcm.map(pcmToWei);
   if (tranches.length !== 4 || tranches.reduce((a, b) => a + b, 0n) !== amounts.liquidity) throw new Error('v4: tranches must sum to the liquidity pool');
+  // LiquidityManager refuses a zero tranche amount (BadParams); refuse it here, before any of the suite is deployed.
+  if (tranches.some((t) => t <= 0n)) throw new Error('v4: liquidity tranches must each be positive');
   const timing = base.timingProfile;
   const thr = v4.liquidityThresholds[timing]; const spacing = v4.liquiditySpacing[timing];
   const delay = v4.staking.unstakeDelay[timing]; const baseline = v4.growthGate.baselineBytes[timing];
   if (!thr || thr.length !== 4 || spacing === undefined || delay === undefined || baseline === undefined) throw new Error(`v4: no ${timing} values`);
+  // LiquidityManager also refuses thresholds[0] != 0, thresholds[1] == 0, and a threshold that does not rise after that.
+  if (thr.some((t) => !Number.isInteger(t)) || thr[0] !== 0 || thr[1]! <= 0 || thr[2]! <= thr[1]! || thr[3]! <= thr[2]!) throw new Error('v4: liquidity thresholds must be 0, then positive and strictly increasing');
   const fs = v4.feeSplitBps;
   if (fs.treasury + fs.stakers + fs.liquidity !== 10_000) throw new Error('v4: fee split must sum to 10,000 bps');
   const us = v4.utilitySplitBps;
