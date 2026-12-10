@@ -181,11 +181,18 @@ contract RegistryAnchor is EIP712 {
         if (valid < threshold) revert NotEnoughSignatures(valid);
 
         bytes32 id = checkpointId(head, count, baseHead, baseCount, proofHash);
-        if (endorsed[id][msg.sender]) revert AlreadyEndorsed();
-        endorsed[id][msg.sender] = true;
-        uint256 n = ++endorsements[id];
-        emit Endorsed(id, head, msg.sender, n, publisherThreshold);
-        if (n < publisherThreshold) return;
+        uint256 n = endorsements[id];
+        if (endorsed[id][msg.sender]) {
+            // The admin lowered the threshold after this endorsement was recorded, so the endorsements already
+            // meet it: this re-publish finalizes the checkpoint instead of reverting AlreadyEndorsed, which
+            // would leave it stuck until another distinct publisher appears.
+            if (n < publisherThreshold) revert AlreadyEndorsed();
+        } else {
+            endorsed[id][msg.sender] = true;
+            n = ++endorsements[id];
+            emit Endorsed(id, head, msg.sender, n, publisherThreshold);
+            if (n < publisherThreshold) return;
+        }
 
         _checkpoints.push(Checkpoint({
             head: head, count: count, baseHead: baseHead, baseCount: baseCount, proofHash: proofHash,

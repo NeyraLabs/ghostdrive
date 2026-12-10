@@ -102,4 +102,17 @@ describe('RegistryAnchor with two provers', () => {
     await anchor.write.publish(await signed(anchor, cp1), { account: publisher!.account });
     assert.equal(await anchor.read.checkpointCount(), 1n);
   });
+
+  it('lowering the threshold after an endorsement lets that publisher finalize instead of staying stuck', async () => {
+    const anchor = await deployTwo();
+    const args = await signed(anchor, cp1);
+    await anchor.write.publish(args, { account: publisher!.account });
+    assert.equal(await anchor.read.checkpointCount(), 0n);
+    // One endorsement now meets the threshold, but the endorsing publisher cannot add another one.
+    await anchor.write.setPublisherThreshold([1n], { account: admin!.account });
+    await anchor.write.publish(args, { account: publisher!.account });
+    assert.equal(await anchor.read.checkpointCount(), 1n);
+    assert.equal((await anchor.read.latestHead()).toLowerCase(), cp1.head.toLowerCase());
+    assert.equal(await anchor.read.endorsements([await anchor.read.checkpointId([args[0], args[1], args[2], args[3], args[4]])]), 1n);
+  });
 });
