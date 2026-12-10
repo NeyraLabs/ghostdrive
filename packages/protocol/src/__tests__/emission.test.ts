@@ -58,6 +58,13 @@ describe('daily release', () => {
     expect(drive(dayEmission(table, EMISSION_YEARS * DAYS_PER_YEAR - 1))).toBeCloseTo(12.99, 0);
   });
 
+  it('allocates nothing before the vault starts, and rejects a fractional day', () => {
+    const k = firstYearTable(KNOWLEDGE_RESERVE);
+    expect(dailyBudget(k, -1, 7n)).toEqual({ budget: 0n, carryLeft: 7n });
+    expect(dailyBudget(table, -1, 7n)).toEqual({ budget: 0n, carryLeft: 7n });
+    expect(() => dailyBudget(k, 0.5, 0n)).toThrow(RangeError);
+  });
+
   it('re-releases unspent budget at 1/369 per day, so nothing is lost and nothing is dumped', () => {
     const carry = 369n * WEI;
     const { budget, carryLeft } = dailyBudget(table, 0, carry);
