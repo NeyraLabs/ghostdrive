@@ -189,6 +189,24 @@ describe('committee change, signature binding, two-step admin', () => {
     await assert.rejects(vault.write.propose([1n, keccak256('0x01'), 0n, Z, FOREVER, [...s, ...s]]), /TooManySignatures/);
   });
 
+  it('a proposal signed over a stale parent does not count once the pending root can finalize', async () => {
+    const { vault } = await vaultWith();
+    const rootA = keccak256('0x01');
+    const rootB = keccak256('0x02');
+    await vault.write.propose([1n, rootA, 0n, Z, FOREVER, await signRoot(vault, [e1, e2], 1n, rootA, 0n)]);
+    await networkHelpers.time.increase(2n * DAY);
+    // The window has passed but nobody finalized, so `current` is still genesis and signRoot binds
+    // epoch 2 to the genesis parent. Before the fix, propose() computed the digest against genesis
+    // and only then finalized epoch 1 inside _propose, so these stale-parent signatures counted.
+    const stale = await signRoot(vault, [e1, e2], 2n, rootB, 0n);
+    await assert.rejects(vault.write.propose([2n, rootB, 0n, Z, FOREVER, stale]), /NotEnoughSignatures/);
+    // Signed over the true parent (epoch 1), the same proposal is accepted and finalizes epoch 1.
+    const fresh = await signRoot(vault, [e1, e2], 2n, rootB, 0n, FOREVER, { epoch: 1n, root: rootA });
+    await vault.write.propose([2n, rootB, 0n, Z, FOREVER, fresh]);
+    assert.equal((await vault.read.current())[3], 1n);
+    assert.equal((await vault.read.pending())[3], 2n);
+  });
+
   it('admin moves in two steps; the old admin keeps control until the new one accepts', async () => {
     const { vault } = await vaultWith();
     await vault.write.transferAdmin([other!.account.address]);
