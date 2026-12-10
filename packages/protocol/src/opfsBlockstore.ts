@@ -131,7 +131,18 @@ export class OpfsBlockstore implements Blockstore {
   async *keys(): AsyncIterable<string> {
     for await (const shard of this.dir.values()) {
       if (shard.kind !== 'directory') continue;
-      for await (const entry of shard.values()) if (entry.kind === 'file') yield entry.name;
+      for await (const entry of shard.values()) {
+        // Only a block in its own shard is a key: a stray file or a copy in the wrong shard is not a CID
+        // this store can serve (get/has look in the CID's own shard), and yielding it breaks callers that
+        // parse every key as a CID (migrateBlocks hands each key to the destination's has()). An empty
+        // file was created but never committed; get/has already treat it as absent.
+        if (entry.kind !== 'file' || entry.name.slice(-3, -1) !== shard.name) continue;
+        try {
+          parseCID(entry.name);
+          if ((await entry.getFile()).size === 0) continue;
+        } catch { continue; }
+        yield entry.name;
+      }
     }
   }
 }
