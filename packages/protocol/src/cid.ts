@@ -194,7 +194,14 @@ export function parseCID(cid: string): ParsedCID {
   }
   const digest = bytes.slice(o, o + hashLen.value);
   if (digest.length !== hashLen.value) throw new CIDError('truncated multihash');
-  return { version: 1, codec: codec.value, hashCode: hashCode.value, digest, bytes: bytes.slice(0, o + hashLen.value) };
+  // one spelling per block: trailing bytes, overlong varints, uppercase or padded
+  // base32 must not verify as a second identity for the same digest
+  if (bytes.length !== o + hashLen.value) throw new CIDError('trailing bytes after multihash');
+  for (const part of [version, codec, hashCode, hashLen]) {
+    if (encodeVarint(part.value).length !== part.length) throw new CIDError('non-canonical varint');
+  }
+  if (cid !== 'b' + base32Encode(bytes)) throw new CIDError('non-canonical CID spelling');
+  return { version: 1, codec: codec.value, hashCode: hashCode.value, digest, bytes };
 }
 
 export function isCID(value: unknown): value is string {
