@@ -140,6 +140,7 @@ export function loadSuiteConfig(overrides: {
     publisherThreshold: BigInt(net.registry.publisherThreshold),
     fixture: net.registry.fixture,
   } : undefined;
+  if (registry && new Set(registry.publishers).size !== registry.publishers.length) throw new Error('duplicate publisher');
   if (registry && (registry.publisherThreshold < 1n || registry.publisherThreshold > BigInt(registry.publishers.length))) throw new Error('bad publisher threshold');
   const cfg: Omit<SuiteConfig, 'hash'> = {
     ...(registry ? { registry } : {}),
