@@ -244,6 +244,9 @@ contract MiningVault is EIP712 {
         uint64 validUntil,
         bytes[] calldata signatures
     ) external whenNotPaused {
+        // Finalize first: the digest binds the current final root, so it must be computed after any
+        // pending root whose window has passed becomes current, not against the root it replaces.
+        finalize();
         if (registryAnchor != address(0)) revert AnchorRequired();
         _propose(epoch, root, cumulativeTotal, proofHash, validUntil, digest(epoch, root, cumulativeTotal, proofHash, validUntil), signatures);
     }
@@ -259,6 +262,7 @@ contract MiningVault is EIP712 {
         uint64 validUntil,
         bytes[] calldata signatures
     ) external whenNotPaused {
+        finalize(); // as in `propose`: the digest must bind the root that is current after finalization
         if (registryAnchor == address(0)) revert AnchorNotSet();
         bytes32 anchored = IRegistryHead(registryAnchor).latestHead();
         if (anchored == bytes32(0)) revert NoAnchoredHead();
