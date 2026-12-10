@@ -6,7 +6,7 @@
  *   reputation   from escrow events only (EpochProven, DealFailed), which providers cannot forge: reliability is
  *                (proven + 1) / (proven + 10·failed + 2), a Laplace estimate in which one failed deal cancels ten
  *                proven epochs.
- *   diversity    distinct wallet, distinct libp2p peer, distinct IPv4 /24 or IPv6 /48; at most `maxPerCohort` shards
+ *   diversity    distinct wallet, distinct libp2p peer, distinct IPv4 /24, IPv6 /48 or DNS host; at most `maxPerCohort` shards
  *                per operator cohort, new cohorts first; distinct regions first, repeated regions only when there are
  *                not enough. With `degrade`, a market too thin for the cohort rule still fills (the caller reports
  *                the risk); the machine and network rules never bend.
@@ -43,6 +43,14 @@ export function reliability(r: Reputation | undefined): number {
 export function peerIdOf(endpoint: string): string | null {
   const m = /\/p2p\/([^/]+)$/.exec(endpoint);
   return m ? m[1]! : null;
+}
+
+/** The network a provider sits on: its subnet, or its DNS host (subnetOf has no IP to bucket a DNS endpoint by). */
+function networkOf(endpoint: string): string | null {
+  const subnet = subnetOf(endpoint);
+  if (subnet !== null || endpoint.includes('/p2p-circuit')) return subnet;
+  const m = /\/(?:dns|dns4|dns6|dnsaddr)\/([^/]+)/i.exec(endpoint);
+  return m ? `dns:${m[1]!.toLowerCase().replace(/\.$/, '')}` : null;
 }
 
 export interface SelectOptions {
@@ -100,7 +108,7 @@ export function selectProviders(
     wallets.add(p.address.toLowerCase());
     const peer = peerIdOf(p.endpoint);
     if (peer) peers.add(peer);
-    const subnet = subnetOf(p.endpoint);
+    const subnet = networkOf(p.endpoint);
     if (subnet !== null && !opts.allowSameSubnet) subnets.add(subnet);
     regions.add(p.region);
     perCohort.set(cohort(p), (perCohort.get(cohort(p)) ?? 0) + 1);
@@ -109,7 +117,7 @@ export function selectProviders(
   const take = (p: ProviderListing, distinctRegion: boolean, cohortLimit: number): boolean => {
     const wallet = p.address.toLowerCase();
     const peer = peerIdOf(p.endpoint)!;
-    const subnet = opts.allowSameSubnet ? null : subnetOf(p.endpoint);
+    const subnet = opts.allowSameSubnet ? null : networkOf(p.endpoint);
     if (wallets.has(wallet) || peers.has(peer) || (subnet !== null && subnets.has(subnet))) return false;
     if (distinctRegion && regions.has(p.region)) return false;
     const c = cohort(p);
