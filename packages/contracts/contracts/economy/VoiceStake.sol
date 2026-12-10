@@ -10,6 +10,7 @@ import {IVoiceGate} from "./KernelBoard.sol";
 interface IKernelBoardTimes {
     function foundingCloses() external view returns (uint40);
     function votingPeriod() external view returns (uint32);
+    function latestCommunityClose() external view returns (uint40);
 }
 
 /// @title Voice stake: one wallet, one voice, only with DRIVE
@@ -19,8 +20,9 @@ interface IKernelBoardTimes {
 ///         tokens cannot move to a second wallet until every vote the first one could have joined has closed.
 ///
 ///         Leaving: `requestUnlock` ends the voice at once (votes already cast stand) and frees the tokens after the
-///         longest window still open: the founding vote's remaining time, the board's voting period, or
-///         `minUnlockDelay`, whichever is longest. `cancelUnlock` takes the voice back while the tokens are still here.
+///         longest window still open: the founding vote's remaining time, the latest community proposal's remaining
+///         time, the board's voting period, or `minUnlockDelay`, whichever is longest. `cancelUnlock` takes the
+///         voice back while the tokens are still here.
 /// @dev No admin can touch stakes: governance (the DAO timelock) only sets `minStake` and `minUnlockDelay` within
 ///      bounds. Deposits are counted by balance delta, so a fee-on-transfer token cannot credit more than arrived.
 contract VoiceStake is IVoiceGate, ReentrancyGuard {
@@ -122,6 +124,8 @@ contract VoiceStake is IVoiceGate, ReentrancyGuard {
         if (period > d) d = period;
         uint256 closes = board.foundingCloses();
         if (closes > block.timestamp && closes - block.timestamp > d) d = closes - block.timestamp;
+        uint256 latest = board.latestCommunityClose();
+        if (latest > block.timestamp && latest - block.timestamp > d) d = latest - block.timestamp;
     }
 
     function _checkParams(uint256 minStake_, uint32 minUnlockDelay_) private pure {
