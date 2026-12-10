@@ -25,6 +25,11 @@ describe('storage service receipts', () => {
     await expect(verifyStorageReceipt({ ...r, body: { ...r.body, bytes: 2048 } })).rejects.toThrow(/signature/);
     await expect(signStorageReceipt(op, body({ bytes: 1000 }))).rejects.toThrow(/1 KiB/);
     await expect(signStorageReceipt(op, body({ escrow: ESCROW.toUpperCase() }))).rejects.toThrow(/lower-case/);
+    // a leading-zero respelling of the same deal must not hash to a second commitment for the same proven epoch
+    await expect(signStorageReceipt(op, body({ deal_id: '04' }))).rejects.toThrow(/canonical/);
+    await expect(signStorageReceipt(op, body({ deal_id: '00' }))).rejects.toThrow(/canonical/);
+    await expect(verifyStorageReceipt({ ...r, body: { ...r.body, deal_id: '04' } })).rejects.toThrow(/canonical/);
+    await expect(signStorageReceipt(op, body({ deal_id: '0' }))).resolves.toBeDefined();
   });
 
   it('the ledger takes receipts only from pinned operators and escrows, and counts an epoch once', async () => {
