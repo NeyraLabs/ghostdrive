@@ -82,9 +82,9 @@ export interface ReplicaSource {
 
 /**
  * Reads plain blocks through the deals' whitened copies: `get(plainCid)` asks `inner` for the block itself first
- * (the owner's node often still has it), then for each whitened copy that stands for it, checks the copy against its
- * CID, undoes the whitening and checks the result against the plain CID. Wrapped by an ErasureBlockstore, any k
- * surviving deals rebuild a lost shard. Writes go to `inner` unchanged.
+ * (the owner's node often still has it) and checks it against its CID, then for each whitened copy that stands
+ * for it, checks the copy against its CID, undoes the whitening and checks the result against the plain CID.
+ * Wrapped by an ErasureBlockstore, any k surviving deals rebuild a lost shard. Writes go to `inner` unchanged.
  */
 export class ReplicaBlockstore implements Blockstore {
   private readonly copies = new Map<string, { cid: string; position: number; key: Uint8Array }[]>();
@@ -105,7 +105,7 @@ export class ReplicaBlockstore implements Blockstore {
 
   async get(cid: string): Promise<Uint8Array | undefined> {
     const own = await this.inner.get(cid).catch(() => undefined);
-    if (own) return own;
+    if (own && (await cidOf(own)) === cid) return own;
     for (const c of this.copies.get(cid) ?? []) {
       const w = await this.inner.get(c.cid).catch(() => undefined);
       if (!w || (await cidOf(w)) !== c.cid) continue;
