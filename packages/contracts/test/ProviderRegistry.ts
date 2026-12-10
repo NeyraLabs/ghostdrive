@@ -39,6 +39,16 @@ describe('ProviderRegistry', () => {
     assert.equal(second.length, 1);
     const [, none] = await registry.read.listedPage([5n, 10n]);
     assert.equal(none.length, 0);
+    // Extreme paging parameters clamp instead of reverting on offset + limit overflow.
+    const MAX = 2n ** 256n - 1n;
+    const [all] = await registry.read.listedPage([0n, MAX]);
+    assert.equal(all.length, 2);
+    const [, tail] = await registry.read.listedPage([1n, MAX]);
+    assert.equal(tail.length, 1);
+    const [, past] = await registry.read.listedPage([MAX, 1n]);
+    assert.equal(past.length, 0);
+    const [, pastBoth] = await registry.read.listedPage([MAX, MAX]);
+    assert.equal(pastBoth.length, 0);
   });
 
   it('rejects a bond below the minimum, empty or oversized endpoints, zero capacity and double registration', async () => {
