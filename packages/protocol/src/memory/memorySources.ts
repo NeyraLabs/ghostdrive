@@ -47,8 +47,11 @@ export function noteSources(notes: NotesDocLike): SourceDoc[] {
 }
 
 function line(e: ChatEntryLike): string {
+  // a malformed entry (null, a bare string, non-string text from a damaged or foreign-written doc) is skipped,
+  // not fatal: one bad entry must not take down the whole memory indexing pass
+  if (!e || typeof e !== 'object') return '';
   if (e.role === 'system') return '';
-  const text = e.text.trim();
+  const text = str(e.text).trim();
   if (!text) return '';
   if (e.role === 'user') return `Me: ${text}`;
   if (e.role === 'assistant') return `AI: ${text}`;
@@ -62,7 +65,7 @@ export function threadSources(chat: ChatDocLike): SourceDoc[] {
   return Object.entries(CHAT_THREADS.all(chat))
     .filter((x): x is [string, ChatThreadLike] => !!x[1] && typeof x[1] === 'object')
     .map(([id, t]) => {
-      const text = (t.entries ?? []).map(line).filter(Boolean).join('\n');
+      const text = (Array.isArray(t.entries) ? t.entries : []).map(line).filter(Boolean).join('\n');
       return { ref: `thread:${id}`, kind: 'thread' as const, title: str(t.title).trim() || 'Thread', text, updated: num(t.updated) };
     })
     .filter((s) => s.text.length > 0);
