@@ -183,11 +183,26 @@ export class UploadSessions {
   /** Removes sessions untouched for a day. */
   async sweep(now = Date.now()): Promise<number> {
     let removed = 0;
-    for (const f of await readdir(this.dir).catch(() => [] as string[])) {
+    const files = await readdir(this.dir).catch(() => [] as string[]);
+    const handled = new Set<string>();
+    for (const f of files) {
       const id = f.replace(/\.(json|part)$/, '');
       if (!f.endsWith('.json') || !ID.test(id)) continue;
       const touched = Math.max(
         (await stat(this.meta(id)).catch(() => null))?.mtimeMs ?? 0,
+        (await stat(this.part(id)).catch(() => null))?.mtimeMs ?? 0,
+        (await stat(this.done(id)).catch(() => null))?.mtimeMs ?? 0,
+      );
+      if (now - touched > IDLE_MS) { await this.remove(id); removed += 1; handled.add(id); }
+    }
+    // A crash between create()'s part and meta writes leaves a .part (or a lost meta a .done) with no .json:
+    // it counts toward the open-session cap in create() but the loop above never sees it, so sweep idle
+    // orphans too. A fresh one may be a create still in flight, so the same idle day applies.
+    for (const f of files) {
+      const id = f.replace(/\.(part|done)$/, '');
+      if (id === f || !ID.test(id) || handled.has(id) || files.includes(`${id}.json`)) continue;
+      handled.add(id);
+      const touched = Math.max(
         (await stat(this.part(id)).catch(() => null))?.mtimeMs ?? 0,
         (await stat(this.done(id)).catch(() => null))?.mtimeMs ?? 0,
       );
