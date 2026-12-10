@@ -89,6 +89,7 @@ export class RetrievalProber {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private loops: ReturnType<typeof setInterval>[] = [];
   private state: ProbeState | null = null;
+  private saving: Promise<void> = Promise.resolve();
   private readonly budget: ProbeBudget;
   readonly stats = { probes: 0, passed: 0, failed: 0, skipped: 0, repairs: 0, published: 0, collected: 0 };
 
@@ -104,7 +105,14 @@ export class RetrievalProber {
     return this.state;
   }
 
-  private async save(): Promise<void> { if (this.state) await writeProbeState(this.o.repoPath, this.state); }
+  // Serialised: the probe timer and the publish/collect loops overlap, and every save writes the same
+  // probes.json.tmp before renaming it — concurrent saves rename the temp file out from under each other
+  // (ENOENT) or land an older snapshot over a newer one.
+  private save(): Promise<void> {
+    const run = async (): Promise<void> => { if (this.state) await writeProbeState(this.o.repoPath, this.state); };
+    this.saving = this.saving.then(run, run);
+    return this.saving;
+  }
 
   start(): void {
     if (this.timer) return;
