@@ -30,7 +30,10 @@ export interface FilecoinColdOptions {
 /** "calib2.ezpdpz.net" → "ezpdpz.net": the operator, as far as a URL can tell. */
 export function operatorOf(serviceUrl: string): string {
   try {
-    const host = new URL(serviceUrl).hostname.toLowerCase();
+    // a trailing dot is the same host respelled, and an IP literal or single label has no registrable domain:
+    // its last two labels are part of the address, not an operator two different hosts could share
+    const host = new URL(serviceUrl).hostname.toLowerCase().replace(/\.$/, '');
+    if (!host.includes('.') || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith('[')) return host;
     return host.split('.').slice(-2).join('.');
   } catch { return serviceUrl; }
 }

@@ -18,6 +18,16 @@ describe('choosing Filecoin providers', () => {
     expect(choosePair(all, [9n, 2n], 16 << 20)).toEqual([9n, 4n]);
   });
 
+  it('counts a trailing-dot host as its operator, and IP hosts as themselves', () => {
+    // calib2.ezpdpz.net. is calib2.ezpdpz.net respelled: the same operator as calib.ezpdpz.net, not a second one
+    expect(operatorOf('https://calib2.ezpdpz.net.')).toBe('ezpdpz.net');
+    const respelled = [p(9, 'https://calib.ezpdpz.net'), p(2, 'https://calib2.ezpdpz.net.'), p(4, 'https://caliberation-pdp.infrafolio.com')];
+    expect(choosePair(respelled, [9n, 2n], 16 << 20)).toEqual([9n, 4n]);
+    // two IP hosts sharing their last two octets are still two operators
+    expect(operatorOf('https://203.0.113.10:1234')).toBe('203.0.113.10');
+    expect(choosePair([p(1, 'https://203.0.113.10'), p(2, 'https://198.51.113.10')], [], 1 << 20)).toEqual([1n, 2n]);
+  });
+
   it('skips providers that do not take a piece that large, and says so when too few operators are left', () => {
     const all = [p(1, 'https://a.one.io', 1n << 20n), p(2, 'https://b.two.io'), p(3, 'https://c.three.io')];
     expect(choosePair(all, [1n], 16 << 20)).toEqual([2n, 3n]);
