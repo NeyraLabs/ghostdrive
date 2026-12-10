@@ -118,4 +118,15 @@ describe('upload disk quota', () => {
     expect(results.at(-1)).toBe(507);
     expect(results.every((r) => r === 'ok' || r === 507)).toBe(true);
   });
+
+  it('concurrent creates cannot bypass the open-session cap', async () => {
+    const sessions = new UploadSessions(join(dir, 'concurrent-create'));
+    const results = await Promise.allSettled(Array.from({ length: 48 }, () => sessions.create({ size: 1024 })));
+    const created = results.filter((r) => r.status === 'fulfilled');
+    const refused = results.filter((r) => r.status === 'rejected');
+    // Exactly the 32-session cap is created; the rest are refused with 429, as sequential creates would be.
+    expect(created).toHaveLength(32);
+    expect(refused).toHaveLength(16);
+    expect(refused.every((r) => (r as PromiseRejectedResult).reason?.status === 429)).toBe(true);
+  });
 });
