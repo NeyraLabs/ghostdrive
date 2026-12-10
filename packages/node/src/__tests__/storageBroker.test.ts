@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -83,6 +83,30 @@ describe('storage broker: Filecoin failing', () => {
     expect(tries).toBe(4);
     expect(good.pieces.size).toBe(1);
     await b.stop();
+  });
+});
+
+describe('storage broker: ledger write failing', () => {
+  // one failed append marked its events persisted and stayed the writes chain's rejection, so every later
+  // persist failed too and a restart replayed none of them: quota, grants and spent tokens all forgotten
+  it('retries the failed append on the next persist instead of losing every later event', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'broker-'));
+    dirs.push(dir);
+    await mkdir(join(dir, 'ledger.jsonl')); // appends fail while this directory is in the way
+    const cold = memoryCold();
+    const me = await Identity.fromSeed(new Uint8Array(32).fill(11));
+    const s = await start(dir, cold);
+    const mine = await blocks(9, 1, 1000);
+    expect((await s.put(me, mine)).status).toBe(400);
+    await rm(join(dir, 'ledger.jsonl'), { recursive: true });
+    const more = await blocks(10, 1, 1000);
+    expect((await s.put(me, more)).status).toBe(200);
+    await s.b.stop();
+
+    // both puts survive a restart: the second persist wrote the first event as well as its own
+    const again = await start(dir, cold);
+    expect(await again.usage(me)).toMatchObject({ usedBytes: 2000, blocks: 2 });
+    await again.b.stop();
   });
 });
 
