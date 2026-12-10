@@ -5,7 +5,36 @@
  */
 
 import { verifyBlock, parseCID } from './cid.js';
+import { IPFS_LEAF_MAX } from './chunker.js';
 import type { Blockstore } from './blockstore.js';
+
+/** A v3 block never exceeds one IPFS leaf; a gateway answer larger than this is not the block asked for. */
+export const MAX_GATEWAY_BLOCK_BYTES = IPFS_LEAF_MAX;
+
+/** The response body, or null once it passes the block cap: a gateway is untrusted, so it is never buffered whole. */
+async function readCapped(res: Response): Promise<Uint8Array | null> {
+  if (!res.body) {
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    return bytes.length <= MAX_GATEWAY_BLOCK_BYTES ? bytes : null;
+  }
+  const reader = res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_GATEWAY_BLOCK_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    parts.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let at = 0;
+  for (const part of parts) { bytes.set(part, at); at += part.length; }
+  return bytes;
+}
 
 export const DEFAULT_GATEWAYS: readonly string[] = Object.freeze([
   'https://w3s.link',
@@ -40,8 +69,8 @@ export class GatewayBlockstore implements Blockstore {
           signal: AbortSignal.timeout(this.timeoutMs),
         });
         if (!res.ok) continue;
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        if (await verifyBlock(bytes, cid)) return bytes;
+        const bytes = await readCapped(res);
+        if (bytes && await verifyBlock(bytes, cid)) return bytes;
       } catch {
         // try the next gateway
       }
