@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import {
@@ -7,7 +8,7 @@ import {
 } from 'viem';
 import { emissionTable, firstYearTable } from '../../protocol/src/emission.ts';
 import { SUPPLY } from '../scripts/lib/config.ts';
-import { loadSuiteConfigV4 } from '../scripts/lib/configV4.ts';
+import { loadSuiteConfigV4, type V4File } from '../scripts/lib/configV4.ts';
 import { checkSuiteV4, deploySuiteV4, newRecordV4 } from '../scripts/lib/suiteV4.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -83,6 +84,19 @@ async function proposeAndFinalize(v: any, p: Proposal, signers = [ev1, ev2]) {
 // ── the whole suite, end to end ──────────────────────────────────────────────────────────────────────────────
 
 describe('suite v4 end to end on the deploy script', () => {
+  it('the suite config refuses liquidity tranches and thresholds LiquidityManager would reject, before anything is deployed', () => {
+    const v4 = JSON.parse(readFileSync(new URL('../config/v4.json', import.meta.url), 'utf8')) as V4File;
+    // These tranches still sum to the liquidity pool, but LiquidityManager refuses a zero amount (BadParams).
+    for (const liquidityTranchesPcm of [[1500, 500, 500, 0], [-500, 1000, 1000, 1000]]) {
+      assert.throws(() => loadSuiteConfigV4({ v4: { ...v4, liquidityTranchesPcm } }), /liquidity tranches/);
+    }
+    // LiquidityManager also requires thresholds[0] == 0, thresholds[1] > 0, and each later threshold to rise.
+    for (const thr of [[1, 36, 369, 3690], [0, 0, 369, 3690], [0, 369, 36, 3690], [0, 36, 36, 3690]]) {
+      const liquidityThresholds = { ...v4.liquidityThresholds, rehearsal: thr, paper: thr };
+      assert.throws(() => loadSuiteConfigV4({ v4: { ...v4, liquidityThresholds } }), /liquidity thresholds/);
+    }
+  });
+
   it('stake → vote → pay with fee → fee rewards → mining epoch with the gate → a tranche gated by wallets', async () => {
     const cfg = loadSuiteConfigV4({
       chainId,
