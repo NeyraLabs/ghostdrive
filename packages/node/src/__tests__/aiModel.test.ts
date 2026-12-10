@@ -45,6 +45,12 @@ describe('the node model fitted to this machine', () => {
     expect(await ai.chat([{ role: 'user', content: 'x' }])).toMatchObject({ model: 'qwen3.5:2b', content: 'think=false' });
   });
 
+  it('an error reply from Ollama is not ready, even when its body lists the model', async () => {
+    const failing = (async () => new Response(JSON.stringify({ models: [{ name: 'qwen3.5:4b' }] }), { status: 500 })) as unknown as typeof fetch;
+    const ai = new AiUpstream(aiConfigSchema.parse({ model: 'qwen3.5:4b' }), failing, 32);
+    expect(await ai.status()).toMatchObject({ ok: false, model: 'qwen3.5:4b', error: expect.stringMatching(/replied 500/) });
+  });
+
   it('a configured model missing from Ollama is not ready, even when another tag of it is there', async () => {
     const ai = new AiUpstream(aiConfigSchema.parse({ model: 'qwen3.5:4b' }), tags(['qwen3.5:0.8b']), 32);
     expect(await ai.status()).toMatchObject({ ok: false, model: 'qwen3.5:4b' });
