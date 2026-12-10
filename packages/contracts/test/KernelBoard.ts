@@ -43,13 +43,21 @@ describe('KernelBoard', () => {
     assert.equal(await board.read.inKernel([0n]), true);
   });
 
-  it('counts characters, not bytes, and holds newcomers to 256 until 3 proposals stand', async () => {
+  it('counts characters, not bytes, and holds newcomers to 256 until 3 proposals are adopted', async () => {
     const board = await deploy();
     // 256 Cyrillic letters are 512 bytes and still fit.
-    await propose(board, alice, 'я'.repeat(256));
+    const ids = [await propose(board, alice, 'я'.repeat(256))];
     await assert.rejects(board.write.propose([0, 'Too long', 'a'.repeat(257)], as(bob)), /TooLong/);
     assert.equal(await board.read.bodyLimit([alice!.account.address]), 256n);
-    for (let i = 0; i < 2; i++) { await networkHelpers.time.increase(HOUR); await propose(board, alice); }
+    for (let i = 0; i < 2; i++) { await networkHelpers.time.increase(HOUR); ids.push(await propose(board, alice)); }
+    // Merely existing earns nothing: still open, still 256.
+    assert.equal(await board.read.standing([alice!.account.address]), 0);
+    assert.equal(await board.read.bodyLimit([alice!.account.address]), 256n);
+    for (const id of ids) {
+      await board.write.vote([id, Choice.For], as(alice));
+      await board.write.vote([id, Choice.For], as(bob));
+    }
+    await networkHelpers.time.increase(3 * DAY);
     assert.equal(await board.read.standing([alice!.account.address]), 3);
     assert.equal(await board.read.bodyLimit([alice!.account.address]), 2048n);
     await networkHelpers.time.increase(HOUR);
@@ -128,8 +136,35 @@ describe('KernelBoard', () => {
     assert.equal(await board.read.standing([alice!.account.address]), 0);
     await assert.rejects(board.write.vote([id, Choice.For], as(bob)), /IsHidden/);
     await board.write.restore([id], as(steward));
-    assert.equal(await board.read.standing([alice!.account.address]), 1);
+    assert.equal(await board.read.standing([alice!.account.address]), 0); // restored but not adopted yet
     assert.equal((await board.read.get([id])).hiddenReason, '');
+    // Once adopted it stands; hiding an adopted proposal takes the standing away, restoring gives it back.
+    await board.write.vote([id, Choice.For], as(alice));
+    await board.write.vote([id, Choice.For], as(bob));
+    await networkHelpers.time.increase(3 * DAY);
+    assert.equal(await board.read.standing([alice!.account.address]), 1);
+    await board.write.hide([id, 'Spam after all'], as(steward));
+    assert.equal(await board.read.standing([alice!.account.address]), 0);
+    await board.write.restore([id], as(steward));
+    assert.equal(await board.read.standing([alice!.account.address]), 1);
+  });
+
+  it('spam proposals that close NotAdopted never unlock the protocol body limit', async () => {
+    const board = await deploy();
+    const ids: bigint[] = [];
+    for (let i = 0; i < 3; i++) {
+      if (i > 0) await networkHelpers.time.increase(HOUR);
+      ids.push(await propose(board, alice, 'junk'));
+    }
+    await networkHelpers.time.increase(HOUR);
+    assert.equal(await board.read.standing([alice!.account.address]), 0);
+    assert.equal(await board.read.bodyLimit([alice!.account.address]), 256n);
+    await assert.rejects(board.write.propose([0, 'Long', 'a'.repeat(300)], as(alice)), /TooLong/);
+    await networkHelpers.time.increase(3 * DAY);
+    for (const id of ids) assert.equal(await board.read.status([id]), Status.NotAdopted);
+    assert.equal(await board.read.standing([alice!.account.address]), 0);
+    assert.equal(await board.read.bodyLimit([alice!.account.address]), 256n);
+    await assert.rejects(board.write.propose([0, 'Long', 'a'.repeat(300)], as(alice)), /TooLong/);
   });
 
   it('stewardship moves in two steps; only governance sets bounded parameters', async () => {
