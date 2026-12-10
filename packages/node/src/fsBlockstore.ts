@@ -66,7 +66,14 @@ export class FsBlockstore implements Blockstore {
     for (const shard of shards) {
       let files: string[];
       try { files = await readdir(join(this.root, shard)); } catch { continue; }
-      for (const f of files) if (!f.endsWith('.tmp')) yield f;
+      // Only a block in its own shard is a key: a stray file (.DS_Store, an editor backup) or a copy
+      // in the wrong shard is not a CID this store can serve, and yielding it breaks callers that
+      // parse every key as a CID (reprovideAll announces each one) and inflates stats().
+      for (const f of files) {
+        if (f.endsWith('.tmp') || f.slice(-3, -1) !== shard) continue;
+        try { parseCID(f); } catch { continue; }
+        yield f;
+      }
     }
   }
 
