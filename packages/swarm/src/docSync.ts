@@ -406,9 +406,15 @@ export class DocSync {
           for (const e of entries) {
             if (seen.has(e.id) || !this.running) continue;
             seen.add(e.id);
-            const theirs = this.from(await this.open(decodeBlob(e.blob)).catch(() => undefined), e.id);
-            if (!theirs) { this.stats.foreign += 1; continue; }
-            const peer = peerIdFromString(e.id);
+            // One malformed entry must not abort the round: the reply comes from any connected peer, and a blob
+            // that is not canonical base64url (or an id that is not a peer id) is that entry's problem alone.
+            let theirs: { ring: SyncRing; a: DocAnnouncement } | undefined;
+            let peer: PeerId;
+            try {
+              theirs = this.from(await this.open(decodeBlob(e.blob)), e.id);
+              if (!theirs) { this.stats.foreign += 1; continue; }
+              peer = peerIdFromString(e.id);
+            } catch { this.stats.foreign += 1; continue; }
             if (!this.siblingsByRing.get(theirs.ring.keys.keyId)?.has(e.id)) { this.stats.presence += 1; met += 1; }
             // Their heads from the blob first (blocks come through the swarm); then a direct exchange so they get ours.
             await this.accept(theirs.ring, theirs.a, peer);
