@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Server } from 'node:http';
 import { request } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, readdir, rm, utimes } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryBlockstore, bytesEqual, readFile } from '@ghostdrive/protocol';
@@ -103,6 +103,21 @@ describe('resumable uploads', () => {
     for (const f of await readdir(join(dir, 'restart'))) await utimes(join(dir, 'restart', f), old, old);
     expect(await again.sweep()).toBe(1);
     await expect(again.status(s.id)).rejects.toThrow(/no such upload/);
+  });
+
+  it('sweeps idle orphan part files with no meta, and keeps fresh ones', async () => {
+    // A crash between create()'s part and meta writes leaves a .part with no .json: it counts toward the
+    // open-session cap, so sweep must reach it once idle, without touching a create still in flight.
+    const orphanDir = join(dir, 'orphans');
+    await mkdir(orphanDir, { recursive: true });
+    const oldId = 'a'.repeat(32);
+    const freshId = 'b'.repeat(32);
+    await writeFile(join(orphanDir, `${oldId}.part`), Buffer.alloc(10));
+    await writeFile(join(orphanDir, `${freshId}.part`), Buffer.alloc(10));
+    const old = new Date(Date.now() - 2 * 24 * 3600 * 1000);
+    await utimes(join(orphanDir, `${oldId}.part`), old, old);
+    expect(await new UploadSessions(orphanDir).sweep()).toBe(1);
+    expect(await readdir(orphanDir)).toEqual([`${freshId}.part`]);
   });
 });
 
