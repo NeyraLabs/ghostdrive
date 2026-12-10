@@ -84,6 +84,10 @@ contract KernelBoard {
     ///         gate during an open vote does not take the voice from everyone who staked before the switch.
     uint40 public voiceGateSince;
     uint32 public votingPeriod;
+    /// @notice The latest close of any community proposal so far. A voice stake reads it so an unlock
+    ///         outlasts every vote still open, even after governance lowers `votingPeriod` (a proposal's
+    ///         own period is fixed when it is made, so the current period alone no longer bounds it).
+    uint40 public latestCommunityClose;
     uint32 public cooldown;
     uint32 public minVoices;
 
@@ -166,6 +170,8 @@ contract KernelBoard {
         id = foundingCount + _entries.length;
         _entries.push(Entry({author: msg.sender, created: uint40(block.timestamp), sphere: sphere, title: title, body: body}));
         _periodOf[id] = votingPeriod;
+        uint40 closes = uint40(block.timestamp) + votingPeriod;
+        if (closes > latestCommunityClose) latestCommunityClose = closes;
         lastProposal[msg.sender] = uint40(block.timestamp);
         standing[msg.sender] += 1;
         emit Proposed(id, msg.sender, sphere, title);
