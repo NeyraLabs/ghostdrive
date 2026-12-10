@@ -322,6 +322,9 @@ export class BlockExchange {
       if (block) try { options.onBlock?.(cid, block); } catch { /* a listener never breaks the transfer */ }
       return block;
     } catch {
+      // As on the want-list path: a dial or stream that broke is a transport failure, so the caller asks this
+      // peer again instead of cooling it down as if it had answered "not found". A cancelled request is neither.
+      if (!options.signal?.aborted) this.transportFailed.add(peer.toString());
       stream?.abort(new Error('block fetch failed'));
       return undefined;
     }
