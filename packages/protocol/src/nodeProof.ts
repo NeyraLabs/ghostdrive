@@ -46,6 +46,7 @@ export function localNodeTarget(apiHost: string | undefined, apiPort: number | u
     const m = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(h);
     if (m) { const a = parseInt(m[1]!, 16), b = parseInt(m[2]!, 16); h = `${a >> 8}.${a & 255}.${b >> 8}.${b & 255}`; }
   }
+  if (h === '0.0.0.0' || h === '::') h = '127.0.0.1'; // an "any" address respelled (IPv4-mapped or expanded) dials loopback too
   const host = h.includes(':') ? `[${h}]` : h;
   const port = String(apiPort ?? 5369);
   return { base: `http://${host}:${port}`, address: `${host}:${port}` };

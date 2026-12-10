@@ -15,7 +15,7 @@ describe('the one address a node on this computer is dialled and proved at', () 
 
   it('takes a repository config the same way, LAN and VPN IPs included', () => {
     expect(localNodeTarget(undefined, undefined)).toEqual({ base: 'http://127.0.0.1:5369', address: '127.0.0.1:5369' });
-    for (const h of ['0.0.0.0', '::', '[::]', 'localhost', 'LOCALHOST.', 'app.localhost']) expect(localNodeTarget(h, 1).address).toBe('127.0.0.1:1');
+    for (const h of ['0.0.0.0', '::', '[::]', '0:0:0:0:0:0:0:0', '::ffff:0.0.0.0', '::ffff:0:0', 'localhost', 'LOCALHOST.', 'app.localhost']) expect(localNodeTarget(h, 1).address).toBe('127.0.0.1:1');
     expect(localNodeTarget('192.168.1.5', 80)).toEqual({ base: 'http://192.168.1.5:80', address: '192.168.1.5:80' });
     expect(localNodeTarget('[::1]', 2).address).toBe('[::1]:2');
     expect(localNodeTarget('0:0:0:0:0:0:0:1', 2).address).toBe('[::1]:2');
