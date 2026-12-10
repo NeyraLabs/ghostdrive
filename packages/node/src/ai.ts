@@ -83,6 +83,7 @@ export class AiUpstream {
 
   private async installed(): Promise<string[]> {
     const res = await this.fetchImpl(`${this.base}/api/tags`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new AiUpstreamError(502, `Ollama at ${this.base} replied ${res.status}`);
     const data = (await res.json()) as { models?: { name?: unknown }[] };
     return (data.models ?? []).map((m) => String(m.name ?? ''));
   }
@@ -101,8 +102,8 @@ export class AiUpstream {
       // chat then failed and fell back to the browser's small model.
       const have = names.some((n) => n === model || n === `${model}:latest`);
       return have ? { ok: true, kind, model } : { ok: false, kind, model, error: `Ollama is running but has no "${model}" (ollama pull ${model})` };
-    } catch {
-      return { ok: false, kind, model: this.config.model, error: `cannot reach Ollama at ${this.base}` };
+    } catch (err) {
+      return { ok: false, kind, model: this.config.model, error: err instanceof AiUpstreamError ? err.message : `cannot reach Ollama at ${this.base}` };
     }
   }
 
