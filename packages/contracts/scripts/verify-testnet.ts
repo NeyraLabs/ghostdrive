@@ -19,6 +19,14 @@ const record = parse<DeploymentRecord>(readFileSync(new URL(`../deployments/${ch
 const providers = (process.env.VERIFY_PROVIDERS ?? 'blockscout,etherscan').split(',').map((s) => s.trim()) as ('blockscout' | 'etherscan' | 'sourcify')[];
 
 const only = process.env.VERIFY_ONLY?.split(',').map((s) => s.trim()); // e.g. VERIFY_ONLY=kernelBoard
+if (only) {
+  // A mistyped name must not silently verify nothing (or only the correctly spelled subset) and exit 0.
+  const unknown = only.filter((key) => !Object.hasOwn(record.contracts, key));
+  if (unknown.length > 0) {
+    console.error(`VERIFY_ONLY names no contract in deployments/${chainId}.json: ${unknown.map((key) => JSON.stringify(key)).join(', ')} (have: ${Object.keys(record.contracts).join(', ')})`);
+    process.exit(2);
+  }
+}
 
 let failures = 0;
 for (const [key, c] of Object.entries(record.contracts)) {
