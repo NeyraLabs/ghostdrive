@@ -29,7 +29,7 @@ describe('provider bond plan', () => {
 });
 
 /** A registry and token in memory; every write is recorded, and each one takes `delayMs`. */
-function fakeChain(stake: bigint, tokens: bigint, delayMs = 0) {
+function fakeChain(stake: bigint, tokens: bigint, delayMs = 0, revertOn?: string) {
   const writes: string[] = [];
   const st = { stake };
   const publicClient = {
@@ -44,15 +44,15 @@ function fakeChain(stake: bigint, tokens: bigint, delayMs = 0) {
         default: throw new Error(functionName);
       }
     },
-    waitForTransactionReceipt: async () => ({ status: 'success' }),
+    waitForTransactionReceipt: async ({ hash }: { hash: string }) => ({ status: (revertOn === 'approve' && hash === '0x01') || (revertOn === 'addStake' && hash === '0x02') ? 'reverted' : 'success' }),
   };
   const walletClient = {
     account: { address: ME }, chain: undefined,
     writeContract: async ({ functionName, args }: { functionName: string; args: [bigint] | [string, bigint] }) => {
       await new Promise((r) => setTimeout(r, delayMs));
       writes.push(functionName);
-      if (functionName === 'addStake') st.stake += args[0] as bigint;
-      return '0x01' as const;
+      if (functionName === 'addStake' && revertOn !== 'addStake') st.stake += args[0] as bigint;
+      return (functionName === 'approve' ? '0x01' : '0x02') as const;
     },
   };
   return { publicClient, walletClient, writes, st };
@@ -78,6 +78,23 @@ describe('stake watch', () => {
     expect(b).toBe(a);
     expect(c.writes).toEqual(['approve', 'addStake']);
     expect(c.st.stake).toBe(MIN + MIN / 4n);
+  });
+
+  it('a reverted addStake is not a restake: stays unlisted and does not spend the weekly cap', async () => {
+    const c = fakeChain(MIN - 3_600n, 1_000n * 10n ** 6n, 0, 'addStake');
+    const lines: string[] = [];
+    const w = watch(c, { log: (l) => lines.push(l) });
+    expect((await w.check()).state).toBe('unlisted');
+    expect(c.st.stake).toBe(MIN - 3_600n);
+    expect(lines.some((l) => /restake failed.*reverted/.test(l))).toBe(true);
+    await w.check(); // the failed attempt was not counted, so the next check tries again
+    expect(c.writes.filter((x) => x === 'addStake')).toHaveLength(2);
+  });
+
+  it('a reverted approve sends no addStake', async () => {
+    const c = fakeChain(MIN - 3_600n, 1_000n * 10n ** 6n, 0, 'approve');
+    expect((await watch(c).check()).state).toBe('unlisted');
+    expect(c.writes).toEqual(['approve']);
   });
 
   it('too few tokens (with the reserve for deal stakes): says so and sends nothing', async () => {
