@@ -125,6 +125,26 @@ describe('stripes over ciphertext blocks', () => {
 });
 
 describe('ErasureBlockstore', () => {
+  it('does not join concurrent repairs of distinct stripes that share their first block', async () => {
+    const shared = bytes(64, 201); const a = bytes(64, 202); const b = bytes(64, 203);
+    const planA = await planErasure([shared, a], 2, 1);
+    const planB = await planErasure([shared, b], 2, 1);
+    const sA = planA.layout.stripes[0]!; const sB = planB.layout.stripes[0]!;
+    expect(sA.data[0]).toBe(sB.data[0]);
+    const inner = new MemoryBlockstore();
+    await inner.put(sA.data[0]!, shared);
+    for (const [cid, block] of [...planA.parityBlocks, ...planB.parityBlocks]) await inner.put(cid, block);
+    const get = inner.get.bind(inner);
+    inner.get = async (cid) => {
+      if (cid === sA.parity[0] || cid === sB.parity[0]) await new Promise((r) => setTimeout(r, 20));
+      return get(cid);
+    };
+    const store = new ErasureBlockstore(inner, [planA.layout, planB.layout]);
+    const [gotA, gotB] = await Promise.all([store.get(sA.data[1]!), store.get(sB.data[1]!)]);
+    expect(same(gotA, a)).toBe(true);
+    expect(same(gotB, b)).toBe(true);
+  });
+
   it('reads a whole file back after any 4 of 14 providers disappear (RS(10,4)), and not after 5', { timeout: 30_000 }, async () => {
     const source = new MemoryBlockstore();
     const keys = await KeyRing.fromRootMaterial(new Uint8Array(32).fill(3));
