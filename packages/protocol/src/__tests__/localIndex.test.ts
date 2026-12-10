@@ -112,5 +112,9 @@ describe('LocalIndex', () => {
     expect(idx.list().map((e) => e.cid)).toEqual([entry(3).cid]);
     const again = await LocalIndex.open({ keys, store, sqlite });
     expect(again.count()).toBe(1);
+    await idx.rebuild([]);
+    expect(idx.count()).toBe(0);
+    const empty = await LocalIndex.open({ keys, store, sqlite });
+    expect(empty.count()).toBe(0); // the empty rebuild replaced the snapshot, old rows do not come back
   });
 });

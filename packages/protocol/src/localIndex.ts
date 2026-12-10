@@ -304,6 +304,7 @@ export class LocalIndex {
   async rebuild(entries: readonly VaultEntry[]): Promise<void> {
     this.assertOpen();
     this.db.exec('DELETE FROM files');
+    this.schedulePersist(); // upsert([]) returns early, so an empty rebuild must still mark the snapshot dirty
     this.upsert(entries);
     await this.flush();
   }
