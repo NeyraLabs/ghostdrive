@@ -483,13 +483,13 @@ describe('GhostNames', () => {
     assert.equal(await names.read.available(['gone']), true);
   });
 
-  it('replacing a guardian: the current guardian can cancel it; left alone it needs thirty days and then takes effect', async () => {
+  it('replacing a guardian: the current guardian cannot cancel it; it needs thirty days and then takes effect', async () => {
     const names = await viem.deployContract('GhostNames');
     await claimWithGuardian(names, alice!, 'alice', id(1), ZERO, SIG(1), guard!.account.address);
     await names.write.proposeGuardian(['alice', stranger!.account.address], { account: alice!.account });
-    await names.write.cancel(['alice'], { account: guard!.account });
+    await assert.rejects(names.write.cancel(['alice'], { account: guard!.account }), /GuardianCannotCancel/);
+    assert.equal((await names.read.pendingOf([H('alice')])).kind, 4);
     same(await names.read.guardianOf([H('alice')]), guard!.account.address);
-    await names.write.proposeGuardian(['alice', stranger!.account.address], { account: alice!.account });
     await networkHelpers.time.increase(30 * DAY - 60);
     await assert.rejects(names.write.execute(['alice'], { account: alice!.account }), /NotReady/);
     same(await names.read.guardianOf([H('alice')]), guard!.account.address);
@@ -533,7 +533,9 @@ describe('GhostNames', () => {
     await assert.rejects(names.write.proposeRepoint(['alice', id(2), id(5), SIG(2)], o), /NameFrozen/);
     await assert.rejects(names.write.proposeTransfer(['alice', stranger!.account.address], o), /NameFrozen/);
     await assert.rejects(names.write.proposeRelease(['alice'], o), /NameFrozen/);
-    await assert.rejects(names.write.proposeGuardian(['alice', stranger!.account.address], o), /NameFrozen/);
+    // the one exception: a guardian change may be proposed while frozen (the escape from a compromised guardian)
+    await names.write.proposeGuardian(['alice', stranger!.account.address], o);
+    assert.equal((await names.read.pendingOf([H('alice')])).kind, 4);
     await networkHelpers.time.increase(60 * DAY);
     const rec = await names.read.resolve(['alice']);
     same(rec.owner, alice!.account.address);
@@ -673,20 +675,43 @@ describe('GhostNames', () => {
     assert.equal(await names.read.available(['alice']), false);
   });
 
-  it('freeze drops a pending guardian change; the guardian can then propose a recovery while frozen, and after unfreeze the old proposal is gone', async () => {
+  it('freeze does not drop a pending guardian change, and it runs after thirty days while frozen', async () => {
     const names = await viem.deployContract('GhostNames');
     await claimWithGuardian(names, alice!, 'alice', id(1), ZERO, SIG(1), guard!.account.address);
     await names.write.proposeGuardian(['alice', stranger!.account.address], { account: alice!.account });
     await names.write.freeze(['alice'], { account: guard!.account });
-    assert.equal((await names.read.pendingOf([H('alice')])).kind, 0);
-    // the slot is free: no ChangePending for the guardian's recovery
-    await names.write.proposeRecovery(['alice', other!.account.address], { account: guard!.account });
-    assert.equal((await names.read.pendingOf([H('alice')])).kind, 5);
-    await names.write.cancel(['alice'], { account: alice!.account });
-    await names.write.unfreeze(['alice'], { account: guard!.account });
+    assert.equal((await names.read.pendingOf([H('alice')])).kind, 4);
+    await assert.rejects(names.write.cancel(['alice'], { account: guard!.account }), /GuardianCannotCancel/);
+    // the slot stays taken: the guardian cannot displace it with a recovery
+    await assert.rejects(names.write.proposeRecovery(['alice', other!.account.address], { account: guard!.account }), /ChangePending/);
     await networkHelpers.time.increase(30 * DAY);
-    await assert.rejects(names.write.execute(['alice'], { account: alice!.account }), /NoPending/);
-    same(await names.read.guardianOf([H('alice')]), guard!.account.address);
+    await names.write.execute(['alice'], { account: alice!.account });
+    same(await names.read.guardianOf([H('alice')]), stranger!.account.address);
+    // still frozen, but now the new guardian holds the unfreeze
+    assert.equal(await frozenOf(names, 'alice'), true);
+    await names.write.unfreeze(['alice'], { account: stranger!.account });
+    assert.equal(await frozenOf(names, 'alice'), false);
+  });
+
+  it('a guardian that freezes first cannot lock the name: the owner proposes its removal while frozen and it runs after thirty days', async () => {
+    const names = await viem.deployContract('GhostNames');
+    await claimWithGuardian(names, alice!, 'alice', id(1), ZERO, SIG(1), guard!.account.address);
+    // the owner can still cancel its own guardian proposal
+    await names.write.proposeGuardian(['alice', stranger!.account.address], { account: alice!.account });
+    await names.write.cancel(['alice'], { account: alice!.account });
+    assert.equal((await names.read.pendingOf([H('alice')])).kind, 0);
+    await names.write.freeze(['alice'], { account: guard!.account });
+    await names.write.proposeGuardian(['alice', ADDR0], { account: alice!.account });
+    await assert.rejects(names.write.cancel(['alice'], { account: guard!.account }), /GuardianCannotCancel/);
+    await names.write.freeze(['alice'], { account: guard!.account });
+    assert.equal((await names.read.pendingOf([H('alice')])).kind, 4);
+    await networkHelpers.time.increase(30 * DAY - 60);
+    await assert.rejects(names.write.execute(['alice'], { account: alice!.account }), /NotReady/);
+    await networkHelpers.time.increase(120);
+    await names.write.execute(['alice'], { account: alice!.account });
+    assert.equal(await names.read.guardianOf([H('alice')]), ADDR0);
+    // removing the guardian also lifts its freeze, or nobody could ever unfreeze
+    assert.equal(await frozenOf(names, 'alice'), false);
   });
 
   it('freeze emits Cancelled when it drops a pending change, and not when there is none', async () => {

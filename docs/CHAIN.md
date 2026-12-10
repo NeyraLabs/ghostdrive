@@ -39,21 +39,24 @@ never trust `nameOf(ghostId)` alone.
 - A guardian is a recovery wallet the person names in advance. A name with no guardian gets one in the registration
   itself (`registerWithGuardian`) or by a proposal that waits 30 days (`GUARDIAN_DELAY`); there is no other way, so a
   wallet stolen later cannot install one quickly. (An existing guardian may approve a change of guardian at once.) A release also clears it (`GuardianSet` with the zero address). It
-  can cancel any pending change, approve the owner's change so it runs at once, or propose a recovery to a new owner
+  can cancel any pending change except a guardian change (it cannot veto its own replacement or removal), approve the
+  owner's change so it runs at once, or propose a recovery to a new owner
   (`proposeRecovery`) that runs after 30 days unless the owner cancels it. A transfer clears the guardian.
 - The guardian can freeze a name (`freeze`, `unfreeze`). Freezing drops the owner wallet's pending change (a pending
-  recovery stays) and, until unfrozen, the owner wallet cannot `setRecord`, propose anything or execute anything
-  (`NameFrozen`); it can still `cancel`, so it can veto a recovery. The guardian's recovery works while frozen, and the
-  new owner starts unfrozen. This ends the risk of losing the name to a missed seven-day window: with a stolen owner
-  wallet the guardian freezes once instead of cancelling inside every window. It does not end the stalemate: a frozen
-  name stays frozen until the guardian unfreezes it or its recovery runs without being vetoed.
+  recovery or guardian change stays) and, until unfrozen, the owner wallet cannot `setRecord`, propose or execute
+  anything (`NameFrozen`) except a guardian change, which still waits 30 days; it can still `cancel`, so it can veto a
+  recovery. The guardian's recovery works while frozen, and the new owner starts unfrozen. This ends the risk of losing
+  the name to a missed seven-day window: with a stolen owner wallet the guardian freezes once instead of cancelling
+  inside every window. It does not end the stalemate at once: a frozen name stays frozen until the guardian unfreezes
+  it, its recovery runs without being vetoed, or the owner's guardian change runs after 30 days (removing the guardian
+  also lifts the freeze).
 - `seqOf(nameHash)` counts every change to a name and is never reset, not even by a release, so a client can pin it
   and notice that something changed.
 - A name never expires: no renewal, nothing lapses with time.
 - If the owner wallet and the guardian are both held by a thief, the name is lost; if only one is, it can be frozen,
   not taken.
 
-Tests: `npx hardhat test nodejs test/GhostNames.ts` (45 passing).
+Tests: `npx hardhat test nodejs test/GhostNames.ts` (46 passing).
 
 ### Secrets, once
 

@@ -34,16 +34,19 @@ pragma solidity ^0.8.28;
  * cancel. Updating the relay record under the same Ghost ID stays instant.
  *
  * Guardian: the owner may name a recovery wallet either in the registration itself (`registerWithGuardian`) or through
- * a proposal that waits GUARDIAN_DELAY (thirty days); there is no other way. The guardian can do three things: cancel any
- * pending change, approve the owner's pending change so it runs at once, and propose a recovery to a new owner that
- * the owner can cancel and that runs after thirty days. A transfer clears the guardian, so a new owner never inherits
+ * a proposal that waits GUARDIAN_DELAY (thirty days); there is no other way. The guardian can do three things: cancel
+ * any pending change except a guardian change (it cannot veto its own replacement or removal), approve the owner's
+ * pending change so it runs at once, and propose a recovery to a new owner that the owner can cancel and that runs
+ * after thirty days. A transfer clears the guardian, so a new owner never inherits
  * the old owner's recovery key.
  *
  * Freezing: cancelling is not enough. With the owner wallet stolen, an honest guardian would have to cancel the thief's
  * proposals inside every seven-day window for ever and would lose the name the first time it missed one. So the
  * guardian can freeze the name: it drops the pending change of the owner wallet, and while the name is frozen the
- * owner wallet can change nothing (record, re-point, transfer, release, guardian). The guardian's own recovery still
- * works, after its thirty days and unless the owner cancels it; a recovery leaves the new owner with an unfrozen name.
+ * owner wallet can change nothing (record, re-point, transfer, release) except propose a guardian change: that still
+ * waits thirty days, and the guardian can neither cancel it nor freeze it away, or a compromised guardian could lock
+ * the name for ever. The guardian's own recovery still works, after its thirty days and unless the owner cancels it;
+ * a recovery leaves the new owner with an unfrozen name.
  *
  * Sequence number: `seqOf` counts the changes to a name (registration, record update, every executed change, a freeze
  * or unfreeze, a guardian named at registration is part of it) and is never reset, so a client that pinned a name can see that something changed.
@@ -118,6 +121,7 @@ contract GhostNames {
     error NoPending();
     error NotReady();
     error NotGuardian();
+    error GuardianCannotCancel();
     error Stale();
     error NameFrozen();
 
@@ -286,12 +290,12 @@ contract GhostNames {
     /**
      * Name, change or remove the recovery wallet. Waits GUARDIAN_DELAY unless the current guardian approves it (it
      * may run any change of the owner at once); a name with no guardian can get one quicker only through
-     * `registerWithGuardian`, in the registration itself.
+     * `registerWithGuardian`, in the registration itself. The owner may propose this while frozen: it is the escape
+     * from a guardian that freezes the name and refuses to unfreeze it.
      */
     function proposeGuardian(string calldata name, address guardian) external {
         bytes32 h = keccak256(bytes(name));
         if (records[h].owner != msg.sender) revert NotOwner();
-        if (frozen[h]) revert NameFrozen();
         Pending storage p = _open(h);
         p.kind = Kind.Guardian;
         p.by = msg.sender;
@@ -312,15 +316,16 @@ contract GhostNames {
     }
 
     /**
-     * The guardian freezes the name: the owner wallet's pending change is dropped (a pending recovery is not), and until
-     * `unfreeze` the owner wallet can change nothing. Freezing a frozen name does the same again.
+     * The guardian freezes the name: the owner wallet's pending change is dropped (a pending recovery or guardian
+     * change is not), and until `unfreeze` the owner wallet can change nothing but the guardian. Freezing a frozen
+     * name does the same again.
      */
     function freeze(string calldata name) external {
         bytes32 h = keccak256(bytes(name));
         if (guardianOf[h] == address(0) || guardianOf[h] != msg.sender) revert NotGuardian();
         frozen[h] = true;
         Kind k = pendings[h].kind;
-        if (k != Kind.None && k != Kind.Recovery) {
+        if (k != Kind.None && k != Kind.Recovery && k != Kind.Guardian) {
             delete pendings[h];
             emit Cancelled(h, msg.sender);
         }
@@ -337,11 +342,15 @@ contract GhostNames {
         emit Frozen(h, false, msg.sender);
     }
 
-    /** The owner or the guardian drops the pending change, whatever it is: the owner can veto a recovery, the guardian anything the owner's wallet proposed. */
+    /**
+     * The owner or the guardian drops the pending change: the owner can veto a recovery, the guardian anything the
+     * owner's wallet proposed except a guardian change, which it cannot veto.
+     */
     function cancel(string calldata name) external {
         bytes32 h = keccak256(bytes(name));
         if (records[h].owner != msg.sender && !(guardianOf[h] != address(0) && guardianOf[h] == msg.sender)) revert NotOwner();
         if (pendings[h].kind == Kind.None) revert NoPending();
+        if (records[h].owner != msg.sender && pendings[h].kind == Kind.Guardian) revert GuardianCannotCancel();
         delete pendings[h];
         emit Cancelled(h, msg.sender);
     }
@@ -354,7 +363,7 @@ contract GhostNames {
         bytes32 h = keccak256(bytes(name));
         Pending memory p = pendings[h];
         if (p.kind == Kind.None) revert NoPending();
-        if (p.kind != Kind.Recovery && frozen[h]) revert NameFrozen();
+        if (p.kind != Kind.Recovery && p.kind != Kind.Guardian && frozen[h]) revert NameFrozen();
         Record storage r = records[h];
         address guardian = guardianOf[h];
         if (p.kind == Kind.Recovery) {
@@ -401,6 +410,10 @@ contract GhostNames {
         } else if (p.kind == Kind.Guardian) {
             guardianOf[h] = p.to;
             emit GuardianSet(h, p.to);
+            if (p.to == address(0) && frozen[h]) {
+                delete frozen[h];
+                emit Frozen(h, false, msg.sender);
+            }
         } else {
             emit Transferred(h, r.owner, p.to);
             r.owner = p.to;
