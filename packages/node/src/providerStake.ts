@@ -94,8 +94,13 @@ export async function restakeTo(
   }
   const w = o.walletClient;
   const allowance = await pub.readContract({ address: token, abi: ERC20, functionName: 'allowance', args: [me, registry] });
-  if (allowance < plan.topUp) await pub.waitForTransactionReceipt({ hash: await w.writeContract({ address: token, abi: ERC20, functionName: 'approve', args: [registry, plan.topUp], account: w.account, chain: w.chain }) });
-  await pub.waitForTransactionReceipt({ hash: await w.writeContract({ address: registry, abi: REGISTRY, functionName: 'addStake', args: [plan.topUp], account: w.account, chain: w.chain }) });
+  // a mined transaction can still have reverted: only a successful receipt is a restake
+  const confirmed = async (hash: `0x${string}`): Promise<void> => {
+    const r = await pub.waitForTransactionReceipt({ hash });
+    if (r.status !== 'success') throw new Error(`transaction ${hash} reverted`);
+  };
+  if (allowance < plan.topUp) await confirmed(await w.writeContract({ address: token, abi: ERC20, functionName: 'approve', args: [registry, plan.topUp], account: w.account, chain: w.chain }));
+  await confirmed(await w.writeContract({ address: registry, abi: REGISTRY, functionName: 'addStake', args: [plan.topUp], account: w.account, chain: w.chain }));
   return { state: 'listed', stake: p.stake + plan.topUp, minStake, sent: plan.topUp };
 }
 
