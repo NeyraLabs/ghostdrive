@@ -111,6 +111,17 @@ describe('unique replicas (replicas.ts)', () => {
     expect(fresh.cids).not.toEqual(lost.record.cids);
   });
 
+  it('a corrupt plain copy does not shadow a good whitened copy', async () => {
+    const { deals } = await hotPin(2);
+    const d = deals[0]!;
+    const net = new MemoryBlockstore();
+    const bad = Uint8Array.from(d.shard[0]!); bad[0]! ^= 1;
+    await net.put(d.plain[0]!, bad); // stored under the plain CID, but not its bytes
+    await net.put(d.record.cids[0]!, d.whitened[0]!);
+    const r = new ReplicaBlockstore(net, [{ plain: d.plain, record: d.record, dealKey: d.key }]);
+    expect(equal((await r.get(d.plain[0]!))!, d.shard[0]!)).toBe(true);
+  });
+
   it('ignores a copy that does not match its CID, or decodes to the wrong block', async () => {
     const { deals } = await hotPin(2);
     const d = deals[0]!;
