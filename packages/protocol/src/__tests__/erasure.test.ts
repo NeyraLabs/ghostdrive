@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KeyRing } from '../crypto.js';
-import { MemoryBlockstore, type Blockstore } from '../blockstore.js';
+import { MemoryBlockstore, VerifyingBlockstore, type Blockstore } from '../blockstore.js';
 import { Drive, blocksOf, readFile } from '../drive.js';
 import { ErasureBlockstore, encodeParity, planErasure, reconstructShards, repairStripe, shardBlocks } from '../erasure.js';
 
@@ -157,5 +157,36 @@ describe('ErasureBlockstore', () => {
 
     const tooMany = new ErasureBlockstore(network(new Set([0, 1, 2, 3, 4])), [plan.layout]);
     await expect(readFile(tooMany, put.capString)).rejects.toThrow();
+  });
+
+  it('repairs a corrupt local copy instead of returning it (also behind VerifyingBlockstore)', async () => {
+    const blocks = [bytes(64, 1), bytes(64, 2)];
+    const plan = await planErasure(blocks, 2, 1);
+    for (const wrap of [(s: Blockstore) => s, (s: Blockstore) => new VerifyingBlockstore(s)]) {
+      const inner = new MemoryBlockstore();
+      for (let i = 0; i < 2; i++) await inner.put(plan.layout.stripes[0]!.data[i]!, blocks[i]!);
+      for (const [cid, b] of plan.parityBlocks) await inner.put(cid, b);
+      const target = plan.layout.stripes[0]!.data[0]!;
+      await inner.put(target, new Uint8Array(64).fill(9)); // corrupt copy under the right CID
+      const store = new ErasureBlockstore(wrap(inner), [plan.layout]);
+      expect(same(await store.get(target), blocks[0])).toBe(true);
+      expect(same(await inner.get(target), blocks[0])).toBe(true); // repaired copy written back
+    }
+  });
+
+  it('concurrent repairs of stripes sharing a first data CID do not join one job', async () => {
+    const shared = bytes(64, 1);
+    const planA = await planErasure([shared, bytes(64, 2)], 2, 1);
+    const planB = await planErasure([shared, bytes(64, 3)], 2, 1);
+    const inner = new MemoryBlockstore();
+    await inner.put(planA.layout.stripes[0]!.data[0]!, shared);
+    for (const plan of [planA, planB]) for (const [cid, b] of plan.parityBlocks) await inner.put(cid, b);
+    const store = new ErasureBlockstore(inner, [planA.layout, planB.layout]);
+    const [a, b] = await Promise.all([
+      store.get(planA.layout.stripes[0]!.data[1]!),
+      store.get(planB.layout.stripes[0]!.data[1]!),
+    ]);
+    expect(same(a, bytes(64, 2))).toBe(true);
+    expect(same(b, bytes(64, 3))).toBe(true);
   });
 });

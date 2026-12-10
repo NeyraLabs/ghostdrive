@@ -14,7 +14,7 @@
  */
 
 import { cidOf } from './cid.js';
-import type { Blockstore } from './blockstore.js';
+import { BlockVerificationError, type Blockstore } from './blockstore.js';
 
 export const MAX_SHARDS = 256;
 
@@ -267,7 +267,7 @@ export function shardBlocks(layout: ErasureLayout, index: number): string[] {
  */
 export class ErasureBlockstore implements Blockstore {
   private readonly stripeOf = new Map<string, { stripe: Stripe; k: number }>();
-  private readonly inflight = new Map<string, Promise<Map<string, Uint8Array>>>();
+  private readonly inflight = new Map<Stripe, Promise<Map<string, Uint8Array>>>();
   repaired = 0;
 
   constructor(private readonly inner: Blockstore, layouts: readonly ErasureLayout[] = []) {
@@ -283,11 +283,19 @@ export class ErasureBlockstore implements Blockstore {
   }
 
   async get(cid: string): Promise<Uint8Array | undefined> {
-    const hit = await this.inner.get(cid);
-    if (hit) return hit;
+    let hit: Uint8Array | undefined;
+    try {
+      hit = await this.inner.get(cid);
+    } catch (e) {
+      // A verifying inner store quarantines a corrupt copy and throws; that is a miss, not a failure —
+      // the stripe can rebuild the block. Anything else is the inner store's own error: propagate it.
+      if (!(e instanceof BlockVerificationError)) throw e;
+    }
+    if (hit && (await cidOf(hit)) === cid) return hit;
+    if (hit) await this.inner.delete(cid).catch(() => undefined); // corrupt copy: set it aside so repair writes back
     const entry = this.stripeOf.get(cid);
     if (!entry) return undefined;
-    const key = entry.stripe.data[0] ?? cid;
+    const key = entry.stripe; // per-stripe identity: stripes sharing a first data CID must not join one job
     let job = this.inflight.get(key);
     if (!job) {
       job = (async () => {
