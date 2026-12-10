@@ -77,7 +77,13 @@ export function meshState(d: Partial<MeshIdentityDoc> | null | undefined): MeshS
  */
 export function revokeDevice(d: MeshIdentityDoc, deviceId: string, now: number): void {
   const rec = DEVICES.get(d, deviceId);
-  REVOKED.put(d, deviceId, { at: now, ...(rec?.name ? { name: rec.name } : {}), ...(rec?.peerId ? { peerId: rec.peerId } : {}) });
+  const prev = REVOKED.get(d, deviceId);
+  // Already revoked and no longer listed: keep the remembered record (its peer id is what other devices refuse)
+  // instead of replacing it with a bare timestamp, and do not move the epoch again.
+  if (prev && !rec) return;
+  const name = rec?.name ?? prev?.name;
+  const peerId = rec?.peerId ?? prev?.peerId;
+  REVOKED.put(d, deviceId, { at: now, ...(name ? { name } : {}), ...(peerId ? { peerId } : {}) });
   DEVICES.remove(d, deviceId);
   d.meshEpoch = meshState(d).epoch + 1;
 }
