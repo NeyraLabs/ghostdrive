@@ -745,4 +745,23 @@ describe('GhostNames', () => {
     assert.deepEqual(Object.keys(rec), ['ghostId', 'owner', 'recordHash', 'updated', 'name', 'ghostSig']);
     assert.deepEqual(Object.keys(await names.read.resolveHash([H('alice')])), ['ghostId', 'owner', 'recordHash', 'updated', 'name', 'ghostSig']);
   });
+
+  it('the guardian is never the owner: a self-guardian proposal is refused and a recovery to the guardian clears it', async () => {
+    const names = await viem.deployContract('GhostNames');
+    await claim(names, alice!, 'alice', id(1), ZERO, SIG(1));
+    // registerWithGuardian refuses the registrant itself; the proposal path must refuse it too
+    await assert.rejects(names.write.proposeGuardian(['alice', alice!.account.address], { account: alice!.account }), /NotGuardian/);
+    assert.equal((await names.read.pendingOf([H('alice')])).kind, 0);
+    // a distinct guardian is still fine
+    await names.write.proposeGuardian(['alice', guard!.account.address], { account: alice!.account });
+    await networkHelpers.time.increase(30 * DAY);
+    await names.write.execute(['alice'], { account: alice!.account });
+    same(await names.read.guardianOf([H('alice')]), guard!.account.address);
+    // a recovery that hands the name to the guardian itself leaves no guardian behind
+    await names.write.proposeRecovery(['alice', guard!.account.address], { account: guard!.account });
+    await networkHelpers.time.increase(30 * DAY);
+    await names.write.execute(['alice'], { account: guard!.account });
+    same((await names.read.resolve(['alice'])).owner, guard!.account.address);
+    assert.equal(await names.read.guardianOf([H('alice')]), '0x0000000000000000000000000000000000000000');
+  });
 });
