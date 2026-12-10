@@ -80,7 +80,11 @@ export async function readBody(req: IncomingMessage, limit: number): Promise<Uin
 
 export async function readJson(req: IncomingMessage, limit = MAX_JSON_BYTES): Promise<Record<string, unknown>> {
   const bytes = await readBody(req, limit);
-  try { return JSON.parse(Buffer.from(bytes).toString('utf8')) as Record<string, unknown>; } catch { throw new HttpError(400, 'invalid JSON'); }
+  let parsed: unknown;
+  try { parsed = JSON.parse(Buffer.from(bytes).toString('utf8')); } catch { throw new HttpError(400, 'invalid JSON'); }
+  // every caller reads fields off the body: a JSON null/array/scalar is a bad request, not a 500
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new HttpError(400, 'a JSON object is required');
+  return parsed as Record<string, unknown>;
 }
 
 function capFrom(body: Record<string, unknown>): string {

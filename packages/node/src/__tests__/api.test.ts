@@ -70,6 +70,13 @@ describe('node API as a model host', () => {
     expect(bad.status).toBe(400);
   });
 
+  it('answers 400, not 500, when a JSON body is not an object', async () => {
+    for (const body of ['null', '[]', '"x"', '42']) {
+      const res = await fetch(`${apiUrl}/v1/lookup`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body });
+      expect(res.status, body).toBe(400);
+    }
+  });
+
   it('proves it knows the token without sending it, so a client can tell the node from a squatter on the port', async () => {
     const nonce = randomBytes(32).toString('hex');
     const res = await fetch(`${apiUrl}/v1/proof?nonce=${nonce}`); // no Authorization header: this is the one open route
