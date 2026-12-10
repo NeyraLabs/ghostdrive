@@ -229,13 +229,25 @@ export class BlockExchange {
         if (order.length > MAX_WANT) for (const [cid, block] of await this.fetchManyFrom(peer, order.slice(MAX_WANT), timeoutMs, options)) out.set(cid, block);
         return out;
       }
-      this.legacy.add(key);
+      this.rememberLegacy(key);
+    } else {
+      this.rememberLegacy(key);
     }
     await Promise.all(order.map(async (cid) => {
       const block = await this.fetchOne(peer, cid, timeoutMs, options);
       if (block) out.set(cid, block);
     }));
     return out;
+  }
+
+  /** Remember a legacy peer, evicting the least recently seen past the cap so the set cannot grow forever. */
+  private rememberLegacy(key: string): void {
+    this.legacy.delete(key);
+    this.legacy.add(key);
+    while (this.legacy.size > 1024) {
+      const oldest = this.legacy.values().next().value as string;
+      this.legacy.delete(oldest);
+    }
   }
 
   /** Blocks from `peer` that failed verification since the last call (and resets the count): a peer that lies. */
