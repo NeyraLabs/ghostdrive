@@ -209,6 +209,17 @@ describe('LockStaking: built-in hardening', () => {
     near(p, parseEther('1000'), parseEther('0.001'), 'the whole reward reached the real stake');
   });
 
+  it('a paused stream waited out past its finish is still paid in full later', async () => {
+    const { drive, staking } = await unit();
+    await staking.write.stake([1n, T30], as(carol));
+    await staking.write.notifyReward([drive.address, parseEther('1000')], as(carol));
+    await time(20n * DAY); // the whole 7-day stream passes while the weight is below the minimum
+    await staking.write.stake([NODE, T30], as(alice));
+    await time(8n * DAY);
+    const p = await staking.read.pending([await lastId(staking, alice), drive.address]);
+    near(p, parseEther('1000'), parseEther('0.001'), 'the whole reward reached the real stake');
+  });
+
   it('votes are checkpoints, so a stake made after a moment has no votes at that moment', async () => {
     const { staking } = await unit();
     await staking.write.stake([NODE, T30], as(alice));
