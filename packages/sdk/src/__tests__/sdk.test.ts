@@ -201,6 +201,11 @@ describe('@ghostdrive/sdk', () => {
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
+    // Truncation must not split an astral letter into a lone surrogate (encodeURIComponent would throw on it).
+    const astral = slugify(`a${'\u{10348}'.repeat(40)}`);
+    expect(astral).toBe(`a${'\u{10348}'.repeat(29)}`);
+    expect(() => encodeURIComponent(astral)).not.toThrow();
+    expect(slugify(`${'a'.repeat(59)} b`)).toBe('a'.repeat(59));
     expect(keywordScore('when does the lease end', 'The lease runs until 30 June 2027.')).toBeCloseTo(0.5, 2);
     expect(keywordScore('lease end', 'nothing here')).toBe(0);
   });
