@@ -47,7 +47,7 @@ function leadingZeroBits(h: Uint8Array): number {
   return n;
 }
 
-const workHash = (ticket: string, nonce: number): Uint8Array => sha256(enc.encode(`ghostdrive-pulse-v1:${ticket}:${nonce}`));
+const workHash = (method: PulseMethod, ticket: string, nonce: number): Uint8Array => sha256(enc.encode(`ghostdrive-pulse-v1:${method}:${ticket}:${nonce}`));
 
 export function isTicket(t: unknown): t is string {
   return typeof t === 'string' && /^[0-9a-f]{64}$/.test(t);
@@ -59,13 +59,13 @@ export function verifyPulseJoin(j: unknown, bits = PULSE_WORK_BITS): j is PulseJ
   const { ticket, method, nonce } = j as Record<string, unknown>;
   if (!isTicket(ticket) || !PULSE_METHODS.includes(method as PulseMethod)) return false;
   if (typeof nonce !== 'number' || !Number.isSafeInteger(nonce) || nonce < 0) return false;
-  return leadingZeroBits(workHash(ticket, nonce)) >= bits;
+  return leadingZeroBits(workHash(method as PulseMethod, ticket, nonce)) >= bits;
 }
 
 /** Finds the nonce for a ticket, yielding to the page every `slice` hashes so the interface never stalls. */
-export async function solvePulseWork(ticket: string, bits = PULSE_WORK_BITS, slice = 4096, signal?: AbortSignal): Promise<number> {
+export async function solvePulseWork(ticket: string, method: PulseMethod, bits = PULSE_WORK_BITS, slice = 4096, signal?: AbortSignal): Promise<number> {
   for (let nonce = 0; ; nonce++) {
-    if (leadingZeroBits(workHash(ticket, nonce)) >= bits) return nonce;
+    if (leadingZeroBits(workHash(method, ticket, nonce)) >= bits) return nonce;
     if (nonce % slice === slice - 1) {
       if (signal?.aborted) throw new Error('aborted');
       await new Promise((r) => setTimeout(r, 0));
