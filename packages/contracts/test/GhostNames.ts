@@ -96,6 +96,15 @@ describe('GhostNames', () => {
     assert.equal(set[0]!.args.nameHash, keccak256(toHex('alice_two')));
   });
 
+  it('a same-ID re-point restores nameOf after a later squat overwrote it', async () => {
+    const names = await viem.deployContract('GhostNames');
+    await claim(names, alice!, 'alice', id(1), ZERO, SIG(7));
+    await claim(names, other!, 'squat_one', id(1), ZERO, SIG(3));
+    assert.equal(await names.read.nameOf([id(1)]), 'squat_one');
+    await repoint(names, alice!, 'alice', id(1), id(5), SIG(9));
+    assert.equal(await names.read.nameOf([id(1)]), 'alice');
+  });
+
   it('requires a 64-byte Ghost ID signature', async () => {
     const names = await viem.deployContract('GhostNames');
     await assert.rejects(claim(names, alice!, 'alice', id(1), ZERO, '0x'), /BadSignatureLength/);
