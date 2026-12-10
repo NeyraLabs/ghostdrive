@@ -9,6 +9,13 @@ describe('names that never take the place of a file', () => {
     // folds the way a case-insensitive volume does, beyond toLowerCase
     expect(fileNameKey('ΣΟΦΟΣ.txt')).toBe(fileNameKey('σοφος.txt'));
     expect(fileNameKey('\uFB01le.txt')).toBe(fileNameKey('file.txt'));
+    // '..' climbs out of the segment before it, so it lands where the shorter name lands
+    expect(fileNameKey('Finance/../notes.md')).toBe(fileNameKey('notes.md'));
+    expect(fileNameKey('a/b/../../notes.md')).toBe(fileNameKey('notes.md'));
+    expect(fileNameKey('a/../../notes.md')).toBe(fileNameKey('../notes.md'));
+    expect(fileNameKey('Finance/..')).toBe(fileNameKey('.'));
+    expect(freeFileName('Finance/../notes.md', ['notes.md'], 'an agent', new Date('2026-11-12T14:05:00Z')))
+      .toBe('Finance/../notes (added by an agent 2026-11-12 14:05).md');
   });
 
   it('keeps a free name and marks a taken one, counting on when the mark is taken too', () => {

@@ -75,12 +75,20 @@ export function readFilesDoc(doc: FilesDoc): FilesView {
 
 /**
  * The key two vault names share when file-system sync would put them at the same place: '\' and '/'
- * are one separator, '' and '.' segments drop out, case and Unicode form are ignored. The newest live record per
- * place wins there, so a write that must never replace a file compares names by this key.
+ * are one separator, '' and '.' segments drop out, '..' climbs out of the segment before it, case and Unicode
+ * form are ignored. The newest live record per place wins there, so a write that must never replace a file
+ * compares names by this key.
  */
 export function fileNameKey(name: string): string {
+  const parts: string[] = [];
+  for (const p of name.replace(/\\/g, '/').split('/')) {
+    if (p === '' || p === '.') continue;
+    // a '..' with nothing to climb out of stays: it still names a place above the root
+    if (p === '..' && parts.length && parts[parts.length - 1] !== '..') parts.pop();
+    else parts.push(p);
+  }
   // upper then lower folds what APFS treats as one name and toLowerCase alone does not (final sigma, ligatures)
-  return name.replace(/\\/g, '/').split('/').filter((p) => p !== '' && p !== '.').join('/').normalize('NFC').toUpperCase().toLowerCase().normalize('NFC');
+  return parts.join('/').normalize('NFC').toUpperCase().toLowerCase().normalize('NFC');
 }
 
 /**
