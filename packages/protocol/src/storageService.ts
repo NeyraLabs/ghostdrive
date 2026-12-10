@@ -39,7 +39,7 @@ const TX = /^0x[0-9a-f]{64}$/;
 export function checkStorageBody(b: StorageServiceBody): void {
   if (!Number.isSafeInteger(b.chain_id) || b.chain_id <= 0) throw new StorageServiceError('bad chain id');
   if (!ADDR.test(b.escrow) || !ADDR.test(b.provider)) throw new StorageServiceError('addresses must be lower-case 20-byte hex');
-  if (!/^[0-9]+$/.test(b.deal_id)) throw new StorageServiceError('deal id is a decimal integer');
+  if (!/^(0|[1-9][0-9]*)$/.test(b.deal_id)) throw new StorageServiceError('deal id is a canonical decimal integer');
   if (!Number.isSafeInteger(b.epoch) || b.epoch < 0) throw new StorageServiceError('bad epoch');
   if (!Number.isSafeInteger(b.bytes) || b.bytes <= 0 || b.bytes % 1024 !== 0) throw new StorageServiceError('bytes must be a positive multiple of 1 KiB');
   if (!Number.isSafeInteger(b.epoch_seconds) || b.epoch_seconds < 30) throw new StorageServiceError('epoch seconds must be at least 30');
