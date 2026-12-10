@@ -340,13 +340,14 @@ contract LockStaking is ERC20, ERC20Permit, ERC20Votes, ReentrancyGuard {
     }
 
     /// @dev Moves a stream to now. Below MIN_SHARED_WEIGHT nothing is shared: the stream's end moves out by the
-    ///      paused time, so what was not paid is paid later, never lost and never piled on one wei.
+    ///      whole paused time (even when the pause runs past the old end), so what was not paid is paid later,
+    ///      never lost and never piled on one wei.
     function _update(IERC20 t) private {
         Stream storage s = streams[t];
         uint256 till = block.timestamp < s.finish ? block.timestamp : s.finish;
         if (till > s.updated) {
             if (totalWeight >= MIN_SHARED_WEIGHT) s.acc += ((till - s.updated) * s.rate) / totalWeight;
-            else s.finish += uint64(till - s.updated);
+            else s.finish += uint64(block.timestamp - s.updated);
         }
         s.updated = uint64(block.timestamp);
     }
