@@ -291,6 +291,7 @@ contract GhostNames {
     function proposeGuardian(string calldata name, address guardian) external {
         bytes32 h = keccak256(bytes(name));
         if (records[h].owner != msg.sender) revert NotOwner();
+        if (guardian == msg.sender) revert NotGuardian();
         if (frozen[h]) revert NameFrozen();
         Pending storage p = _open(h);
         p.kind = Kind.Guardian;
@@ -405,6 +406,10 @@ contract GhostNames {
             emit Transferred(h, r.owner, p.to);
             r.owner = p.to;
             r.updated = uint64(block.timestamp);
+            if (p.to == guardian) {
+                delete guardianOf[h];
+                emit GuardianSet(h, address(0));
+            }
             if (frozen[h]) {
                 delete frozen[h];
                 emit Frozen(h, false, msg.sender);
