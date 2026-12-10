@@ -48,4 +48,10 @@ describe('v5 pool launch maths', () => {
     const price = Number(p.sqrtPriceX96) ** 2 / 2 ** 192;
     assert.ok(Math.abs(price / 1.25e13 - 1) < 1e-9, String(price));
   });
+  it('a zero price is not a positive decimal: refuse it instead of pricing the pool at tick -Infinity', () => {
+    for (const [priceUsd, ethUsd] of [['0', '2116.53'], ['0.00', '1'], ['0.08', '0']] as const) {
+      assert.throws(() => tickOfPrice(priceUsd, ethUsd), /not a positive decimal/);
+      assert.throws(() => sqrtPriceX96Of(priceUsd, ethUsd), /not a positive decimal/);
+    }
+  });
 });
