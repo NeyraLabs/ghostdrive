@@ -31,7 +31,7 @@ export interface RekeyReport {
   readonly files: number;
   /** Documents that had content under `from` and now exist under `to`. */
   readonly documents: readonly string[];
-  /** Documents that could not be read under `from` (e.g. a block is missing on this device), with the reason. */
+  /** Documents (or file records, under docId 'vault-index') that could not be read under `from`, with the reason. */
   readonly failed: readonly { readonly docId: string; readonly error: string }[];
 }
 
@@ -40,6 +40,9 @@ export async function rekeyVault(opts: RekeyOptions): Promise<RekeyReport> {
   const source = new VaultIndex(opts.kv, opts.from);
   const target = new VaultIndex(opts.kv, opts.to);
   const entries = await source.list();
+  // list() skips records it cannot open; count() does not. A gap means damaged records that would
+  // otherwise vanish silently while the report claims success (and moveVault marks the old vault moved).
+  const unreadable = (await source.count()) - entries.length;
   const ids = opts.docs?.ids ?? [];
   const total = entries.length + ids.length;
   let done = 0;
@@ -51,6 +54,7 @@ export async function rekeyVault(opts: RekeyOptions): Promise<RekeyReport> {
 
   const documents: string[] = [];
   const failed: { docId: string; error: string }[] = [];
+  if (unreadable > 0) failed.push({ docId: 'vault-index', error: `${unreadable} file record(s) could not be read under the old key` });
   for (const docId of ids) {
     try {
       const saved = await opts.docs!.from.exportSaved(docId);
