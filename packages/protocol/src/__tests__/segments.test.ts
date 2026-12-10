@@ -85,6 +85,19 @@ describe('segments', () => {
     expect(() => new SegmentBuilder().add(x.cid, new Uint8Array(0))).toThrow(SegmentError);
   });
 
+  it('refuses a section whose CID overruns its declared length', () => {
+    // header length 0; section declares 4 bytes (CID prefix), then a second section supplies the hash bytes
+    const cidPrefix = [0x01, 0x55, 0x12, 0x20];
+    const second = new Uint8Array(37);
+    second[0] = 36;
+    second.set(cidPrefix, 1);
+    const car = new Uint8Array([0x00, 0x04, ...cidPrefix, ...second]);
+    expect(() => parseSegment(car)).toThrow(SegmentError);
+    // buffer ending mid-hash is a SegmentError too, not a raw CIDError
+    const truncated = new Uint8Array([0x00, 0x0a, ...cidPrefix, 1, 2, 3, 4, 5, 6]);
+    expect(() => parseSegment(truncated)).toThrow(SegmentError);
+  });
+
   it('plans compaction for segments mostly dead, most dead first', () => {
     expect(compactionPlan([
       { id: 'a', payloadBytes: 100, liveBytes: 60 },
