@@ -24,7 +24,12 @@ export class FsSnapshotStore implements SnapshotStore {
     return join(this.dir, name);
   }
   async read(name: string): Promise<Uint8Array | undefined> {
-    try { return new Uint8Array(await readFile(this.file(name))); } catch { return undefined; }
+    try {
+      return new Uint8Array(await readFile(this.file(name)));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      throw err; // a transient read failure must not look like a missing snapshot, or the next write seals over the old head
+    }
   }
   async write(name: string, bytes: Uint8Array): Promise<void> {
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
