@@ -58,6 +58,9 @@ export type UploadStatus = UploadMeta & { offset: number; result?: UploadResult 
 export class UploadSessions {
   /** One writer per session at a time: a second PATCH waits, then finds the offset moved and gets a 409. */
   private readonly locks = new Map<string, Promise<unknown>>();
+  /** Creates run one at a time: the session cap and disk quota are check-then-write, so parallel creates must not
+   *  all observe the same pre-check state and bypass both. */
+  private createQueue: Promise<unknown> = Promise.resolve();
 
   constructor(readonly dir: string) {}
 
@@ -72,7 +75,13 @@ export class UploadSessions {
     try { return await run; } finally { if (this.locks.get(id) === run) this.locks.delete(id); }
   }
 
-  async create(input: Record<string, unknown>): Promise<UploadMeta & { offset: number }> {
+  create(input: Record<string, unknown>): Promise<UploadMeta & { offset: number }> {
+    const run = this.createQueue.then(() => this.createLocked(input), () => this.createLocked(input));
+    this.createQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async createLocked(input: Record<string, unknown>): Promise<UploadMeta & { offset: number }> {
     const size = Number(input.size);
     if (!Number.isSafeInteger(size) || size < 0 || size > MAX_SESSION_BYTES) throw new UploadError(400, `"size" must be 0..${MAX_SESSION_BYTES}`);
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
