@@ -141,6 +141,18 @@ describe('pulse', () => {
     await pulse.stop();
   });
 
+  it('drops per-address budgets whose hour has passed instead of keeping every network forever', async () => {
+    const t = Date.parse('2026-11-10T05:30:00Z');
+    const f = fakeLibp2p([]);
+    const pulse = new Pulse({ libp2p: f.lp, dir, port: 0, nodeProtocol: NODE, workBits: BITS, now: () => t });
+    await pulse.start();
+    const perAddress = (pulse as unknown as { perAddress: Map<string, number[]> }).perAddress;
+    for (let i = 0; i < 4097; i++) perAddress.set(`198.51.${i >> 8}.${i & 255}`, [t - 3_600_000]);
+    expect(pulse.join(await join1(), '203.0.113.1')).toBe('counted');
+    expect(perAddress.size).toBe(1); // only the network that just joined
+    await pulse.stop();
+  });
+
   it('counts one IPv6 /64 as one network over HTTP, whichever of its addresses sends', async () => {
     const f = fakeLibp2p([]);
     const pulse = new Pulse({ libp2p: f.lp, dir, port: 15372, nodeProtocol: NODE, workBits: BITS, perAddressPerHour: 1 });
