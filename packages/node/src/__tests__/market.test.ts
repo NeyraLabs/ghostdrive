@@ -46,6 +46,15 @@ describe('selectProviders', () => {
     expect(() => selectProviders([a, sameSubnet, samePeer, sameWallet], new Map(), { count: 2, shardGiB: 1 })).toThrow(NotEnoughProvidersError);
   });
 
+  it('never puts two shards on one DNS host, however it is spelled', () => {
+    const a = listing({ endpoint: '/dns4/Node.Example.com/tcp/4001/p2p/12D3KooWPeerA', region: 'DE' });
+    const sameHost = listing({ endpoint: '/dns4/node.example.com./tcp/4002/p2p/12D3KooWPeerB', region: 'FR' });
+    const other = listing({ endpoint: '/dns4/other.example.com/tcp/4001/p2p/12D3KooWPeerC', region: 'SG' });
+    expect(selectProviders([a, sameHost, other], new Map(), { count: 2, shardGiB: 1 }).map((p) => p.endpoint))
+      .toEqual([a.endpoint, other.endpoint]);
+    expect(selectProviders([sameHost, other], new Map(), { count: 1, shardGiB: 1, avoid: [a] })[0]!.endpoint).toBe(other.endpoint);
+  });
+
   it('spreads across regions first and repeats a region only when it must', () => {
     const de1 = listing({ region: 'DE' });
     const de2 = listing({ region: 'DE' });
