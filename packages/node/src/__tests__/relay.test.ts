@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryBlockstore } from '@ghostdrive/protocol';
 import { GhostNode } from '../host.js';
-import { RELAY_HOP_PROTOCOL, formatProbe, probePeer } from '../probe.js';
+import { RELAY_HOP_PROTOCOL, formatProbe, isSecureWebSocketAddress, probePeer } from '../probe.js';
 import { initRepo, publicAnnounce } from '../repo.js';
 
 const nodes: GhostNode[] = [];
@@ -67,6 +67,16 @@ describe('public relay', () => {
   it('`check` refuses an address without a peer id and fails cleanly on a dead one', async () => {
     await expect(probePeer('/ip4/127.0.0.1/tcp/1/ws')).rejects.toThrow(/peer id/);
     await expect(probePeer('/ip4/127.0.0.1/tcp/1/ws/p2p/12D3KooWR3hZkfKBkVMG1gH5jJ4zdAhGoc63uEs2JfWzyuEe2hTQ', { timeoutMs: 3000 })).rejects.toThrow();
+  });
+
+  it('a plain ws address whose host is named wss is not a secure websocket', () => {
+    const id = '/p2p/12D3KooWR3hZkfKBkVMG1gH5jJ4zdAhGoc63uEs2JfWzyuEe2hTQ';
+    expect(isSecureWebSocketAddress(`/dns4/wss/tcp/8080/ws${id}`)).toBe(false);
+    expect(isSecureWebSocketAddress(`/dnsaddr/wss/tcp/8080/ws${id}`)).toBe(false);
+    expect(isSecureWebSocketAddress(`/ip4/127.0.0.1/tcp/8080/ws${id}`)).toBe(false);
+    expect(isSecureWebSocketAddress(`/dns4/relay.example.com/tcp/443/wss${id}`)).toBe(true);
+    expect(isSecureWebSocketAddress(`/dns4/relay.example.com/tcp/443/tls/ws${id}`)).toBe(true);
+    expect(isSecureWebSocketAddress(`/dns4/relay.example.com/tcp/443/tls/sni/relay.example.com/ws${id}`)).toBe(true);
   });
 
   it('`init --public <host>` writes the announce list and turns mDNS off', async () => {

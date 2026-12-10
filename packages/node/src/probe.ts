@@ -20,6 +20,16 @@ import { DHT_PROTOCOL } from './host.js';
 /** What browsers need from a relay (circuit relay v2 hop) and what every Ghostdrive node serves. */
 export const RELAY_HOP_PROTOCOL = '/libp2p/circuit/relay/0.2.0/hop';
 
+/**
+ * Whether the address itself is a secure WebSocket (`wss`, or `tls` then `ws`, optionally naming the TLS
+ * server with `sni`): read from the multiaddr's protocol components, so a plain `ws` address whose host
+ * happens to be named `wss` (a single-label DNS name) is not mistaken for a secure one.
+ */
+export function isSecureWebSocketAddress(addr: string): boolean {
+  const names = [...multiaddr(addr).getComponents()].map((c) => c.name);
+  return names.some((n, i) => n === 'wss' || (n === 'tls' && (names[i + 1] === 'ws' || (names[i + 1] === 'sni' && names[i + 2] === 'ws'))));
+}
+
 export interface ProbeReport {
   readonly addr: string;
   readonly peerId: string;
@@ -73,8 +83,7 @@ export async function probePeer(addr: string, opts: { timeoutMs?: number } = {})
     const protocols = [...id.protocols].sort();
     const announced = id.listenAddrs.map((a) => a.toString()).sort();
     const has = (p: string): boolean => protocols.includes(p);
-    const s = addr;
-    const secureWebSocket = /\/(wss|tls\/ws)(\/|$)/.test(s);
+    const secureWebSocket = isSecureWebSocketAddress(addr);
     const relay = has(RELAY_HOP_PROTOCOL);
     const dht = has(DHT_PROTOCOL);
     const blocks = protocols.some((p) => p === BLOCK_PROTOCOL || p.startsWith('/ghostdrive/block/'));
