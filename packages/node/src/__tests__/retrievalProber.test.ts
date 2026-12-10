@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Identity, MemoryBlockstore, ProbeBudget, planErasure, probeDay, shardBlocks, type ErasureLayout, type ProbeTarget } from '@ghostdrive/protocol';
@@ -143,6 +143,23 @@ describe('retrieval prober', () => {
     expect(scores[0]).toMatchObject({ provider: target.provider, owners: 3, availability: 1, sufficient: true });
     // the proposed hot rating waits for the minimum age; nothing here changes the hot list
     expect(ratings[0]!.qualifies).toBe(false);
+  });
+
+  it('serialises state saves so concurrent collect loops cannot clobber probes.json', async () => {
+    const repo = await dir();
+    const day = probeDay(Date.now());
+    // a full report window makes each save big enough that unsynchronised writes overlap
+    const reports = Array.from({ length: 4000 }, (_, i) => ({
+      signer: `s${i}`, body: { day, results: [{ p: `0x${'a'.repeat(40)}`, ok: 1, fail: 0, lat: 1 }] }, sig: 'x'.repeat(88),
+    }));
+    await writeFile(join(repo, 'probes.json'), JSON.stringify({ v: 1, shards: {}, tallies: {}, seen: {}, reports }));
+    const prober = new RetrievalProber({
+      libp2p: {} as never, identity: await Identity.fromSeed(new Uint8Array(32).fill(7)), repoPath: repo, targets: () => [],
+      fetchManyFrom: async () => new Map(),
+      rendezvous: { publish: async () => 1, collect: async () => [] },
+    });
+    await Promise.all(Array.from({ length: 30 }, () => prober.collect()));
+    expect((await readProbeState(repo)).reports).toHaveLength(4000);
   });
 });
 
