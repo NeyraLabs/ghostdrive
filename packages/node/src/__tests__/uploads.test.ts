@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Server } from 'node:http';
 import { request } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, readdir, rm, utimes } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryBlockstore, bytesEqual, readFile } from '@ghostdrive/protocol';
@@ -103,6 +103,50 @@ describe('resumable uploads', () => {
     for (const f of await readdir(join(dir, 'restart'))) await utimes(join(dir, 'restart', f), old, old);
     expect(await again.sweep()).toBe(1);
     await expect(again.status(s.id)).rejects.toThrow(/no such upload/);
+  });
+});
+
+describe('remove serialization', () => {
+  it('a DELETE during an append waits for the append, then removes the session', async () => {
+    const sessions = new UploadSessions(join(dir, 'remove-race'));
+    const s = await sessions.create({ size: 100 });
+    const { Readable } = await import('node:stream');
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let paused!: () => void;
+    const atGate = new Promise<void>((r) => { paused = r; });
+    async function* body() {
+      yield Buffer.alloc(50);
+      paused();
+      await gate;
+      yield Buffer.alloc(50);
+    }
+    const appending = sessions.append(s.id, 0, Readable.from(body()));
+    await atGate;
+    let removed = false;
+    const removing = sessions.remove(s.id).then(() => { removed = true; });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(removed).toBe(false); // remove is queued behind the in-flight append
+    release();
+    expect(await appending).toBe(100);
+    await removing;
+    expect(removed).toBe(true);
+    await expect(sessions.status(s.id)).rejects.toThrow(/no such upload/);
+    expect(await readdir(join(dir, 'remove-race'))).toEqual([]);
+  });
+
+  it('sweep removes idle orphan .part/.done files but keeps fresh ones', async () => {
+    const orphanDir = join(dir, 'orphans');
+    await mkdir(orphanDir, { recursive: true });
+    const old = new Date(Date.now() - 2 * 24 * 3600 * 1000);
+    for (const f of ['a'.repeat(32) + '.done', 'b'.repeat(32) + '.part']) {
+      await writeFile(join(orphanDir, f), 'x');
+      await utimes(join(orphanDir, f), old, old);
+    }
+    await writeFile(join(orphanDir, 'c'.repeat(32) + '.part'), 'x'); // fresh: may be a create() in flight
+    const sessions = new UploadSessions(orphanDir);
+    expect(await sessions.sweep()).toBe(2);
+    expect(await readdir(orphanDir)).toEqual(['c'.repeat(32) + '.part']);
   });
 });
 

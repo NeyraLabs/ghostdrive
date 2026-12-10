@@ -158,11 +158,16 @@ export class UploadSessions {
     });
   }
 
-  async remove(id: string): Promise<void> {
-    if (!ID.test(id)) throw new UploadError(404, 'no such upload');
-    await rm(this.part(id), { force: true });
-    await rm(this.done(id), { force: true });
-    await rm(this.meta(id), { force: true });
+  remove(id: string): Promise<void> {
+    if (!ID.test(id)) return Promise.reject(new UploadError(404, 'no such upload'));
+    // Serialized with append/complete: a DELETE landing mid-append or mid-complete waits its turn, so the
+    // client is never told bytes/a capability were stored for a session that no longer exists, and a
+    // completing session cannot leave an orphan .done behind.
+    return this.serial(id, async () => {
+      await rm(this.part(id), { force: true });
+      await rm(this.done(id), { force: true });
+      await rm(this.meta(id), { force: true });
+    });
   }
 
   /** Bytes still to come for every open session (declared size minus what is already on disk). */
@@ -180,11 +185,23 @@ export class UploadSessions {
     return total;
   }
 
-  /** Removes sessions untouched for a day. */
+  /** Removes sessions untouched for a day, and day-old .part/.done files whose session .json is gone. */
   async sweep(now = Date.now()): Promise<number> {
     let removed = 0;
-    for (const f of await readdir(this.dir).catch(() => [] as string[])) {
-      const id = f.replace(/\.(json|part)$/, '');
+    const files = await readdir(this.dir).catch(() => [] as string[]);
+    const sessions = new Set(files.filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, '')));
+    for (const f of files) {
+      if (f.endsWith('.part') || f.endsWith('.done')) {
+        const orphan = f.replace(/\.(part|done)$/, '');
+        // A fresh .part may belong to a create() that has not written its .json yet; only idle orphans go.
+        if (ID.test(orphan) && !sessions.has(orphan)
+          && now - ((await stat(join(this.dir, f)).catch(() => null))?.mtimeMs ?? now) > IDLE_MS) {
+          await rm(join(this.dir, f), { force: true });
+          removed += 1;
+        }
+        continue;
+      }
+      const id = f.replace(/\.json$/, '');
       if (!f.endsWith('.json') || !ID.test(id)) continue;
       const touched = Math.max(
         (await stat(this.meta(id)).catch(() => null))?.mtimeMs ?? 0,
