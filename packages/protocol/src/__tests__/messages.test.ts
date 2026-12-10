@@ -85,4 +85,21 @@ describe('one way to read a signed envelope', () => {
     expect(await verifyEnvelope({ ...env, eph: `${env.eph}|x` })).toBe(false);
     expect(await verifyEnvelope({ ...env, to: `${env.to}|` })).toBe(false);
   });
+
+  it('refuses ct, sig and kem in any other spelling', async () => {
+    const a = await person();
+    const b = await person();
+    const v1 = await sealMessage(a.id, a.box, { ghostId: b.id.ghostId, boxKey: b.box.legacyBoxKey }, { text: 'hi', at: 1 });
+    const v2 = await sealMessage(a.id, a.box, { ghostId: b.id.ghostId, boxKey: b.box.boxKey }, { text: 'hi', at: 1 });
+    for (const env of [v1, v2]) {
+      expect(await verifyEnvelope(env)).toBe(true);
+      expect(await verifyEnvelope({ ...env, ct: env.ct.toUpperCase() })).toBe(false);
+      expect(await verifyEnvelope({ ...env, ct: `${env.ct}==` })).toBe(false);
+      expect(await verifyEnvelope({ ...env, sig: env.sig.toUpperCase() })).toBe(false);
+      expect(await verifyEnvelope({ ...env, sig: `${env.sig}===` })).toBe(false);
+    }
+    if (v2.v !== 2) throw new Error('expected a v2 envelope');
+    expect(await verifyEnvelope({ ...v2, kem: v2.kem.toUpperCase() })).toBe(false);
+    expect(await verifyEnvelope({ ...v2, kem: `${v2.kem}==` })).toBe(false);
+  });
 });
