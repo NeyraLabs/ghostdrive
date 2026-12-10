@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cidOf } from '../cid.js';
 import { MemoryBlockstore, VerifyingBlockstore, TieredBlockstore } from '../blockstore.js';
-import { OpfsBlockstore, migrateBlocks, DeferredBlockstore } from '../opfsBlockstore.js';
+import { OpfsBlockstore, migrateBlocks, DeferredBlockstore, OPFS_BLOCKS_DIR } from '../opfsBlockstore.js';
 import { MemDir } from './opfsShim.js';
 
 const block = async (n: number) => { const b = new Uint8Array(300).fill(n); return { b, cid: await cidOf(b) }; };
@@ -22,6 +22,26 @@ describe('OpfsBlockstore', () => {
     await store.delete(cid);
     expect(await store.has(cid)).toBe(false);
     await store.delete(cid); // deleting twice is fine
+  });
+
+  it('keys yields only blocks in their own shard, not stray, misplaced or uncommitted files', async () => {
+    const root = new MemDir();
+    const store = await OpfsBlockstore.open(root);
+    const { b, cid } = await block(8);
+    await store.put(cid, b);
+    const blocks = await root.getDirectoryHandle(OPFS_BLOCKS_DIR);
+    const shard = await blocks.getDirectoryHandle(cid.slice(-3, -1));
+    const stray = await shard.getFileHandle('.DS_Store', { create: true });
+    const w = await stray.createWritable(); await w.write(new Uint8Array([1])); await w.close();
+    const wrong = await blocks.getDirectoryHandle('zz', { create: true });
+    const copy = await wrong.getFileHandle(cid, { create: true });
+    const w2 = await copy.createWritable(); await w2.write(b); await w2.close();
+    const empty = await block(9);
+    const emptyShard = await blocks.getDirectoryHandle(empty.cid.slice(-3, -1), { create: true });
+    await emptyShard.getFileHandle(empty.cid, { create: true }); // created, never committed
+    const keys: string[] = [];
+    for await (const k of store.keys()) keys.push(k);
+    expect(keys).toEqual([cid]);
   });
 
   it('rejects names that are not CIDs', async () => {
