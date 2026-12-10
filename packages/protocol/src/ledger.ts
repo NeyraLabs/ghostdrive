@@ -48,9 +48,11 @@ export interface Score {
 export function isqrt(n: bigint): bigint {
   if (n < 0n) throw new LedgerError('isqrt of a negative');
   if (n < 2n) return n;
-  let x = BigInt(Math.floor(Math.sqrt(Number(n))));
-  while (x * x > n) x -= 1n;
-  while ((x + 1n) * (x + 1n) <= n) x += 1n;
+  // Newton iteration from a power of two above the root: exact for any size, unlike a
+  // Number seed (Infinity past ~1e308, and far enough off below that to crawl one by one).
+  let x = 1n << BigInt((n.toString(2).length + 1) >> 1);
+  let y = (x + n / x) >> 1n;
+  while (y < x) { x = y; y = (x + n / x) >> 1n; }
   return x;
 }
 
