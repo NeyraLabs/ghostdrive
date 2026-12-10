@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KeyRing, MemoryVaultKV, VaultIndex, base64urlEncode, randomBytes } from '../index.js';
+import { KeyRing, MemoryVaultKV, VaultIndex, base64urlEncode, cidOf, formatCap, randomBytes } from '../index.js';
 
 async function setup() {
   const keys = await KeyRing.fromSignature(randomBytes(65));
@@ -34,5 +34,17 @@ describe('vault index records are bound to their storage key', () => {
     await kv.put(`${keys.keyId}:bafyB`, { keyId: keys.keyId, sealed });
     // the matching legacy record reads; the upgrade goes through add(), which also validates the cap
     expect((await index.get('bafyB'))?.name).toBe('b.txt');
+  });
+
+  it('an entry whose capability names another file is refused at add', async () => {
+    const { index } = await setup();
+    const cid = await cidOf(new TextEncoder().encode('a'));
+    const other = await cidOf(new TextEncoder().encode('b'));
+    const entry = { cid, name: 'a.txt', mime: 'text/plain', size: 1, chunks: 1, created: 1 };
+    await expect(index.add({ ...entry, capString: formatCap({ cid: other, key: randomBytes(32) }) })).rejects.toThrow(/does not match/);
+    expect(await index.get(cid)).toBeUndefined();
+    const capString = formatCap({ cid, key: randomBytes(32) });
+    await index.add({ ...entry, capString });
+    expect((await index.get(cid))?.capString).toBe(capString);
   });
 });
