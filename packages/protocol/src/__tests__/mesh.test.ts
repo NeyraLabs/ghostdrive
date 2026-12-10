@@ -42,4 +42,13 @@ describe('revoking a device', () => {
     expect(meshState(undefined)).toMatchObject({ epoch: 0 });
     expect(meshState({ meshEpoch: -4 }).epoch).toBe(0);
   });
+
+  it('revoking an already revoked device keeps its remembered peer id and epoch', () => {
+    const d: MeshIdentityDoc = { devices: { mac: { name: 'MacBook', peerId: 'peer-mac' } }, meshEpoch: 2 };
+    revokeDevice(d, 'mac', 100);
+    revokeDevice(d, 'mac', 200);
+    expect(REVOKED.all(d)).toEqual({ mac: { at: 100, name: 'MacBook', peerId: 'peer-mac' } });
+    expect([...meshState(d).revokedPeers]).toEqual(['peer-mac']);
+    expect(meshState(d).epoch).toBe(3);
+  });
 });
