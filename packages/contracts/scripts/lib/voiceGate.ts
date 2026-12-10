@@ -19,7 +19,11 @@ export function voiceGateProposal(p: {
 }): VoiceGateCalls {
   const targets: Address[] = [p.board];
   const calldatas: Hex[] = [encodeFunctionData({ abi: boardAbi, functionName: 'setParams', args: [p.votingPeriod, p.cooldown, p.minVoices, p.stake] })];
-  if (p.treasury && p.faucet && p.faucetFund) {
+  if (p.treasury || p.faucet || p.faucetFund !== undefined) {
+    // All or nothing: a partial trio (or a zero fund) must not silently drop the faucet payment the description promises.
+    if (!p.treasury || !p.faucet || p.faucetFund === undefined || p.faucetFund <= 0n) {
+      throw new Error('the faucet payment needs treasury, faucet and a positive faucetFund together');
+    }
     targets.push(p.treasury);
     calldatas.push(encodeFunctionData({ abi: treasuryAbi, functionName: 'pay', args: [p.faucet, p.faucetFund, FAUCET_REF] }));
   }
