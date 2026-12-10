@@ -276,7 +276,10 @@ export class Files {
   async list(opts: { query?: string; limit?: number } = {}): Promise<FileInfo[]> {
     const all = await this.gd.json<VaultEntry[]>('GET', '/v1/ls');
     const q = (opts.query ?? '').trim().toLowerCase();
-    return all.filter((e) => !q || e.name.toLowerCase().includes(q)).sort((a, b) => b.created - a.created).slice(0, opts.limit ?? 50)
+    // a limit is a count: a negative one lists nothing (slice would count from the end and list almost everything,
+    // capabilities included), and NaN is no limit given
+    const limit = opts.limit === undefined || Number.isNaN(opts.limit) ? 50 : Math.max(0, opts.limit);
+    return all.filter((e) => !q || e.name.toLowerCase().includes(q)).sort((a, b) => b.created - a.created).slice(0, limit)
       .map((e) => ({ name: e.name, cap: e.capString, cid: e.cid, mime: e.mime, size: e.size, created: e.created }));
   }
 }
