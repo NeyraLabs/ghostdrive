@@ -112,6 +112,8 @@ export const dayEmission = (table: readonly bigint[], day: number): bigint => un
  */
 export function dailyBudget(table: readonly bigint[], day: number, carry: bigint): { budget: bigint; carryLeft: bigint } {
   if (carry < 0n) throw new RangeError('carry must not be negative');
+  if (!Number.isInteger(day)) throw new RangeError('day must be an integer');
+  if (day < 0) return { budget: 0n, carryLeft: carry };
   const today = dayEmission(table, day);
   if (isFirstYearTable(table)) {
     const reserve = table[EMISSION_YEARS] as bigint;
