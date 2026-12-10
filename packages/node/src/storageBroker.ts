@@ -213,14 +213,20 @@ export class StorageBroker {
     for (const [cid, offset, length] of s.entries) this.index.set(cid, { segment: s, offset, length });
   }
 
-  /** Appends the ledger's new events to its log, in order. */
+  /**
+   * Appends the ledger's new events to its log, in order. A failed append leaves the events unpersisted, so the
+   * next persist writes them too, and the chain does not keep the rejection (as with flushCold): one transient
+   * write failure must not lose every later event.
+   */
   private persist(): Promise<void> {
-    const events = this.ledger.events().slice(this.persisted);
-    this.persisted = this.ledger.events().length;
-    if (!events.length) return this.writes;
-    const text = events.map((e) => JSON.stringify(e)).join('\n') + '\n';
-    this.writes = this.writes.then(() => appendFile(this.file('ledger.jsonl'), text, { mode: 0o600 }));
-    return this.writes;
+    const run = this.writes.catch(() => undefined).then(async () => {
+      const events = this.ledger.events().slice(this.persisted);
+      if (!events.length) return;
+      await appendFile(this.file('ledger.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n', { mode: 0o600 });
+      this.persisted += events.length;
+    });
+    this.writes = run.catch(() => undefined);
+    return run;
   }
 
   usage(owner: string): StorageUsage & { coldBytes: number; coldCopies: number; pendingBytes: number } {
