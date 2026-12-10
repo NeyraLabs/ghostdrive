@@ -80,6 +80,14 @@ export class Inbox {
   private index: Map<string, { from: string; bytes: number }> | undefined;
   private perSender = new Map<string, number>();
   private bytes = 0;
+  /** Puts and removes, one at a time: deliveries arrive concurrently, and each unchecked put saw the same counts. */
+  private tail: Promise<void> = Promise.resolve();
+
+  private run<T>(fn: () => Promise<T>): Promise<T> {
+    const r = this.tail.then(fn);
+    this.tail = r.then(() => undefined, () => undefined);
+    return r;
+  }
 
   constructor(private readonly dir: string, limits: InboxLimits | number = {}) {
     const l = typeof limits === 'number' ? { maxItems: limits } : limits;
@@ -109,7 +117,9 @@ export class Inbox {
   }
 
   /** true when stored (or already there), 'full' when a limit is reached for now, false when not storable. */
-  async put(env: Envelope, viaPeer?: string): Promise<boolean | 'full'> {
+  put(env: Envelope, viaPeer?: string): Promise<boolean | 'full'> { return this.run(() => this.putNow(env, viaPeer)); }
+
+  private async putNow(env: Envelope, viaPeer?: string): Promise<boolean | 'full'> {
     if (!SAFE.test(env.id)) return false;
     await mkdir(this.dir, { recursive: true });
     const index = await this.load();
@@ -132,7 +142,9 @@ export class Inbox {
     return [...(await readAll<InboxItem>(this.dir))].map(([id, v]) => ({ ...v, id })).sort((a, b) => a.receivedAt - b.receivedAt);
   }
 
-  async remove(id: string): Promise<boolean> {
+  remove(id: string): Promise<boolean> { return this.run(() => this.removeNow(id)); }
+
+  private async removeNow(id: string): Promise<boolean> {
     if (!SAFE.test(id)) return false;
     try { await rm(join(this.dir, `${id}.json`)); } catch { return false; }
     const v = this.index?.get(id);
