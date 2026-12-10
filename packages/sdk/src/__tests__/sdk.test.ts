@@ -71,6 +71,9 @@ describe('@ghostdrive/sdk', () => {
     expect(memories.every((f) => f.name.startsWith('memory/'))).toBe(true);
     expect(memories[0]!.created).toBeGreaterThanOrEqual(memories[2]!.created);
     expect((await gd.files.list({ limit: 2 })).length).toBe(2);
+    // a negative limit is a count of nothing, not slice's count from the end; NaN is the default
+    expect((await gd.files.list({ limit: -1 })).length).toBe(0);
+    expect((await gd.files.list({ limit: NaN })).length).toBe(4);
   });
 
   it('reports status and identity', async () => {
