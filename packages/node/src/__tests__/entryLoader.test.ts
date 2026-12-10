@@ -22,6 +22,13 @@ describe('the guarded load of the product entry', () => {
   it('rethrows every other error, including a file the entry itself cannot find', async () => {
     const inner = notFound('/app/dist/extra.js', '/app/dist/product.js');
     await expect(loadProductEntry({ importer: async () => { throw inner; } })).rejects.toBe(inner);
+    // a missing file the entry imports that is itself named product.js, but not beside the loader, is not the entry
+    const innerProduct = notFound('/app/dist/lib/product.js', '/app/dist/product.js');
+    await expect(loadProductEntry({ importer: async () => { throw innerProduct; } })).rejects.toBe(innerProduct);
+    const depProduct = notFound('/app/node_modules/foo/product.js', '/app/dist/product.js');
+    expect(isMissingProductEntry(depProduct, PRODUCT_ENTRY)).toBe(false);
+    const cjsInner = Object.assign(new Error("Cannot find module '/app/dist/lib/product.js'\nRequire stack:\n- /app/dist/product.cjs"), { code: 'MODULE_NOT_FOUND' });
+    expect(isMissingProductEntry(cjsInner, PRODUCT_ENTRY)).toBe(false);
     const dep = notFound('/app/node_modules/commander/index.js', '/app/dist/other.js');
     await expect(loadProductEntry({ importer: async () => { throw dep; } })).rejects.toBe(dep);
     const boom = new SyntaxError('Unexpected token');
