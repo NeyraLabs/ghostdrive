@@ -19,8 +19,9 @@ const cidSchema = z.string().refine(isCID, 'invalid CID');
 export const chunkRefSchema = z.object({
   cid: cidSchema,
   size: z.number().int().nonnegative().max(IPFS_LEAF_MAX),
-  /** base64url 32-byte per-chunk key (convergent policy, protocol v3.1). Absent: the chunk uses the file key. */
-  k: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
+  /** base64url 32-byte per-chunk key (convergent policy, protocol v3.1). Absent: the chunk uses the file key.
+   *  Canonical spelling only: the last character's two pad bits are zero, as base64urlDecode requires. */
+  k: z.string().regex(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/).optional(),
 });
 
 /**
