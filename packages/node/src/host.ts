@@ -35,17 +35,44 @@ import { FsVaultKV, type Repo } from './repo.js';
 
 export const DHT_PROTOCOL = '/ghostdrive/kad/1.0.0';
 
+/** Loopback, private, link-local, CGNAT/tailnet and unspecified IPv4 ranges, by first two octets. */
+function ip4Private(a: number, b: number): boolean {
+  return a === 127 || a === 10 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+}
+
+/** The eight groups of an IPv6 address in any spelling (compressed, expanded, dotted tail), or null when malformed. */
+function expandIp6(addr: string): number[] | null {
+  let a = addr.toLowerCase();
+  const dotted = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(a);
+  if (dotted) {
+    const o = dotted.slice(2).map(Number);
+    if (o.some((x) => x > 255)) return null;
+    a = `${dotted[1]}${((o[0]! << 8) | o[1]!).toString(16)}:${((o[2]! << 8) | o[3]!).toString(16)}`;
+  }
+  const halves = a.split('::');
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0 || (halves.length === 1 && missing !== 0)) return null;
+  const parts = [...head, ...Array<string>(missing).fill('0'), ...tail];
+  if (!parts.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null;
+  return parts.map((g) => parseInt(g, 16));
+}
+
 /** IPv4/IPv6 addresses that mean nothing (or too much) to a stranger: loopback, private, link-local, CGNAT/tailnet. */
 export function isPrivateAddress(ma: string): boolean {
   const v4 = /^\/ip4\/(\d+)\.(\d+)\.\d+\.\d+/.exec(ma);
-  if (v4) {
-    const a = Number(v4[1]); const b = Number(v4[2]);
-    return a === 127 || a === 10 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
-  }
+  if (v4) return ip4Private(Number(v4[1]), Number(v4[2]));
   const v6 = /^\/ip6\/([^/]+)/.exec(ma);
   if (v6) {
-    const h = (v6[1] ?? '').toLowerCase();
-    return h === '::1' || h === '::' || h.startsWith('fe8') || h.startsWith('fe9') || h.startsWith('fea') || h.startsWith('feb') || h.startsWith('fc') || h.startsWith('fd');
+    const g = expandIp6(v6[1] ?? '');
+    if (!g) return false;
+    if (g.every((x) => x === 0)) return true; // unspecified, any spelling of ::
+    if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return true; // loopback, any spelling of ::1
+    if ((g[0]! & 0xfe00) === 0xfc00 || (g[0]! & 0xffc0) === 0xfe80) return true; // unique-local / link-local
+    // an IPv4-mapped address (::ffff:127.0.0.1, ::ffff:7f00:1) is its IPv4 address
+    if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return ip4Private(g[6]! >> 8, g[6]! & 0xff);
   }
   return false;
 }
