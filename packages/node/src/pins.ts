@@ -86,7 +86,12 @@ export function testEpochSeconds(rpcUrl: string, env: NodeJS.ProcessEnv = proces
 
 /** A test chain's RPC (a Sepolia, Filecoin Calibration or a local node): the only place rehearsal overrides apply. */
 export function isTestChainRpc(rpcUrl: string): boolean {
-  return /sepolia|calibration|127\.0\.0\.1|localhost/i.test(rpcUrl);
+  let host: string;
+  try { host = new URL(rpcUrl).hostname.toLowerCase().replace(/\.$/, ''); } catch { return false; }
+  if (host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1' || host === '[::1]') return true;
+  // The chain's name as a whole host label or hyphenated part of one (base-sepolia-rpc, api.calibration.…):
+  // a mention in the path, userinfo or a longer lookalike label is not a test chain.
+  return host.split(/[.-]/).some((part) => part === 'sepolia' || part === 'calibration');
 }
 
 /**
