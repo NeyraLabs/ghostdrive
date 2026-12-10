@@ -33,6 +33,7 @@ contract FeeRouter is ReentrancyGuard {
     event Paid(address indexed token, address indexed payer, address indexed seller, uint256 amount, uint256 fee, bytes32 ref);
 
     error ZeroAddress();
+    error SelfSeller();
     error ZeroAmount();
     error BadTransfer();
 
@@ -71,6 +72,7 @@ contract FeeRouter is ReentrancyGuard {
         uint256 validAfter, uint256 validBefore, uint8 v, bytes32 r, bytes32 s
     ) external nonReentrant {
         if (seller == address(0)) revert ZeroAddress();
+        if (seller == address(this)) revert SelfSeller(); // the seller share would stay here, with no way out
         if (amount == 0) revert ZeroAmount();
         uint256 before = token.balanceOf(address(this));
         IERC3009(address(token)).receiveWithAuthorization(
@@ -82,6 +84,7 @@ contract FeeRouter is ReentrancyGuard {
 
     function _pullAndSplit(IERC20 token, address payer, address seller, uint256 amount, bytes32 ref) private {
         if (seller == address(0)) revert ZeroAddress();
+        if (seller == address(this)) revert SelfSeller(); // the seller share would stay here, with no way out
         if (amount == 0) revert ZeroAmount();
         uint256 before = token.balanceOf(address(this));
         token.safeTransferFrom(payer, address(this), amount);
