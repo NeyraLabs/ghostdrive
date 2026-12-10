@@ -106,6 +106,16 @@ export class DocStore {
   }
 
   private headName(docId: string): string {
+    // Percent-encode everything outside [a-z0-9.-] (in practice ':' and '_', the only such
+    // characters DOC_ID allows): sanitizing both to '_' made 'a:b' and 'a_b' share one head
+    // record, so the second document could never be written or loaded. '%' itself cannot
+    // appear in a docId, so the encoding is injective.
+    const encoded = docId.replace(/[^a-z0-9.-]/gi, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+    return `doc-${this.opts.keys.keyId}-${encoded}.sealed`;
+  }
+
+  /** The pre-encoding head-record name, where ':' and '_' both became '_'. Read-only fallback. */
+  private legacyHeadName(docId: string): string {
     return `doc-${this.opts.keys.keyId}-${docId.replace(/[^a-z0-9._-]/gi, '_')}.sealed`;
   }
 
@@ -141,10 +151,26 @@ export class DocStore {
     let p = this.loaded.get(docId);
     if (!p) {
       p = (async () => {
-        const sealed = await this.opts.heads.read(this.headName(docId));
+        let sealed = await this.opts.heads.read(this.headName(docId));
         let doc = this.am.init<unknown>();
-        if (!sealed) return { doc, changes: [] };
-        const head = JSON.parse(new TextDecoder().decode(await this.opts.keys.openBytes(sealed, `doc-head/${docId}`))) as StoredHead;
+        let plain: Uint8Array | undefined;
+        if (sealed) {
+          plain = await this.opts.keys.openBytes(sealed, `doc-head/${docId}`);
+        } else {
+          // A head record written before the injective encoding lives under the legacy name,
+          // which a ':'/'_' twin document shares. The seal context names the docId, so a
+          // record that does not open here is the twin's, not this document's: treat it as
+          // absent rather than failing every load of this document. (A corrupt legacy record
+          // of this document is indistinguishable from the twin's and is likewise skipped;
+          // the next persist writes the encoded name and leaves the legacy file untouched.)
+          const legacy = this.legacyHeadName(docId);
+          sealed = legacy === this.headName(docId) ? undefined : await this.opts.heads.read(legacy);
+          if (sealed) {
+            try { plain = await this.opts.keys.openBytes(sealed, `doc-head/${docId}`); } catch { plain = undefined; }
+          }
+        }
+        if (!plain) return { doc, changes: [] };
+        const head = JSON.parse(new TextDecoder().decode(plain)) as StoredHead;
         for (const cid of [...(head.snapshot ? [head.snapshot] : []), ...head.changes]) {
           doc = this.am.loadIncremental(doc, await this.readBlock(docId, cid));
         }

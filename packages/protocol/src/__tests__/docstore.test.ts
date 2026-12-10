@@ -54,6 +54,30 @@ describe('DocStore', () => {
     expect((await a.store.get<Notes>('notes:v1')).n1!.body).toBe('hello world');
   });
 
+  it('documents whose ids differ only in : vs _ get separate head records', async () => {
+    const a = await device(7);
+    await a.store.change<Notes>('a:b', (d) => { d.n1 = { title: 'colon', body: '' }; });
+    await a.store.change<Notes>('a_b', (d) => { d.n1 = { title: 'underscore', body: '' }; });
+    const reopened = new DocStore({ automerge: Automerge, blocks: a.blocks, keys: a.keys, heads: a.heads });
+    expect((await reopened.get<Notes>('a:b')).n1?.title).toBe('colon');
+    expect((await reopened.get<Notes>('a_b')).n1?.title).toBe('underscore');
+  });
+
+  it('a head record under the legacy sanitized name still loads, and its twin is not blocked by it', async () => {
+    const a = await device(8);
+    await a.store.change<Notes>('a:b', (d) => { d.n1 = { title: 'colon', body: '' }; });
+    // Simulate a record written before the injective encoding: 'a:b' lived at the 'a_b' name.
+    const [name] = [...a.heads.files.keys()];
+    a.heads.files.set(name!.replace('%3A', '_'), a.heads.files.get(name!)!);
+    a.heads.files.delete(name!);
+    const reopened = new DocStore({ automerge: Automerge, blocks: a.blocks, keys: a.keys, heads: a.heads });
+    expect((await reopened.get<Notes>('a:b')).n1?.title).toBe('colon');
+    await reopened.change<Notes>('a_b', (d) => { d.n1 = { title: 'underscore', body: '' }; });
+    const again = new DocStore({ automerge: Automerge, blocks: a.blocks, keys: a.keys, heads: a.heads });
+    expect((await again.get<Notes>('a:b')).n1?.title).toBe('colon');
+    expect((await again.get<Notes>('a_b')).n1?.title).toBe('underscore');
+  });
+
   it('persists changes as encrypted blocks and reloads them', async () => {
     const a = await device();
     await a.store.change<Notes>('notes:v1', (d) => { d.n1 = { title: 'Groceries', body: 'milk' }; });
