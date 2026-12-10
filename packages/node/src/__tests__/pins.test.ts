@@ -216,4 +216,13 @@ describe('rehearsal overrides apply on test chains only', () => {
     expect(testEpochSeconds(sepolia, { GHOSTDRIVE_TEST_EPOCH_SECONDS: '600' })).toBe(600);
     expect(testEpochSeconds(mainnet, { GHOSTDRIVE_TEST_EPOCH_SECONDS: '600' })).toBeUndefined();
   });
+  it('a test chain named only in the path, userinfo or a lookalike host is not a test chain', () => {
+    const env = { GHOSTDRIVE_TEST_EPOCH_SECONDS: '600', GHOSTDRIVE_REPAIR_LAN: '1' };
+    for (const url of ['https://mainnet.base.org/sepolia', 'https://localhost@mainnet.base.org/', 'https://127.0.0.1.evil.example/', 'https://notsepolia.example/']) {
+      expect(testEpochSeconds(url, env)).toBeUndefined();
+      expect(repairAllowsSameSubnet(url, env)).toBe(false);
+    }
+    expect(testEpochSeconds('http://127.0.0.1:8545', env)).toBe(600);
+    expect(testEpochSeconds('https://api.calibration.node.glif.io', env)).toBe(600);
+  });
 });
