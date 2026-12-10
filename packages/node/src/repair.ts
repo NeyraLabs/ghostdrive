@@ -458,6 +458,8 @@ export class RepairWatcher {
   private readonly keepers = new Map<string, ShardKeeper>();
   /** The vault each running keeper pays from (a budget id is only meaningful inside its vault). */
   private readonly vaults = new Map<string, string>();
+  /** issuedAt of the ticket each running keeper was started from: a newer ticket replaces it. */
+  private readonly issued = new Map<string, number>();
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly o: RepairWatcherOptions) {}
@@ -500,6 +502,8 @@ export class RepairWatcher {
     this.keepers.get(t.budgetId)?.stop();
     this.keepers.delete(t.budgetId);
     this.vaults.delete(t.budgetId);
+    this.issued.delete(t.budgetId);
+    this.checked.delete(t.budgetId);
     await updateTickets(async () => {
       const all = await readTickets(this.o.repoPath);
       await writeTickets(this.o.repoPath, all.filter((x) => x.ticket.body.budgetId !== t.budgetId));
@@ -519,13 +523,21 @@ export class RepairWatcher {
       const valid = await verifyRepairTicket(h.ticket, { delegate: me });
       if (!valid) throw new Error('not a valid, unexpired ticket naming this node');
       const t = valid.body;
-      if (this.keepers.has(t.budgetId)) return;
-      if (!this.checked.has(t.budgetId)) {
+      const running = this.keepers.get(t.budgetId);
+      // The same ticket (or an older one) keeps its keeper; a newer one — the owner replaced a shard and
+      // reissued the ticket (refreshTicket) — replaces it, or the delegate keeps watching the old deals
+      // and can pay again for a shard already back.
+      if (running && (this.issued.get(t.budgetId) ?? -Infinity) >= t.issuedAt) return;
+      // A budget lives in one vault (acceptTicket): a newer ticket naming another vault never replaces the keeper.
+      if (running && this.vaults.get(t.budgetId) !== lower(t.vault)) throw new Error('a ticket for this budget already names another vault');
+      if (!this.checked.has(t.budgetId) || running) {
         const b = await this.o.publicClient.readContract({ address: t.vault as Address, abi: VAULT_ABI, functionName: 'budgets', args: [hex(t.budgetId)] }) as readonly unknown[];
         if (lower(String(b[0])) !== lower(t.owner)) throw new Error('the vault holds no budget of this owner under this id');
         if (strip(String(b[2])) !== strip(t.rootsHash)) throw new Error('the budget on chain covers other shards than the ticket');
         this.checked.add(t.budgetId);
       }
+      // Only once the newer ticket's budget checks out does the old keeper stop.
+      if (running) { running.stop(); this.keepers.delete(t.budgetId); }
       const set = ticketSet(h);
       const keeper = new ShardKeeper({
         publicClient: this.o.publicClient, walletClient: this.o.walletClient, escrow: t.escrow as Address, registry: t.registry as Address,
@@ -549,6 +561,7 @@ export class RepairWatcher {
       });
       this.keepers.set(t.budgetId, keeper);
       this.vaults.set(t.budgetId, lower(t.vault));
+      this.issued.set(t.budgetId, t.issuedAt);
       keeper.start(5 * 60_000);
     }
   }
@@ -564,5 +577,6 @@ export class RepairWatcher {
     for (const k of this.keepers.values()) k.stop();
     this.keepers.clear();
     this.vaults.clear();
+    this.issued.clear();
   }
 }
