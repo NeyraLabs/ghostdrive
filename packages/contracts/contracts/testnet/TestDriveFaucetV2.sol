@@ -27,6 +27,7 @@ contract TestDriveFaucetV2 is EIP712 {
 
     error NotATestnet();
     error ZeroAddress();
+    error BadParams();
     error TooSoon(uint64 nextAt);
     error Empty();
     error Expired();
@@ -35,6 +36,7 @@ contract TestDriveFaucetV2 is EIP712 {
     constructor(IERC20 token_, uint256 amount_, uint32 interval_) EIP712("Ghostdrive Test DRIVE Faucet", "1") {
         if (block.chainid == 1 || block.chainid == 8453) revert NotATestnet();
         if (address(token_) == address(0)) revert ZeroAddress();
+        if (amount_ == 0 || interval_ == 0) revert BadParams();
         token = token_;
         amount = amount_;
         interval = interval_;
