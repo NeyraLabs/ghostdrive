@@ -30,6 +30,11 @@ const MAX_OPEN_SESSIONS = 32;
 /** All open sessions together may promise at most this much, and never more than the disk has free minus a margin. */
 export const MAX_OPEN_BYTES = 512 * 1024 ** 3;
 const DISK_MARGIN = 1024 ** 3;
+/** Room open sessions may promise on a disk with `free` bytes: keep a margin, scaled down on small disks so the room never goes negative. */
+export function diskRoom(free: number): number {
+  if (!Number.isFinite(free)) return Number.POSITIVE_INFINITY;
+  return Math.max(0, free - Math.min(DISK_MARGIN, free / 10));
+}
 const IDLE_MS = 24 * 60 * 60 * 1000;
 const ID = /^[0-9a-f]{32}$/;
 
@@ -82,8 +87,8 @@ export class UploadSessions {
     // Disk quota: what open sessions already promised plus this one must fit (the part file grows to `size`).
     const promised = await this.promisedBytes();
     const free = await statfs(this.dir).then((f) => Number(f.bavail) * Number(f.bsize), () => Number.POSITIVE_INFINITY);
-    if (promised + size > Math.min(MAX_OPEN_BYTES, free - DISK_MARGIN)) {
-      throw new UploadError(507, `not enough room: open uploads already need ${promised} bytes; complete or delete one, or free disk space`);
+    if (promised + size > Math.min(MAX_OPEN_BYTES, diskRoom(free))) {
+      throw new UploadError(507, `not enough room: open uploads already need ${promised} bytes and ${Number.isFinite(free) ? free : 'unknown'} bytes are free; complete or delete one, or free disk space`);
     }
     const meta: UploadMeta = {
       id: randomBytes(16).toString('hex'),

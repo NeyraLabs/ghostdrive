@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { MemoryBlockstore, bytesEqual, readFile } from '@ghostdrive/protocol';
 import { GhostNode } from '../host.js';
 import { createApiServer } from '../api.js';
-import { UploadSessions } from '../uploads.js';
+import { UploadSessions, diskRoom } from '../uploads.js';
 
 const TOKEN = 'upload-token';
 let node: GhostNode;
@@ -107,6 +107,13 @@ describe('resumable uploads', () => {
 });
 
 describe('upload disk quota', () => {
+  it('a disk with under 1 GiB free still has room for small sessions', () => {
+    expect(diskRoom(512 * 1024 ** 2)).toBeGreaterThan(0);
+    expect(diskRoom(0)).toBe(0);
+    expect(diskRoom(10 * 1024 ** 3)).toBe(9 * 1024 ** 3);
+    expect(diskRoom(Number.POSITIVE_INFINITY)).toBe(Number.POSITIVE_INFINITY);
+  });
+
   it('open sessions together cannot promise more than the quota or the free disk', async () => {
     const sessions = new UploadSessions(join(dir, 'quota'));
     const results: (number | 'ok')[] = [];
