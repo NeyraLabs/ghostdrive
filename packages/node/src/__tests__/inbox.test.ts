@@ -87,3 +87,30 @@ describe('a full inbox between nodes', () => {
     expect((await dana.messenger.deliverTo(peer, two)).ok).toBe(true);
   });
 });
+
+describe('a transient inbox failure between nodes', () => {
+  it('is retryable, not a signed refusal, and the same envelope delivers once the inbox recovers', async () => {
+    const mk = async (alias: string): Promise<GhostNode> => {
+      const n = await GhostNode.create({
+        listen: ['/ip4/127.0.0.1/tcp/0'], identitySeed: new Uint8Array(randomBytes(32)), vaultRoot: new Uint8Array(randomBytes(32)),
+        blocks: new MemoryBlockstore(), mailDir: await tmp(), alias,
+      });
+      cleanup.push(n);
+      return n;
+    };
+    const anna = await mk('anna');
+    const dana = await mk('dana');
+    await dana.dial(anna.addresses[0]!);
+    const peer = anna.libp2p.peerId;
+    const to = { ghostId: anna.identity.ghostId, boxKey: anna.mailbox.boxKey };
+    const msg = await sealMessage(dana.identity, dana.mailbox, to, { text: 'retry me', at: Date.now() });
+    const put = anna.inbox.put.bind(anna.inbox);
+    anna.inbox.put = async () => { throw new Error('disk unavailable'); };
+    const r = await dana.messenger.deliverTo(peer, msg);
+    expect(r).toMatchObject({ ok: false, reason: 'unreachable' }); // the outbox keeps it, unlike a refusal
+    expect(anna.messenger.stats.errors).toBe(1);
+    expect(anna.messenger.stats.refused).toBe(0);
+    anna.inbox.put = put;
+    expect((await dana.messenger.deliverTo(peer, msg)).ok).toBe(true);
+  });
+});

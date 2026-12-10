@@ -46,7 +46,7 @@ export interface MessengerOptions {
   readonly ghostId: string;
   /** The current signed record for this Ghost ID (alias and reach hints may change). */
   readonly identityRecord: () => Promise<IdentityRecord>;
-  /** A verified envelope addressed to us arrived. Return true to take it, 'full' when the inbox is at a limit (the sender retries), false to refuse it (blocked sender). */
+  /** A verified envelope addressed to us arrived. Return true to take it, 'full' when the inbox is at a limit (the sender retries), false to refuse it (blocked sender). Throwing is a transient local failure: the sender is told to retry, never that it was refused. */
   readonly onMessage: (envelope: Envelope, from: PeerId) => Promise<boolean | 'full'>;
   /**
    * Signs with the Ghost ID key, so the sender can tell this receiver from a peer that only claims to receive for the
@@ -66,7 +66,7 @@ export type DeliveryResult = { readonly ok: true; readonly peer: string } | { re
 export class Messenger {
   private timer: ReturnType<typeof setInterval> | undefined;
   private running = false;
-  readonly stats = { received: 0, refused: 0, full: 0, served: 0, delivered: 0 };
+  readonly stats = { received: 0, refused: 0, full: 0, errors: 0, served: 0, delivered: 0 };
 
   constructor(private readonly node: Libp2p, private readonly opts: MessengerOptions) {}
 
@@ -116,13 +116,14 @@ export class Messenger {
       const env = JSON.parse(td.decode((await lp.read({ signal })).subarray())) as Envelope;
       if (env.to?.toLowerCase() !== this.opts.ghostId.toLowerCase()) { this.stats.refused += 1; await reply({ ok: false, error: 'not for this peer' }, signal); await stream.close(); return; }
       if (!(await verifyEnvelope(env))) { this.stats.refused += 1; await reply({ ok: false, error: 'bad signature' }, signal); await stream.close(); return; }
-      const accepted = await this.opts.onMessage(env, from).catch(() => false);
-      // A full inbox is not a verdict on the sender: say so, or the sender's outbox drops the message for good.
-      if (accepted === true) this.stats.received += 1; else if (accepted === 'full') this.stats.full += 1; else this.stats.refused += 1;
-      // a verdict is signed so the sender can trust it; 'full' is not a verdict and stays unsigned
+      const accepted = await this.opts.onMessage(env, from).catch(() => 'error' as const);
+      // A full inbox or a transient handler failure is not a verdict on the sender: say so, or the sender's
+      // outbox drops the message for good. Only a deliberate refusal is final.
+      if (accepted === true) this.stats.received += 1; else if (accepted === 'full') this.stats.full += 1; else if (accepted === 'error') this.stats.errors += 1; else this.stats.refused += 1;
+      // a verdict is signed so the sender can trust it; 'full' and 'error' are not verdicts and stay unsigned
       const sign = this.opts.sign;
-      const receipt = sign && accepted !== 'full' ? await signDeliveryReceipt(sign, accepted === true ? 'ok' : 'refused', env) : undefined;
-      await reply(accepted === true ? { ok: true, ...(receipt ? { receipt } : {}) } : { ok: false, error: accepted === 'full' ? 'full' : 'refused', ...(receipt ? { receipt } : {}) }, signal);
+      const receipt = sign && (accepted === true || accepted === false) ? await signDeliveryReceipt(sign, accepted === true ? 'ok' : 'refused', env) : undefined;
+      await reply(accepted === true ? { ok: true, ...(receipt ? { receipt } : {}) } : { ok: false, error: accepted === false ? 'refused' : accepted, ...(receipt ? { receipt } : {}) }, signal);
       await stream.close();
     } catch (err) {
       stream.abort(err instanceof Error ? err : new Error(String(err)));
@@ -188,6 +189,7 @@ export class Messenger {
         return { ok: false, reason: 'unreachable', detail: 'this peer did not prove it receives for the addressee (no signed receipt)' };
       }
       if (ack.error === 'full') return { ok: false, reason: 'full', detail: "the recipient's inbox is full for now" };
+      if (ack.error === 'error') return { ok: false, reason: 'unreachable', detail: 'the recipient could not store the message right now' };
       if (await verifyDeliveryReceipt('refused', env, ack.receipt)) return { ok: false, reason: 'refused', ...(ack.error ? { detail: ack.error } : {}) };
       return { ok: false, reason: 'unreachable', detail: 'this peer refused without proving it receives for the addressee' };
     } catch (err) {
