@@ -22,8 +22,8 @@ interface IVoiceGateAt {
 ///         clients and the repo; clients check the hash). They are ids 0..foundingCount-1, voted like any other, and
 ///         stay in the kernel unless the network strikes them (Against > For with at least `minVoices` Against).
 ///
-///         Community proposals: stored here in full. A newcomer writes up to 256 characters; after 3 proposals that
-///         stand (not hidden), up to 2,048 (a "protocol"). One proposal per `cooldown`. Adopted when the vote closes
+///         Community proposals: stored here in full. A newcomer writes up to 256 characters; after 3 of their
+///         proposals are adopted, up to 2,048 (a "protocol"). One proposal per `cooldown`. Adopted when the vote closes
 ///         with For > Against and at least `minVoices` For.
 ///
 ///         The steward can hide a proposal with a public reason and restore it; nobody can edit or delete words.
@@ -92,7 +92,7 @@ contract KernelBoard {
     mapping(uint256 => mapping(address => Choice)) public choiceOf;
     mapping(uint256 => string) private _hiddenReason;
     mapping(uint256 => bool) public hidden;
-    mapping(address => uint32) public standing;
+    mapping(address => uint256[]) private _proposalsOf;
     mapping(address => uint40) public lastProposal;
     mapping(uint256 => uint32) private _periodOf;
 
@@ -167,7 +167,7 @@ contract KernelBoard {
         _entries.push(Entry({author: msg.sender, created: uint40(block.timestamp), sphere: sphere, title: title, body: body}));
         _periodOf[id] = votingPeriod;
         lastProposal[msg.sender] = uint40(block.timestamp);
-        standing[msg.sender] += 1;
+        _proposalsOf[msg.sender].push(id);
         emit Proposed(id, msg.sender, sphere, title);
     }
 
@@ -200,7 +200,6 @@ contract KernelBoard {
         if (r > REASON_MAX) revert TooLong(REASON_MAX);
         hidden[id] = true;
         _hiddenReason[id] = reason;
-        if (id >= foundingCount) standing[_entries[id - foundingCount].author] -= 1;
         emit Hidden(id, msg.sender, reason);
     }
 
@@ -209,7 +208,6 @@ contract KernelBoard {
         if (!hidden[id]) revert NotHidden();
         hidden[id] = false;
         delete _hiddenReason[id];
-        if (id >= foundingCount) standing[_entries[id - foundingCount].author] += 1;
         emit Restored(id, msg.sender);
     }
 
@@ -251,9 +249,23 @@ contract KernelBoard {
         return _entries.length;
     }
 
-    /// @notice 256 characters, or 2,048 after `PROTOCOL_AFTER` proposals that stand.
+    /// @notice How many of `account`'s proposals stand: adopted and not hidden. A proposal that merely exists,
+    ///         is still open, or closed NotAdopted counts for nothing, so spam cannot unlock the protocol limit.
+    function standing(address account) public view returns (uint32 n) {
+        uint256[] storage ids = _proposalsOf[account];
+        for (uint256 i = 0; i < ids.length; i++) {
+            if (status(ids[i]) == Status.Adopted) n++;
+        }
+    }
+
+    /// @notice 256 characters, or 2,048 after `PROTOCOL_AFTER` adopted proposals.
     function bodyLimit(address account) public view returns (uint256) {
-        return standing[account] >= PROTOCOL_AFTER ? PROTOCOL_BODY_MAX : FIRST_BODY_MAX;
+        uint256[] storage ids = _proposalsOf[account];
+        uint256 n;
+        for (uint256 i = 0; i < ids.length && n < PROTOCOL_AFTER; i++) {
+            if (status(ids[i]) == Status.Adopted) n++;
+        }
+        return n >= PROTOCOL_AFTER ? PROTOCOL_BODY_MAX : FIRST_BODY_MAX;
     }
 
     function nextProposalAt(address account) external view returns (uint256) {
