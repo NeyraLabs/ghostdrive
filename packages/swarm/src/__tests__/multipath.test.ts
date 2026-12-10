@@ -79,6 +79,12 @@ describe('multipath retrieval', () => {
     expect(asked).not.toEqual(ids);
   });
 
+  it('removes stream counter entries once the last stream to a peer closes', async () => {
+    const { net } = await read([fast, fast], 64);
+    const streams = (net as unknown as { streams: Map<string, number> }).streams;
+    expect(streams.size).toBe(0);
+  });
+
   it('reports what each source delivered', async () => {
     const { net } = await read([fast, fast], 64);
     const total = net.sources().reduce((a, s) => a + s.blocks, 0);
