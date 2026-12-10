@@ -28,4 +28,22 @@ describe('drand quicknet verification (EIP-2537)', () => {
     const ok = await probe.read.verify([BigInt(a!.round), `0x${flipped}` as Hex]).catch(() => false);
     assert.equal(ok, false);
   });
+
+  it('returns false (does not revert) on flag-malformed signatures', async () => {
+    const probe = await viem.deployContract('DrandVerifier');
+    const [a] = fixture.rounds;
+    const sig = Buffer.from(a!.signature, 'hex');
+    const uncompressed = Buffer.from(sig);
+    uncompressed[0] = uncompressed[0]! & 0x7f; // clear compression bit
+    assert.equal(
+      await probe.read.verify([BigInt(a!.round), `0x${uncompressed.toString('hex')}` as Hex]),
+      false,
+    );
+    const infinity = Buffer.from(sig);
+    infinity[0] = infinity[0]! | 0x40; // set infinity flag
+    assert.equal(
+      await probe.read.verify([BigInt(a!.round), `0x${infinity.toString('hex')}` as Hex]),
+      false,
+    );
+  });
 });
