@@ -239,6 +239,29 @@ describe('LockStaking: built-in hardening', () => {
     await assert.rejects(staking.write.slash([addr(alice), `0x${'01'.repeat(32)}`], as(bob)), /NotSlasher/);
   });
 
+  it('a slash that takes nothing does not start the 365-day cap window in LockStaking or StakingVault', async () => {
+    const { drive, usdc, staking } = await unit();
+    const reason = `0x${'01'.repeat(32)}`;
+    await staking.write.slash([addr(alice), reason], as(slasher)); // alice has no stake yet
+    assert.equal((await staking.read.slashYear([addr(alice)]))[0], 0n, 'no window started');
+    await staking.write.stake([parseEther('1000'), T30], as(alice));
+    const t0 = await drive.read.balanceOf([addr(treasury)]);
+    await staking.write.slash([addr(alice), reason], as(slasher));
+    assert.equal((await drive.read.balanceOf([addr(treasury)])) - t0, (parseEther('1000') * 369n) / 10_000n);
+
+    const vault: any = await viem.deployContract('StakingVault', [
+      drive.address, addr(controller), addr(treasury), [usdc.address, drive.address], [...BOUNDS], HOUR, NODE, EVAL, addr(deployer),
+    ]);
+    await vault.write.finishSetup([[addr(slasher)]]);
+    await drive.write.approve([vault.address, parseEther('1000000')], as(bob));
+    await vault.write.slash([addr(bob), reason], as(slasher)); // bob has no stake yet
+    assert.equal((await vault.read.slashYear([addr(bob)]))[0], 0n, 'no window started');
+    await vault.write.stake([parseEther('1000')], as(bob));
+    const t1 = await drive.read.balanceOf([addr(treasury)]);
+    await vault.write.slash([addr(bob), reason], as(slasher));
+    assert.equal((await drive.read.balanceOf([addr(treasury)])) - t1, (parseEther('1000') * 369n) / 10_000n);
+  });
+
   it('works where StakingVault worked: FeeVault, MiningVault and the Governor read the same interface', async () => {
     const { staking, usdc, drive } = await unit();
     assert.equal(await staking.read.isRewardToken([usdc.address]), true);

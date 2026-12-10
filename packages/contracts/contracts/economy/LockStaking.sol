@@ -436,16 +436,20 @@ contract LockStaking is ERC20, ERC20Permit, ERC20Votes, ReentrancyGuard {
         Unbonding storage u = unbonding[account];
         uint256 total = staked + u.amount;
         SlashYear storage y = slashYear[account];
-        if (y.since == 0 || block.timestamp >= uint256(y.since) + YEAR) {
+        // A slash that takes nothing (no stake, or dust under the cap's rounding) must not start the
+        // window: a zero base would make every later stake immune until the year ran out.
+        bool fresh = y.since == 0 || block.timestamp >= uint256(y.since) + YEAR;
+        uint256 room = ((fresh ? total : y.base) * SLASH_YEAR_CAP_BPS) / BPS;
+        uint256 already = fresh ? 0 : y.slashed;
+        room = room > already ? room - already : 0;
+        taken = (total * SLASH_BPS) / BPS;
+        if (taken > room) taken = room;
+        if (taken == 0) return 0;
+        if (fresh) {
             y.since = uint64(block.timestamp);
             y.base = total;
             y.slashed = 0;
         }
-        uint256 room = (y.base * SLASH_YEAR_CAP_BPS) / BPS;
-        room = room > y.slashed ? room - y.slashed : 0;
-        taken = (total * SLASH_BPS) / BPS;
-        if (taken > room) taken = room;
-        if (taken == 0) return 0;
         y.slashed += taken;
         uint256 fromStake = taken <= staked ? taken : staked;
         if (fromStake > 0) {
