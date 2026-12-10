@@ -145,14 +145,18 @@ export async function readFile(store: Blockstore, cap: ReadCap | string, options
     return ref.k ? (await ContentCipher.fromKey(base64urlDecode(ref.k))).decryptChunk(block) : cipher.decryptChunk(block);
   }, randomOrder(refs.length));
 
+  // Validate the decrypted total before allocating manifest.size: a crafted
+  // capability can claim a huge size over tiny chunks (issue #28).
+  let total = 0;
+  for (const p of parts) total += p.length;
+  if (total > manifest.size) throw new DriveError('decrypted size exceeds manifest size');
+  if (total !== manifest.size) throw new DriveError('decrypted size differs from manifest size');
   const bytes = new Uint8Array(manifest.size);
   let o = 0;
   for (const p of parts) {
-    if (o + p.length > bytes.length) throw new DriveError('decrypted size exceeds manifest size');
     bytes.set(p, o);
     o += p.length;
   }
-  if (o !== manifest.size) throw new DriveError('decrypted size differs from manifest size');
   if (!bytesEqual(await sha256(bytes), fromHex(manifest.plaintextHash))) throw new DriveError('plaintext hash mismatch');
   return { bytes, manifest };
 }
