@@ -52,6 +52,8 @@ describe('readTokenMeta', () => {
     expect(tokenUsdFor({ decimals: 18, symbol: 'tDRIVE' })).toBe(0.01);
     expect(tokenUsdFor({ decimals: 18, symbol: 'MYSTERY' })).toBeNull();
     expect(tokenUsdFor({ decimals: 18, symbol: 'MYSTERY' }, 3)).toBe(3);
+    // A symbol naming an Object.prototype member is unknown, not a price inherited from the table's prototype.
+    for (const symbol of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) expect(tokenUsdFor({ decimals: 18, symbol })).toBeNull();
   });
 });
 

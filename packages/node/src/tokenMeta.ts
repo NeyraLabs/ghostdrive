@@ -53,7 +53,8 @@ export const KNOWN_TOKEN_USD: Readonly<Record<string, number>> = { tUSDC: 1, USD
 /** The token's dollar price: the owner's setting first, then a known symbol; null when nobody knows it. */
 export function tokenUsdFor(meta: TokenMeta, ownerSetting?: number): number | null {
   if (ownerSetting !== undefined && Number.isFinite(ownerSetting) && ownerSetting > 0) return ownerSetting;
-  return KNOWN_TOKEN_USD[meta.symbol] ?? null;
+  // Own entries only: symbol() is the token's to choose, and 'toString'/'__proto__' must read as unknown, not as a price.
+  return Object.hasOwn(KNOWN_TOKEN_USD, meta.symbol) ? (KNOWN_TOKEN_USD[meta.symbol] as number) : null;
 }
 
 /** Decimals a set's price was computed in when it does not say (every set made before the field existed). */
