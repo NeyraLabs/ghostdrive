@@ -143,12 +143,16 @@ export class GasWatch {
     const value = this.o.topUpWei ?? 500_000_000_000_000n;
     try {
       const hash = await this.o.funder.sendTransaction({ to: this.o.wallet, value, account: this.o.funder.account, chain: this.o.funder.chain });
-      await this.o.publicClient.waitForTransactionReceipt({ hash });
+      const receipt = await this.o.publicClient.waitForTransactionReceipt({ hash });
+      // a mined top-up counts against the hourly limit even when it reverted: retrying at once would only burn more gas
       this.lastTopUp = this.now();
+      if (receipt.status !== 'success') throw new Error(`top-up transaction ${hash} reverted`);
       this.o.log?.(`provider: topped up ${this.o.wallet} with ${value} wei from the funding wallet`);
     } catch (err) {
       this.o.log?.(`provider: top-up failed (${err instanceof Error ? err.message : String(err)})`);
-      return status;
+      this.status = { ...status, lastTopUpAt: this.lastTopUp };
+      current = this.status;
+      return this.status;
     }
     // the balance after the top-up, so the next preflight answer and the status show it at once
     return this.record(await this.readChain().catch(() => reading));

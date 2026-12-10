@@ -71,4 +71,27 @@ describe('new deals and gas', () => {
     expect(sent.length).toBe(1);
     expect(watch.last?.low).toBe(false);
   });
+
+  it('a reverted top-up is a failure, not a top-up, and is not retried within the hour', async () => {
+    const balance = proofGas(32) * 6_000_000n * 5n; // 5 h for one hot deal, and the top-up never lands
+    const sent: bigint[] = [];
+    const logs: string[] = [];
+    const publicClient = {
+      getBalance: async () => balance,
+      getGasPrice: async () => 6_000_000n,
+      waitForTransactionReceipt: async () => ({ status: 'reverted' }),
+    };
+    const funder = { account: { address: '0x00000000000000000000000000000000000000f0' }, chain: undefined, sendTransaction: async ({ value }: { value: bigint }) => { sent.push(value); return '0x1' as const; } };
+    const watch = new GasWatch({
+      publicClient: publicClient as never, wallet: '0x00000000000000000000000000000000000000a1', commitments: () => [hot],
+      funder: funder as never, topUpWei: 10n ** 15n, now: () => 1_000, log: (l) => logs.push(l),
+    });
+    const s = await watch.check();
+    expect(s.low).toBe(true);
+    expect(s.lastTopUpAt).toBe(1_000); // the mined attempt still counts against the hourly limit
+    expect(logs.some((l) => /top-up failed \(top-up transaction 0x1 reverted\)/.test(l))).toBe(true);
+    expect(logs.some((l) => /topped up/.test(l))).toBe(false);
+    await watch.check();
+    expect(sent.length).toBe(1);
+  });
 });
