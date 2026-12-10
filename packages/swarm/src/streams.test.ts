@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { upgradeDirect } from './streams.js';
+import { upgradeDirect, upgradeTried } from './streams.js';
 
 const peer = { toString: () => '12D3peer' } as never;
 function node(conns: { limits: unknown }[], addrs: string[]) {
@@ -22,5 +22,16 @@ describe('reaching a relayed peer directly after first contact', () => {
     expect(upgradeDirect(n, peer, 1_000 + 5 * 60_000 + 1)).toBe(true);
     const direct = node([{ limits: undefined }], ['/webrtc']);
     expect(upgradeDirect(direct, { toString: () => 'other' } as never, 1_000)).toBe(false);
+  });
+
+  it('prunes expired upgrade attempts instead of keeping one entry per peer forever', () => {
+    upgradeTried.clear();
+    const n = node([{ limits: { bytes: 1 } }], []);
+    for (let i = 0; i < 1025; i++) expect(upgradeDirect(n, { toString: () => `peer-${i}` } as never, 10_000)).toBe(true);
+    expect(upgradeTried.size).toBe(1025);
+    // Once those attempts are older than the retry window, the next try drops them all.
+    expect(upgradeDirect(n, { toString: () => 'fresh' } as never, 10_000 + 5 * 60_000)).toBe(true);
+    expect([...upgradeTried.keys()]).toEqual(['fresh']);
+    upgradeTried.clear();
   });
 });

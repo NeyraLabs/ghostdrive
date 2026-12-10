@@ -15,8 +15,8 @@ export interface OpenStreamOptions {
 }
 
 /** A stream for `protocol` on an open connection to `peer` (direct first), dialling only when there is none. */
-/** Peers we tried to reach directly, and when: one try per peer every UPGRADE_EVERY_MS. */
-const upgradeTried = new Map<string, number>();
+/** Peers we tried to reach directly, and when: one try per peer every UPGRADE_EVERY_MS. @internal exported for tests. */
+export const upgradeTried = new Map<string, number>();
 const UPGRADE_EVERY_MS = 5 * 60_000;
 
 /**
@@ -30,6 +30,9 @@ export function upgradeDirect(node: Libp2p, peer: PeerId, now = Date.now()): boo
   if (tried !== undefined && now - tried < UPGRADE_EVERY_MS) return false;
   if (node.getConnections(peer).some((c) => c.status === 'open' && c.limits == null)) return false;
   upgradeTried.set(id, now);
+  // Entries older than the retry window can never suppress another try; drop them so a long-lived node
+  // does not keep one entry per peer it ever reached through a relay.
+  if (upgradeTried.size > 1024) for (const [k, at] of upgradeTried) if (now - at >= UPGRADE_EVERY_MS) upgradeTried.delete(k);
   void node.peerStore.get(peer).then((p) => {
     const direct = p.addresses.map((a) => a.multiaddr).filter((m) => m.toString().includes('/webrtc'));
     if (direct.length) return node.dial(direct, { signal: AbortSignal.timeout(15_000) });
