@@ -136,6 +136,23 @@ describe('Drive end-to-end', () => {
     expect(await tiered.get(cid)).toEqual(data);
     expect(await hot.has(cid)).toBe(true);
   });
+
+  it('tiered store keys are the union of its tiers, without duplicates', async () => {
+    const hot = new MemoryBlockstore();
+    const cold = new MemoryBlockstore();
+    const shared = await cidOf(new Uint8Array([1]));
+    const hotOnly = await cidOf(new Uint8Array([2]));
+    const coldOnly = await cidOf(new Uint8Array([3]));
+    await hot.put(shared, new Uint8Array([1]));
+    await hot.put(hotOnly, new Uint8Array([2]));
+    await cold.put(shared, new Uint8Array([1]));
+    await cold.put(coldOnly, new Uint8Array([3]));
+    const tiered = new TieredBlockstore([hot, cold]);
+    expect(await tiered.has(coldOnly)).toBe(true);
+    const keys: string[] = [];
+    for await (const cid of tiered.keys()) keys.push(cid);
+    expect(keys.sort()).toEqual([shared, hotOnly, coldOnly].sort());
+  });
 });
 
 describe('proof of storage on ciphertext', () => {

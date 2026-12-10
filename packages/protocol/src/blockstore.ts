@@ -61,7 +61,7 @@ export class VerifyingBlockstore implements Blockstore {
   quarantine(cid: string): Promise<void> { return this.inner.quarantine ? this.inner.quarantine(cid) : this.inner.delete(cid); }
 }
 
-/** Reads from the first store that has the block, writes through to the first store. */
+/** Reads from the first store that has the block, writes through to the first store; keys are the union of the tiers. */
 export class TieredBlockstore implements Blockstore {
   constructor(private readonly tiers: readonly Blockstore[]) {
     if (tiers.length === 0) throw new RangeError('at least one tier is required');
@@ -91,7 +91,18 @@ export class TieredBlockstore implements Blockstore {
     await Promise.all(this.tiers.map((t) => t.delete(cid).catch(() => undefined)));
   }
 
-  keys(): AsyncIterable<string> { return (this.tiers[0] as Blockstore).keys(); }
+  async *keys(): AsyncIterable<string> {
+    const seen = new Set<string>();
+    for (const tier of this.tiers) {
+      try {
+        for await (const cid of tier.keys()) {
+          if (seen.has(cid)) continue;
+          seen.add(cid);
+          yield cid;
+        }
+      } catch { /* a tier that cannot be listed is skipped, as in get/has */ }
+    }
+  }
 }
 
 // ───────────────────────────── IndexedDB (browser) ─────────────────────────────
