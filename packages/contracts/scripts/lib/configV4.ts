@@ -69,7 +69,8 @@ export function loadSuiteConfigV4(overrides: Parameters<typeof loadSuiteConfig>[
   const delay = v4.staking.unstakeDelay[timing]; const baseline = v4.growthGate.baselineBytes[timing];
   if (!thr || thr.length !== 4 || spacing === undefined || delay === undefined || baseline === undefined) throw new Error(`v4: no ${timing} values`);
   const fs = v4.feeSplitBps;
-  if (fs.treasury + fs.stakers + fs.liquidity !== 10_000) throw new Error('v4: fee split must sum to 10,000 bps');
+  // FeeVault refuses a share outside 1,000-7,000 bps (BadSplit); refuse it here, before any of the suite is deployed.
+  if ([fs.treasury, fs.stakers, fs.liquidity].some((s) => !Number.isInteger(s) || s < 1_000 || s > 7_000) || fs.treasury + fs.stakers + fs.liquidity !== 10_000) throw new Error('v4: fee split shares must each be 1,000-7,000 bps and sum to 10,000 bps');
   const us = v4.utilitySplitBps;
   if (us.storage + us.compute + us.retrieval + us.learning !== 10_000) throw new Error('v4: utility split must sum to 10,000 bps');
   const b = v4.staking.bounds;
