@@ -75,7 +75,7 @@ cd packages/contracts
 npx hardhat run ./scripts/deploy-ghostnames.ts --network baseSepolia
 npx hardhat run ./scripts/deploy-ghostnames.ts --network base
 npx hardhat verify --network base <address>
-GHOST_NAMES_ADDRESS=<address> npx hardhat run ./scripts/check-ghostnames.ts --network base -- alice
+GHOST_NAMES_ADDRESS=<address> GHOST_NAME=alice npx hardhat run ./scripts/check-ghostnames.ts --network base
 ```
 
 The deploy script prints the address, reads `available("ghostdrive")` from it as proof, and lists the next steps.
