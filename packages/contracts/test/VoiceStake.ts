@@ -65,6 +65,31 @@ describe('VoiceStake: one wallet, one voice, only with DRIVE', () => {
     await assert.rejects(board.write.vote([5n, Choice.Against], as(bob)), /Closed/);
   });
 
+  it('lowering the voting period does not free tokens before an open proposal closes', async () => {
+    const { token, board, stake } = await unit();
+    await networkHelpers.time.increase(31 * DAY); // past the founding vote, so it cannot mask the delay
+    await board.write.setParams([10 * DAY, HOUR, 1, stake.address], as(owner));
+    await stake.write.lock([MIN], as(alice));
+    await board.write.propose([0, 'A long vote', 'This proposal stays open for ten days.'], as(alice));
+    const id = 369n;
+    await board.write.vote([id, Choice.For], as(alice));
+    const closes = await board.read.closesAt([id]);
+    // Governance shortens future votes and the minimum delay; the open proposal keeps its ten days.
+    await board.write.setParams([600, HOUR, 1, stake.address], as(owner));
+    await stake.write.setParams([MIN, 0], as(owner));
+    await stake.write.requestUnlock(as(alice));
+    const at = await stake.read.unlockAt([alice.account.address]);
+    assert.ok(at >= closes, 'tokens stay locked until the open proposal closes');
+    await networkHelpers.time.increaseTo(closes - 1n);
+    await assert.rejects(stake.write.withdraw(as(alice)), /TooEarly/);
+    await networkHelpers.time.increaseTo(at);
+    await stake.write.withdraw(as(alice));
+    await token.write.transfer([bob.account.address, MIN], as(alice));
+    await stake.write.lock([MIN], as(bob));
+    await assert.rejects(board.write.vote([id, Choice.For], as(bob)), /Closed/);
+    assert.equal((await board.read.tallyOf([id])).forVotes, 1); // one stake, one voice on the proposal
+  });
+
   it('cancel takes the voice back; locking more is refused while an unlock is pending', async () => {
     const { stake } = await unit();
     await stake.write.lock([MIN], as(alice));
