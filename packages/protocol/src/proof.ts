@@ -6,7 +6,7 @@
  * The nonce forces the prover to hash the bytes now, not to replay a cached digest.
  */
 
-import { bytesEqual, parseCID, sha256, toHex } from './cid.js';
+import { bytesEqual, fromHex, parseCID, sha256, toHex } from './cid.js';
 import { concat, randomBytes } from './crypto.js';
 import type { Blockstore } from './blockstore.js';
 
@@ -28,6 +28,8 @@ export interface StorageProof {
 
 export function createChallenge(cid: string, blockSize?: number, sampleLength = 4096): StorageChallenge {
   parseCID(cid);
+  if (blockSize !== undefined && (!Number.isSafeInteger(blockSize) || blockSize < 1)) throw new RangeError(`block size ${blockSize} out of range`);
+  if (!Number.isSafeInteger(sampleLength) || sampleLength < 1) throw new RangeError(`sample length ${sampleLength} out of range`);
   const length = blockSize === undefined ? sampleLength : Math.max(1, Math.min(sampleLength, blockSize));
   const maxOffset = blockSize === undefined ? 0 : Math.max(0, blockSize - length);
   const r = randomBytes(4);
@@ -36,18 +38,31 @@ export function createChallenge(cid: string, blockSize?: number, sampleLength = 
   return { cid, nonce: toHex(randomBytes(16)), offset, length, issuedAt: Date.now() };
 }
 
-async function proofDigest(block: Uint8Array, challenge: StorageChallenge): Promise<Uint8Array> {
-  const end = Math.min(block.length, challenge.offset + challenge.length);
-  const sample = block.subarray(Math.min(challenge.offset, block.length), end);
-  const nonce = new Uint8Array(challenge.nonce.match(/.{2}/g)?.map((h) => parseInt(h, 16)) ?? []);
-  return sha256(concat(sample, nonce));
+const NONCE_HEX = /^[0-9a-f]{32}$/;
+const DIGEST_HEX = /^[0-9a-f]{64}$/;
+
+/**
+ * The digest of a challenge's sample, or undefined when the challenge names no sample of this block: a
+ * malformed nonce, or an offset/length that is not a non-empty range starting inside the block. An empty
+ * sample would digest to sha256(nonce) alone, which anyone can forge without holding the block, so it
+ * must never answer or verify. A length running past the block's end still clamps, as createChallenge
+ * without a block size relies on.
+ */
+async function proofDigest(block: Uint8Array, challenge: StorageChallenge): Promise<Uint8Array | undefined> {
+  if (!NONCE_HEX.test(challenge.nonce)) return undefined;
+  if (!Number.isSafeInteger(challenge.offset) || !Number.isSafeInteger(challenge.length)) return undefined;
+  if (challenge.offset < 0 || challenge.offset >= block.length || challenge.length < 1) return undefined;
+  const sample = block.subarray(challenge.offset, Math.min(block.length, challenge.offset + challenge.length));
+  return sha256(concat(sample, fromHex(challenge.nonce)));
 }
 
 /** Prover side. Returns undefined when the block is not held. */
 export async function answerChallenge(store: Blockstore, challenge: StorageChallenge): Promise<StorageProof | undefined> {
   const block = await store.get(challenge.cid);
   if (block === undefined) return undefined;
-  return { cid: challenge.cid, nonce: challenge.nonce, digest: toHex(await proofDigest(block, challenge)) };
+  const digest = await proofDigest(block, challenge);
+  if (digest === undefined) return undefined;
+  return { cid: challenge.cid, nonce: challenge.nonce, digest: toHex(digest) };
 }
 
 /** Verifier side. Requires the verifier to hold the block too. */
@@ -55,9 +70,10 @@ export async function verifyProof(store: Blockstore, challenge: StorageChallenge
   if (proof.cid !== challenge.cid || proof.nonce !== challenge.nonce) return false;
   const block = await store.get(challenge.cid);
   if (block === undefined) return false;
+  if (!DIGEST_HEX.test(proof.digest)) return false;
   const expected = await proofDigest(block, challenge);
-  const got = new Uint8Array(proof.digest.match(/.{2}/g)?.map((h) => parseInt(h, 16)) ?? []);
-  return bytesEqual(expected, got);
+  if (expected === undefined) return false;
+  return bytesEqual(expected, fromHex(proof.digest));
 }
 
 export interface AuditResult {
