@@ -54,6 +54,20 @@ describe('CIDv1 raw', () => {
     expect(isCID('bafy')).toBe(false);
     expect(isCID(EMPTY_RAW_CID)).toBe(true);
   });
+  it('rejects non-canonical spellings of the same block', () => {
+    const bytes = base32Decode(EMPTY_RAW_CID.slice(1));
+    // trailing byte after the multihash
+    const trailing = 'b' + base32Encode(Uint8Array.from([...bytes, 0]));
+    expect(isCID(trailing)).toBe(false);
+    // overlong varint for version 1 (0x81 0x00 instead of 0x01)
+    const overlong = 'b' + base32Encode(Uint8Array.from([0x81, 0x00, ...bytes.slice(1)]));
+    expect(isCID(overlong)).toBe(false);
+    // uppercase base32 and padded base32
+    expect(isCID('b' + EMPTY_RAW_CID.slice(1).toUpperCase())).toBe(false);
+    expect(isCID(EMPTY_RAW_CID + '=')).toBe(false);
+    // canonical spelling still parses
+    expect(isCID(EMPTY_RAW_CID)).toBe(true);
+  });
   it('hex helpers round-trip', () => {
     const b = crypto.getRandomValues(new Uint8Array(33));
     expect([...fromHex(toHex(b))]).toEqual([...b]);
