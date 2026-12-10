@@ -68,6 +68,25 @@ describe('rekeyVault', () => {
     expect((await KeyRing.fromSignature(signature)).keyId).not.toBe(to.keyId);
   });
 
+  it('reports file records it cannot open instead of silently dropping them', async () => {
+    const { blocks, kv, from, to } = await setup();
+    const drive = new Drive(blocks, from);
+    const put = await drive.putFile(new TextEncoder().encode('quarterly report'), { name: 'q3.txt' });
+    const oldIndex = new VaultIndex(kv, from);
+    await oldIndex.add({ cid: put.cap.cid, capString: put.capString, name: 'q3.txt', mime: 'text/plain', size: 16, chunks: 1, created: 1 });
+    // A second record damaged in the KV store: counted, but list() cannot open it.
+    await kv.put(`${from.keyId}:damaged`, { keyId: from.keyId, sealed: 'AAAA', v: 2, cid: 'damaged' });
+    expect(await oldIndex.count()).toBe(2);
+    expect(await oldIndex.list()).toHaveLength(1);
+
+    const report = await rekeyVault({ from, to, kv });
+
+    expect(report.files).toBe(1);
+    expect(report.failed).toHaveLength(1);
+    expect(report.failed[0]?.error).toMatch(/1 file record/);
+    expect(await new VaultIndex(kv, to).list()).toHaveLength(1);
+  });
+
   it('refuses to rekey a ring onto itself', async () => {
     const { kv, from } = await setup();
     await expect(rekeyVault({ from, to: from, kv })).rejects.toThrow(/same/);
