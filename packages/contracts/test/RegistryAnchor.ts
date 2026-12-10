@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { network } from 'hardhat';
 import type { Hex } from 'viem';
 import { anchorTypedData } from '../scripts/lib/signing.ts';
+import { loadSuiteConfig, type TestnetFile } from '../scripts/lib/config.ts';
 
 /** Real checkpoints produced by registry v2 on o1js (produced by the registry v2 circuit). */
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/registry-v2-checkpoints.json', import.meta.url), 'utf8')) as {
@@ -92,6 +93,13 @@ describe('RegistryAnchor with two provers', () => {
     assert.equal((await anchor.read.latestHead()).toLowerCase(), cp1.head.toLowerCase());
     // the stale divergent endorsement can no longer be completed: its base is gone
     await assert.rejects(anchor.write.publish(divergent, { account: publisher!.account }), /DoesNotExtend/);
+  });
+
+  it('the suite config refuses a duplicated publisher, which could never reach a threshold of two', () => {
+    const net = JSON.parse(readFileSync(new URL('../config/testnet.json', import.meta.url), 'utf8')) as TestnetFile;
+    const publisher = net.registry!.publishers[0]!;
+    net.registry = { ...net.registry!, publishers: [publisher, publisher.toLowerCase()], publisherThreshold: 2 };
+    assert.throws(() => loadSuiteConfig({ testnet: net }), /duplicate publisher/);
   });
 
   it('the admin sets the publisher threshold; zero is refused; one keeps the single-prover behaviour', async () => {
