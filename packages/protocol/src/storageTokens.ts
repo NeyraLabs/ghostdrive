@@ -82,7 +82,12 @@ export function tokenKeyParts(key: TokenKey): { n: bigint; e: bigint; k: number 
   const e = bytesToBig(b64uDecode(key.e));
   if (n.toString(2).length < 2048) throw new Error('the token key is too short');
   if (e < 3n || e % 2n === 0n) throw new Error('the token key exponent is not usable');
-  return { n, e, k: nb[0] === 0 ? nb.length - 1 : nb.length };
+  // k is the modulus length in bytes: leading zero bytes are spelling, not modulus. Dropping only one
+  // inflated k for a key spelled with two or more, so its blinded messages came out longer than the
+  // modulus (the broker's raw RSA refuses them) and valid tokens failed the length check under that spelling.
+  let first = 0;
+  while (first < nb.length - 1 && nb[first] === 0) first++;
+  return { n, e, k: nb.length - first };
 }
 
 /** Full-domain hash of a nonce into [0, n): MGF1-SHA256 over the domain and nonce, one byte longer than n, mod n. */
@@ -100,7 +105,17 @@ export function tokenHash(nonce: Uint8Array, n: bigint, k: number): bigint {
 }
 
 /** A short id of a token key (what a client pins and what storage_issue names). */
-export const tokenKeyId = (key: TokenKey): string => b64uEncode(sha256(new TextEncoder().encode(`${key.n}.${key.e}`)).subarray(0, 12));
+export const tokenKeyId = (key: TokenKey): string => {
+  // Of the key material, not its spelling: the same n/e with leading zero bytes (or non-canonical trailing
+  // bits) is the same key a client pinned, so it must name the same id in storage_issue.
+  const canon = (s: string): string => {
+    const b = b64uDecode(s);
+    let first = 0;
+    while (first < b.length - 1 && b[first] === 0) first++;
+    return b64uEncode(b.subarray(first));
+  };
+  return b64uEncode(sha256(new TextEncoder().encode(`${canon(key.n)}.${canon(key.e)}`)).subarray(0, 12));
+};
 
 // ── the client: blind, unblind, verify ──────────────────────────────────────────────────────────────────────────
 

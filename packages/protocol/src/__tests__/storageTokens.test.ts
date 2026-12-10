@@ -31,6 +31,20 @@ describe('unlinkable storage tokens', () => {
     expect(verifyToken(b.key, { nonce: tokens[1]!.nonce, sig: tokens[0]!.sig })).toBe(false);
   });
 
+  it('the same token key respelled with leading zero bytes is the same key', () => {
+    const respelled = {
+      n: b64uEncode(new Uint8Array([0, 0, ...b64uDecode(b.key.n)])),
+      e: b64uEncode(new Uint8Array([0, ...b64uDecode(b.key.e)])),
+      tokenBytes: TOKEN_BYTES,
+    };
+    expect(tokenKeyId(respelled)).toBe(tokenKeyId(b.key));
+    const { blinded, state } = blindTokens(respelled, 1);
+    expect(b64uDecode(blinded[0]!)).toHaveLength(b64uDecode(b.key.n).length);
+    const tokens = finishTokens(respelled, state, blinded.map(b.sign));
+    expect(verifyToken(b.key, tokens[0]!)).toBe(true);
+    expect(verifyToken(respelled, tokens[0]!)).toBe(true);
+  });
+
   it('a wrong blind signature is caught by the client before it is kept', () => {
     const { blinded, state } = blindTokens(b.key, 2);
     const sigs = blinded.map(b.sign);
