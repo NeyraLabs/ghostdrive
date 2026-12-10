@@ -14,6 +14,9 @@
 type Bag = Record<string, unknown>;
 
 const isMap = (v: unknown): v is Bag => !!v && typeof v === 'object' && !Array.isArray(v);
+/** An item id is data, so only an own entry counts: `toString`/`__proto__` must not resolve through the prototype. */
+const own = (o: Bag | undefined, id: string): unknown =>
+  (o && Object.prototype.hasOwnProperty.call(o, id) ? o[id] : undefined);
 /** A plain deep copy: Automerge refuses to place an object that already lives elsewhere in the document. */
 const plain = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
 
@@ -43,30 +46,31 @@ export function keyed<T>(prefix: string, legacy: string | readonly string[], opt
   const skip = new Set(opts.skip ?? []);
   const legacyMap = (doc: object | null | undefined): Bag | undefined => {
     let cur: unknown = doc;
-    for (const k of path) { if (!isMap(cur)) return undefined; cur = cur[k]; }
+    for (const k of path) { if (!isMap(cur)) return undefined; cur = own(cur, k); }
     return isMap(cur) ? cur : undefined;
   };
   const self: Keyed<T> = {
     prefix,
     all(doc) {
-      const out: Record<string, T> = {};
+      // fromEntries defines `__proto__` as an own entry; assigning it would set the result's prototype and lose the item.
+      const out = new Map<string, T>();
       const old = legacyMap(doc);
-      if (old) for (const [id, v] of Object.entries(old)) if (v != null && !skip.has(id)) out[id] = v as T;
-      if (doc) for (const [k, v] of Object.entries(doc as Bag)) if (k.startsWith(prefix) && v != null) out[k.slice(prefix.length)] = v as T;
-      return out;
+      if (old) for (const [id, v] of Object.entries(old)) if (v != null && !skip.has(id)) out.set(id, v as T);
+      if (doc) for (const [k, v] of Object.entries(doc as Bag)) if (k.startsWith(prefix) && v != null) out.set(k.slice(prefix.length), v as T);
+      return Object.fromEntries(out) as Record<string, T>;
     },
     get(doc, id) {
       const top = doc ? (doc as Bag)[prefix + id] : undefined;
       if (top != null) return top as T;
       if (skip.has(id)) return undefined;
-      const v = legacyMap(doc)?.[id];
+      const v = own(legacyMap(doc), id);
       return v == null ? undefined : (v as T);
     },
     edit(doc, id) {
       const d = doc as Bag;
       if (d[prefix + id] != null) return d[prefix + id] as T;
       const old = legacyMap(doc);
-      const v = skip.has(id) ? undefined : old?.[id];
+      const v = skip.has(id) ? undefined : own(old, id);
       if (v == null) return undefined;
       d[prefix + id] = plain(v);
       delete old![id];
@@ -75,12 +79,12 @@ export function keyed<T>(prefix: string, legacy: string | readonly string[], opt
     put(doc, id, value) {
       (doc as Bag)[prefix + id] = plain(value);
       const old = legacyMap(doc);
-      if (old && !skip.has(id) && id in old) delete old[id];
+      if (old && !skip.has(id) && Object.prototype.hasOwnProperty.call(old, id)) delete old[id];
     },
     remove(doc, id) {
       delete (doc as Bag)[prefix + id];
       const old = legacyMap(doc);
-      if (old && !skip.has(id) && id in old) delete old[id];
+      if (old && !skip.has(id) && Object.prototype.hasOwnProperty.call(old, id)) delete old[id];
     },
     upgrade(doc) {
       const old = legacyMap(doc);
