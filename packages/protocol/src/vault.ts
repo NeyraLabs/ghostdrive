@@ -70,7 +70,7 @@ export class VaultIndex {
   private key(cid: string): string { return `${this.keys.keyId}:${cid}`; }
 
   async add(entry: VaultEntry): Promise<void> {
-    parseCap(entry.capString);
+    if (parseCap(entry.capString).cid !== entry.cid) throw new Error('vault entry cid does not match its read capability');
     const key = this.key(entry.cid);
     // v2: the record's storage key is bound as AAD, so two records' ciphertexts cannot be swapped between keys
     const sealed = await this.keys.sealBytes(te.encode(JSON.stringify(entry)), `${VAULT_RECORD_PURPOSE}${key}`);
