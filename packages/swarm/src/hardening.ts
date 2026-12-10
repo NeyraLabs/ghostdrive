@@ -71,10 +71,17 @@ export const DEFAULT_MAX_PER_SUBNET = 8;
 export const INBOUND_PER_SECOND = 5;
 
 const IP4 = /^\/ip4\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/|$)/;
-const IP6 = /^\/ip6\/([0-9a-f:]+)(?:\/|$)/i;
+const IP6 = /^\/ip6\/([0-9a-f:.]+)(?:\/|$)/i;
 
 function expandIp6(addr: string): number[] | null {
-  const halves = addr.toLowerCase().split('::');
+  let a = addr.toLowerCase();
+  const dotted = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(a);
+  if (dotted) {
+    const o = dotted.slice(2).map(Number);
+    if (o.some((x) => x > 255)) return null;
+    a = `${dotted[1]}${((o[0]! << 8) | o[1]!).toString(16)}:${((o[2]! << 8) | o[3]!).toString(16)}`;
+  }
+  const halves = a.split('::');
   if (halves.length > 2) return null;
   const head = halves[0] ? halves[0].split(':') : [];
   const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
@@ -82,6 +89,19 @@ function expandIp6(addr: string): number[] | null {
   if (missing < 0 || (halves.length === 1 && missing !== 0)) return null;
   const groups = [...head, ...Array(missing).fill('0'), ...tail].map((g) => parseInt(g, 16));
   return groups.length === 8 && groups.every((g) => Number.isInteger(g) && g >= 0 && g <= 0xffff) ? groups : null;
+}
+
+/** The IPv4 octets of an IPv4-mapped IPv6 address (::ffff:a.b.c.d, either spelling), or null. */
+function mappedIp4(g: number[]): number[] | null {
+  return g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff
+    ? [g[6]! >> 8, g[6]! & 0xff, g[7]! >> 8, g[7]! & 0xff]
+    : null;
+}
+
+/** Loopback, private (RFC 1918), link-local and CGNAT IPv4 ranges, by first two octets. */
+function ip4Private(a: number, b: number): boolean {
+  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+    || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
 }
 
 /**
@@ -96,7 +116,9 @@ export function subnetOf(addr: Multiaddr | string): string | null {
   const m6 = IP6.exec(s);
   if (m6) {
     const g = expandIp6(m6[1]!);
-    return g ? `6:${g[0]!.toString(16)}:${g[1]!.toString(16)}:${g[2]!.toString(16)}` : null;
+    if (!g) return null;
+    const mapped = mappedIp4(g);
+    return mapped ? `4:${mapped[0]}.${mapped[1]}.${mapped[2]}` : `6:${g[0]!.toString(16)}:${g[1]!.toString(16)}:${g[2]!.toString(16)}`;
   }
   return null;
 }
@@ -112,7 +134,10 @@ export function hostKeyOf(addr: Multiaddr | string): string {
   const m6 = IP6.exec(s);
   if (m6) {
     const g = expandIp6(m6[1]!);
-    if (g) return `6:${g.slice(0, 4).map((x) => x.toString(16)).join(':')}::/64`;
+    if (g) {
+      const mapped = mappedIp4(g);
+      return mapped ? `4:${mapped.join('.')}` : `6:${g.slice(0, 4).map((x) => x.toString(16)).join(':')}::/64`;
+    }
   }
   return s;
 }
@@ -122,14 +147,14 @@ export function isPrivateAddress(addr: Multiaddr | string): boolean {
   const s = addr.toString();
   const m4 = IP4.exec(s);
   if (m4) {
-    const [a, b] = [Number(m4[1]), Number(m4[2])];
-    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
-      || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+    return ip4Private(Number(m4[1]), Number(m4[2]));
   }
   const m6 = IP6.exec(s);
   if (m6) {
     const g = expandIp6(m6[1]!);
     if (!g) return false;
+    const mapped = mappedIp4(g);
+    if (mapped) return ip4Private(mapped[0]!, mapped[1]!);
     const loopback = g.slice(0, 7).every((x) => x === 0) && g[7] === 1;
     return loopback || (g[0]! & 0xfe00) === 0xfc00 || (g[0]! & 0xffc0) === 0xfe80;
   }
