@@ -15,7 +15,7 @@ const name = process.env.DEPLOYMENT_NAME ?? '84532-v6';
 const suitePath = new URL(`../deployments/${name}.json`, import.meta.url);
 const recordPath = new URL(`../deployments/${name}-repair.json`, import.meta.url);
 if (existsSync(recordPath)) { console.error(`already deployed for ${name}: ${JSON.parse(readFileSync(recordPath, 'utf8')).repairVault}`); process.exit(2); }
-const suite = JSON.parse(readFileSync(suitePath, 'utf8')) as { contracts: Record<string, { address: `0x${string}` }> };
+const suite = JSON.parse(readFileSync(suitePath, 'utf8')) as { chainId?: number; contracts: Record<string, { address: `0x${string}` }> };
 const escrow = suite.contracts.escrow?.address;
 if (!escrow) { console.error(`no escrow in deployments/${name}.json`); process.exit(2); }
 
@@ -25,6 +25,11 @@ if (!deployer) { console.error('no deployer account: set BASE_DEPLOYER_KEY'); pr
 const publicClient = await viem.getPublicClient();
 const chainId = await publicClient.getChainId();
 console.log(`network ${networkName} (chain ${chainId}), deployer ${deployer.account.address}, escrow ${escrow} (${name})`);
+// The suite record is chain-specific: deploying on another network would bind the vault to that chain's
+// escrow address and write a write-once repair record for the wrong chain. Refuse before deploying.
+if (suite.chainId !== undefined && chainId !== suite.chainId) { console.error(`chain mismatch: connected to ${chainId}, deployments/${name}.json is chain ${suite.chainId}`); process.exit(2); }
+const escrowCode = await publicClient.getCode({ address: escrow });
+if (!escrowCode || escrowCode === '0x') { console.error(`no code at escrow ${escrow} on chain ${chainId}`); process.exit(2); }
 
 const vault = await viem.deployContract('RepairVault', [escrow]);
 const block = await publicClient.getBlockNumber();
