@@ -62,8 +62,22 @@ export function isRendezvousRequest(x: unknown): x is RendezvousRequest {
 
 function isReply(x: unknown): x is RendezvousReply {
   const r = x as RendezvousReply | null;
-  return !!r && r.v === 1 && Array.isArray(r.peers) && r.peers.length <= MAX_PEERS_PER_KEY
-    && r.peers.every((p) => typeof p?.id === 'string' && Array.isArray(p.addrs) && typeof p.blob === 'string');
+  return !!r && r.v === 1 && Array.isArray(r.peers) && r.peers.length <= MAX_PEERS_PER_KEY;
+}
+
+/**
+ * One entry of a reply, held to what a registration is held to (isRendezvousRequest): a real peer id, at most
+ * MAX_ADDRS short address strings, and a blob that is canonical base64url. A reply comes from any connected peer,
+ * not only an honest node, and callers decode every blob they are handed: one malformed entry used to reach them
+ * and throw there, taking the valid entries of the same reply down with it.
+ */
+export function isRendezvousEntry(x: unknown): x is RendezvousEntry {
+  const p = x as RendezvousEntry | null;
+  if (!p || typeof p.id !== 'string' || !Array.isArray(p.addrs) || p.addrs.length > MAX_ADDRS) return false;
+  if (!p.addrs.every((a) => typeof a === 'string' && a.length < 512)) return false;
+  if (typeof p.blob !== 'string' || p.blob.length > MAX_BLOB_BYTES * 2) return false;
+  try { peerIdFromString(p.id); base64urlDecode(p.blob); } catch { return false; }
+  return true;
 }
 
 /** The client side: ask one node who else is under `key`, registering ourselves on the way. */
@@ -103,12 +117,13 @@ export class RendezvousClient {
       if (!isReply(reply)) return [];
       this.servers.add(server.toString());
       const me = this.node.peerId.toString();
-      const out = reply.peers.filter((p) => p.id !== me);
+      const out = reply.peers.filter((p) => isRendezvousEntry(p) && p.id !== me);
       this.stats.found += out.length;
       // Remember how to reach them, so a dial by peer id works without a DHT walk.
       for (const p of out) {
         try {
-          const addrs = p.addrs.map((a) => multiaddr(a));
+          // one unparseable address must not discard the entry's good ones
+          const addrs = p.addrs.flatMap((a) => { try { return [multiaddr(a)]; } catch { return []; } });
           if (addrs.length) await this.node.peerStore.merge(peerIdFromString(p.id), { multiaddrs: addrs });
         } catch { /* a bad address from a peer is ignored */ }
       }
