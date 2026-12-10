@@ -46,6 +46,13 @@ describe('operator cohorts', () => {
     expect(cohortNote(assessCohorts([], { k: 1, m: 2 }), { k: 1, m: 2 })).toBe('Not placed yet.');
   });
 
+  it('never calls a no-parity (m = 0) placement single-operator-loss tolerant', () => {
+    const risk = assessCohorts([{ index: 0, cohort: 'a' }, { index: 1, cohort: 'b' }], { k: 2, m: 0 });
+    expect(risk.singleOperatorRisk).toBe(true);
+    expect(cohortNote(risk, { k: 2, m: 0 })).toMatch(/losing any shard loses the file/);
+    expect(cohortNote(risk, { k: 2, m: 0 })).not.toMatch(/leaves enough to rebuild/);
+  });
+
   it('property: after moving the excess to new cohorts no cohort is over the cap, and no fewer moves would do', () => {
     const next = rng(369);
     for (let run = 0; run < 500; run++) {
