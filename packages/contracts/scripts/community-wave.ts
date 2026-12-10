@@ -16,10 +16,12 @@ if (wave < 1n) { console.error('set WAVE (1-based)'); process.exit(2); }
 const path = process.env.WAVE_INPUT;
 if (!path) { console.error('set WAVE_INPUT'); process.exit(2); }
 const rows = JSON.parse(readFileSync(path, 'utf8')) as Record<string, string>;
-const tree = buildWaveTree(wave, new Map(Object.entries(rows).map(([a, v]) => [a, parseEther(v)])));
+const entries = Object.entries(rows).map(([a, v]) => [a, parseEther(v)] as const);
+const tree = buildWaveTree(wave, new Map(entries));
 const out = {
   wave: wave.toString(), root: tree.root, total: tree.total.toString(), perUserCap: tree.maxAmount.toString(),
-  claims: Object.fromEntries(Object.keys(rows).map((a) => [a, { amount: tree.amount(a).toString(), proof: tree.proof(a) }])),
+  // buildWaveTree drops zero (and negative) amounts, so only positive entries have a proof to write
+  claims: Object.fromEntries(entries.filter(([, v]) => v > 0n).map(([a]) => [a, { amount: tree.amount(a).toString(), proof: tree.proof(a) }])),
 };
 mkdirSync(new URL('../deployments/claims/', import.meta.url), { recursive: true });
 const file = new URL(`../deployments/claims/wave${wave}.json`, import.meta.url);
