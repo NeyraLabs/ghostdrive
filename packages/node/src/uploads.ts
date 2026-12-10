@@ -168,9 +168,11 @@ export class UploadSessions {
   /** Bytes still to come for every open session (declared size minus what is already on disk). */
   private async promisedBytes(): Promise<number> {
     let total = 0;
-    for (const f of await readdir(this.dir).catch(() => [] as string[])) {
+    const files = await readdir(this.dir).catch(() => [] as string[]);
+    const done = new Set(files.filter((f) => f.endsWith('.done')).map((f) => f.slice(0, -'.done'.length)));
+    for (const f of files) {
       const id = f.replace(/\.json$/, '');
-      if (!f.endsWith('.json') || !ID.test(id)) continue;
+      if (!f.endsWith('.json') || !ID.test(id) || done.has(id)) continue; // a completed session promises nothing
       try {
         const meta = JSON.parse(await readFile(this.meta(id), 'utf8')) as UploadMeta;
         const have = (await stat(this.part(id)).catch(() => null))?.size ?? 0;

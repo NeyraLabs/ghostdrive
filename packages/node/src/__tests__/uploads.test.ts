@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Server } from 'node:http';
 import { request } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, readdir, rm, utimes } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryBlockstore, bytesEqual, readFile } from '@ghostdrive/protocol';
@@ -117,5 +117,18 @@ describe('upload disk quota', () => {
     // 600 GiB promised is over the 512 GiB quota, so at least the third is refused, and only ever with 507
     expect(results.at(-1)).toBe(507);
     expect(results.every((r) => r === 'ok' || r === 507)).toBe(true);
+  });
+
+  it('a completed session promises nothing', async () => {
+    const sessions = new UploadSessions(join(dir, 'done-quota'));
+    const s = await sessions.create({ size: 100 });
+    const { Readable } = await import('node:stream');
+    await sessions.append(s.id, 0, Readable.from([Buffer.alloc(40)]));
+    const promised = () => (sessions as unknown as { promisedBytes(): Promise<number> }).promisedBytes();
+    expect(await promised()).toBe(60);
+    // complete() writes <id>.done and removes <id>.part; the session must stop counting against the quota
+    await writeFile(join(dir, 'done-quota', `${s.id}.done`), '{}');
+    await rm(join(dir, 'done-quota', `${s.id}.part`));
+    expect(await promised()).toBe(0);
   });
 });
