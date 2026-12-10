@@ -474,7 +474,8 @@ export class NetworkBlockstore implements Blockstore {
       clearTimeout(hedgeTimer);
       req.done = true;
       s.queued = Math.max(0, s.queued - (waiters.length - delivered));
-      this.streams.set(key, (this.streams.get(key) ?? 1) - 1);
+      const open = (this.streams.get(key) ?? 1) - 1;
+      if (open > 0) this.streams.set(key, open); else this.streams.delete(key);
       if ([...this.waiting.values()].some(idle)) this.scheduleFlush();
     }
   }
