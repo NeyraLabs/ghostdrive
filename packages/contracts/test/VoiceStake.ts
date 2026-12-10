@@ -31,6 +31,17 @@ async function unit() {
 }
 
 describe('VoiceStake: one wallet, one voice, only with DRIVE', () => {
+  it('a partial faucet payment is refused instead of silently dropped from the proposal', () => {
+    const base = { board: getAddress(owner.account.address), stake: getAddress(alice.account.address), votingPeriod: 3 * DAY, cooldown: HOUR, minVoices: 3 };
+    const treasury = getAddress(bob.account.address);
+    const faucet = getAddress(stranger.account.address);
+    assert.equal(voiceGateProposal(base).targets.length, 1);
+    assert.equal(voiceGateProposal({ ...base, treasury, faucet, faucetFund: 1n }).targets.length, 2);
+    for (const extra of [{ treasury }, { faucet }, { faucetFund: 1n }, { treasury, faucet }, { treasury, faucetFund: 1n }, { faucet, faucetFund: 1n }, { treasury, faucet, faucetFund: 0n }]) {
+      assert.throws(() => voiceGateProposal({ ...base, ...extra }), /faucet payment needs/);
+    }
+  });
+
   it('no stake, no voice; enough locked gives exactly one voice however much is locked', async () => {
     const { board, stake } = await unit();
     await assert.rejects(board.write.vote([0n, Choice.For], as(alice)), /NoVoice/);
