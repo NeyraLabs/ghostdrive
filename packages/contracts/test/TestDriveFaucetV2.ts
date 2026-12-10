@@ -108,6 +108,16 @@ describe('TestDriveFaucetV2', () => {
     assert.notEqual(getAddress(await faucet.read.token()), getAddress(alice.account.address));
   });
 
+  it('refuses a zero amount or interval, which would lock or drain the fund', async () => {
+    const { token } = await setup(0n);
+    // amount 0: every drip transfers nothing and the funded tokens can never leave (no owner, no withdraw);
+    // interval 0: the once-per-interval check never fires, so one wallet can drain the faucet at once.
+    await assert.rejects(viem.deployContract('TestDriveFaucetV2', [token.address, 0n, DAY]), /BadParams/);
+    await assert.rejects(viem.deployContract('TestDriveFaucetV2', [token.address, DRIP, 0]), /BadParams/);
+    await assert.rejects(viem.deployContract('TestDriveFaucet', [token.address, 0n, DAY]), /BadParams/);
+    await assert.rejects(viem.deployContract('TestDriveFaucet', [token.address, DRIP, 0]), /BadParams/);
+  });
+
   it('refuses to deploy on Base mainnet', async () => {
     const main = await network.create({ override: { chainId: 8453 } });
     const token = await main.viem.deployContract('MockToken');
