@@ -50,6 +50,14 @@ describe('Inbox limits', () => {
     expect(await box.put(env('three', 1_500))).toBe('full');
     expect(await box.put(env('three', 10))).toBe(true);
   });
+
+  it('holds the limits when deliveries arrive at once, not one by one', async () => {
+    const box = new Inbox(await tmp(), { maxPerSender: 2, maxItems: 5 });
+    const rs = await Promise.all(Array.from({ length: 10 }, () => box.put(env('stranger'))));
+    expect(rs.filter((r) => r === true)).toHaveLength(2);
+    expect(rs.filter((r) => r === 'full')).toHaveLength(8);
+    expect(await box.list()).toHaveLength(2);
+  });
 });
 
 describe('a full inbox between nodes', () => {
