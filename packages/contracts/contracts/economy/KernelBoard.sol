@@ -73,6 +73,8 @@ contract KernelBoard {
     /// @notice keccak256 of the canonical founding text (UTF-8 JSON of [{sphere, title, body}]).
     bytes32 public immutable kernelHash;
     uint256 public immutable foundingCount;
+    /// @notice The `minVoices` the founding vote opened under; later governance changes do not rewrite its outcome.
+    uint32 public immutable foundingMinVoices;
     uint40 public immutable foundedAt;
     uint40 public immutable foundingCloses;
 
@@ -95,6 +97,7 @@ contract KernelBoard {
     mapping(address => uint32) public standing;
     mapping(address => uint40) public lastProposal;
     mapping(uint256 => uint32) private _periodOf;
+    mapping(uint256 => uint32) private _minVoicesOf;
 
     event Founded(bytes32 indexed kernelHash, uint256 count, string uri);
     event Proposed(uint256 indexed id, address indexed author, uint8 indexed sphere, string title);
@@ -138,6 +141,7 @@ contract KernelBoard {
         steward = steward_;
         kernelHash = kernelHash_;
         foundingCount = foundingCount_;
+        foundingMinVoices = minVoices_;
         foundedAt = uint40(block.timestamp);
         foundingCloses = uint40(block.timestamp) + foundingPeriod_;
         votingPeriod = votingPeriod_;
@@ -166,6 +170,7 @@ contract KernelBoard {
         id = foundingCount + _entries.length;
         _entries.push(Entry({author: msg.sender, created: uint40(block.timestamp), sphere: sphere, title: title, body: body}));
         _periodOf[id] = votingPeriod;
+        _minVoicesOf[id] = minVoices;
         lastProposal[msg.sender] = uint40(block.timestamp);
         standing[msg.sender] += 1;
         emit Proposed(id, msg.sender, sphere, title);
@@ -295,8 +300,8 @@ contract KernelBoard {
         if (hidden[id]) return Status.Hidden;
         if (block.timestamp < closesAt(id)) return Status.Open;
         Tally memory t = _tally[id];
-        if (id < foundingCount) return (t.against > t.forVotes && t.against >= minVoices) ? Status.Struck : Status.Kept;
-        return (t.forVotes > t.against && t.forVotes >= minVoices) ? Status.Adopted : Status.NotAdopted;
+        if (id < foundingCount) return (t.against > t.forVotes && t.against >= foundingMinVoices) ? Status.Struck : Status.Kept;
+        return (t.forVotes > t.against && t.forVotes >= _minVoicesOf[id]) ? Status.Adopted : Status.NotAdopted;
     }
 
     /// @notice In the kernel now: a founding proposal not struck, or an adopted community proposal.

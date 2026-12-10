@@ -98,6 +98,27 @@ describe('KernelBoard', () => {
     assert.equal(await board.read.inKernel([id]), false);
   });
 
+  it('closed outcomes keep the minVoices they opened under when governance changes it', async () => {
+    const board = await deploy(2);
+    const id = await propose(board, alice);
+    await board.write.vote([id, Choice.For], as(alice));
+    await board.write.vote([id, Choice.For], as(bob));
+    await board.write.vote([5n, Choice.Against], as(alice));
+    await board.write.vote([5n, Choice.Against], as(bob));
+    await networkHelpers.time.increase(30 * DAY);
+    assert.equal(await board.read.status([id]), Status.Adopted);
+    assert.equal(await board.read.status([5n]), Status.Struck);
+    await board.write.setParams([3 * DAY, HOUR, 3, zeroAddress], as(gov));
+    assert.equal(await board.read.status([id]), Status.Adopted);
+    assert.equal(await board.read.status([5n]), Status.Struck);
+    // A proposal opened after the change is judged by the new threshold.
+    const later = await propose(board, alice);
+    await board.write.vote([later, Choice.For], as(alice));
+    await board.write.vote([later, Choice.For], as(bob));
+    await networkHelpers.time.increase(3 * DAY);
+    assert.equal(await board.read.status([later]), Status.NotAdopted);
+  });
+
   it('a founding proposal stays in the kernel unless the network strikes it', async () => {
     const board = await deploy(2);
     await board.write.vote([5n, Choice.Against], as(alice));
