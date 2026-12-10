@@ -13,7 +13,9 @@ const Q192 = 1n << 192n;
 function fraction(s: string): [bigint, bigint] {
   if (!/^\d+(\.\d+)?$/.test(s)) throw new Error(`not a positive decimal: ${s}`);
   const [i, f = ''] = s.split('.');
-  return [BigInt(i! + f), 10n ** BigInt(f.length)];
+  const n = BigInt(i! + f);
+  if (n === 0n) throw new Error(`not a positive decimal: ${s}`);
+  return [n, 10n ** BigInt(f.length)];
 }
 
 function isqrt(n: bigint): bigint {
