@@ -265,13 +265,14 @@ export async function verifyEnvelope(e: Envelope): Promise<boolean> {
   try {
     if (e.v !== 1 && e.v !== 2) return false;
     for (const k of ['id', 'to', 'from', 'iv', 'ct', 'sig'] as const) if (typeof e[k] !== 'string') return false;
-    if (e.v === 1 ? typeof e.eph !== 'string' : typeof e.kem !== 'string' || base32Decode(e.kem).length !== XWING_CIPHERTEXT_BYTES) return false;
+    if (e.v === 1 ? typeof e.eph !== 'string' : typeof e.kem !== 'string' || !BASE32.test(e.kem) || base32Decode(e.kem).length !== XWING_CIPHERTEXT_BYTES) return false;
     // every field of the signed bytes in its one spelling and length: the `|`-joined head and the iv/ct bytes then
     // split one way only, so a carrier cannot re-cut a signed envelope into variants that verify
     if (!GHOST_ID_FORMAT.test(e.to) || !GHOST_ID_FORMAT.test(e.from) || !BASE32.test(e.id) || base32Decode(e.id).length !== 16) return false;
     if (!BASE32.test(e.iv) || base32Decode(e.iv).length !== 12) return false;
     if (e.v === 1 && (!BASE32.test(e.eph) || base32Decode(e.eph).length !== 32)) return false;
-    if (e.ct.length > MAX_MESSAGE_BYTES * 2) return false;
+    if (!BASE32.test(e.ct) || e.ct.length > MAX_MESSAGE_BYTES * 2) return false;
+    if (!BASE32.test(e.sig) || base32Decode(e.sig).length !== 64) return false;
     return await verifySignature(publicKeyOf(e.from), signed(e), base32Decode(e.sig));
   } catch { return false; }
 }
