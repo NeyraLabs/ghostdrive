@@ -29,6 +29,11 @@ library DrandQuicknet {
     /// @notice True when `signature` (48-byte compressed G1) is quicknet's signature for `round`.
     function verify(uint64 round, bytes memory signature) internal view returns (bool) {
         if (signature.length != 48 || round == 0) return false;
+        // G1 flags live in the top bits of byte 0: compressed (0x80) must be set,
+        // infinity (0x40) must not be. The vendored BLS library reverts on either
+        // malformation; map them to false so verify keeps its bool promise.
+        uint8 flags = uint8(signature[0]);
+        if (flags & 0x80 == 0 || flags & 0x40 != 0) return false;
         (bool callSuccess, bool pairingSuccess) = BLS2.verifySingle(
             BLS2.g1UnmarshalCompressed(signature),
             publicKey(),
