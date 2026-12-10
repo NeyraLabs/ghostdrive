@@ -16,6 +16,16 @@ describe('subnetOf', () => {
     expect(subnetOf('/ip6/::1/tcp/1')).toBe('6:0:0:0');
   });
 
+  it('counts an IPv4-mapped IPv6 address as its IPv4 address, either spelling', () => {
+    expect(subnetOf('/ip6/::ffff:203.0.113.9/tcp/1')).toBe('4:203.0.113');
+    expect(subnetOf('/ip6/::ffff:cb00:7109/tcp/1')).toBe('4:203.0.113');
+    expect(hostKeyOf('/ip6/::ffff:203.0.113.9/tcp/1')).toBe('4:203.0.113.9');
+    expect(hostKeyOf('/ip6/::ffff:cb00:7109/tcp/1')).toBe('4:203.0.113.9');
+    expect(isPrivateAddress('/ip6/::ffff:127.0.0.1/tcp/1')).toBe(true);
+    expect(isPrivateAddress('/ip6/::ffff:7f00:1/tcp/1')).toBe(true);
+    expect(isPrivateAddress('/ip6/::ffff:203.0.113.9/tcp/1')).toBe(false);
+  });
+
   it('has no subnet for relayed and DNS addresses', () => {
     expect(subnetOf('/ip4/203.0.113.7/tcp/4001/p2p/12D3KooWRelay/p2p-circuit/p2p/12D3KooWTarget')).toBeNull();
     expect(subnetOf('/dns4/node.ghostdrive.com/tcp/443/wss')).toBeNull();
