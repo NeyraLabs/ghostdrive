@@ -156,6 +156,9 @@ export class Pulse {
     if (recent.length >= (this.o.perAddressPerHour ?? PER_ADDRESS_PER_HOUR) || this.tickets.size >= MAX_TICKETS) return 'limited';
     recent.push(t);
     this.perAddress.set(net, recent);
+    // Budgets whose hour has passed can never limit anyone again; drop them so a long-lived relay does not
+    // keep one entry per network that ever joined (the same sweep as DealIntake's preflight budget).
+    if (this.perAddress.size > 4_096) for (const [k, ts] of this.perAddress) if (ts.every((x) => t - x >= 3_600_000)) this.perAddress.delete(k);
     this.count(body.ticket, body.method, day(t));
     this.hour(t);
     if (Object.keys(this.hours).length > 72) for (const k of Object.keys(this.hours).sort().slice(0, -48)) delete this.hours[k];
