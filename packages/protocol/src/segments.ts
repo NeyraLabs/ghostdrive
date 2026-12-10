@@ -156,7 +156,11 @@ export function parseSegment(bytes: Uint8Array): SegmentEntry[] {
     const start = o + sec.length;
     const end = start + sec.value;
     if (end > bytes.length) throw new SegmentError('truncated CAR section');
-    const cid = readCid(bytes, start);
+    let cid: { cid: string; length: number };
+    try { cid = readCid(bytes, start); } catch (e) {
+      throw new SegmentError(`malformed section CID: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (cid.length > sec.value) throw new SegmentError('section CID overruns its declared length');
     out.push({ cid: cid.cid, offset: start + cid.length, length: end - start - cid.length });
     o = end;
   }
