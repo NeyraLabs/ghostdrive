@@ -8,7 +8,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { requestNetwork } from './clientIp.js';
 
-const APP = /^https:\/\/([a-z0-9-]+\.)*ghostdrive\.com$|^app:\/\/ghostdrive$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const APP = /^https:\/\/([a-z0-9-]+\.)*ghostdrive\.com$|^app:\/\/ghostdrive$|^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
 /**
  * Networks on a ban list a deployment may set: every relay service asks here before it answers, so a network that

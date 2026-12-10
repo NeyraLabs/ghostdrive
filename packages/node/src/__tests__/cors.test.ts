@@ -5,8 +5,8 @@ import { originAllowed, relayCors } from '../cors.js';
 
 describe('which pages may call a relay service', () => {
   it('by default ghostdrive.com, the desktop shell and this computer; a list replaces that', () => {
-    for (const o of ['https://www.ghostdrive.com', 'https://ghostdrive.com', 'app://ghostdrive', 'http://localhost:5173', 'http://127.0.0.1:5385', undefined]) expect(originAllowed(o), String(o)).toBe(true);
-    for (const o of ['https://evil.example', 'https://ghostdrive.com.evil.example', 'https://evilghostdrive.com', 'http://www.ghostdrive.com', 'null']) expect(originAllowed(o), o).toBe(false);
+    for (const o of ['https://www.ghostdrive.com', 'https://ghostdrive.com', 'app://ghostdrive', 'http://localhost:5173', 'http://127.0.0.1:5385', 'http://[::1]:5173', 'https://localhost:5173', 'https://[::1]:5173', undefined]) expect(originAllowed(o), String(o)).toBe(true);
+    for (const o of ['https://evil.example', 'https://ghostdrive.com.evil.example', 'https://evilghostdrive.com', 'http://www.ghostdrive.com', 'http://[::2]:5173', 'https://127.0.0.1.evil.example', 'null']) expect(originAllowed(o), o).toBe(false);
     expect(originAllowed('https://partner.example', ['https://partner.example'])).toBe(true);
     expect(originAllowed('https://www.ghostdrive.com', ['https://partner.example'])).toBe(false);
   });
