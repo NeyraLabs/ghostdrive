@@ -11,7 +11,7 @@ import type { Envelope } from '@ghostdrive/protocol';
 import type { DeliveryResult, Messenger } from '@ghostdrive/swarm';
 
 const SAFE = /^[a-z2-7]{20,40}$/;
-/** Keep trying for a week, with backoff from 30 s to one hour. */
+/** Keep trying for a week from when a message is due, with backoff from 30 s to one hour. */
 export const OUTBOX_TTL_MS = 7 * 24 * 3600_000;
 const BACKOFF_MS = [30_000, 60_000, 300_000, 900_000, 3600_000];
 
@@ -191,7 +191,7 @@ export class Outbox {
       const now = Date.now();
       for (const [id, item] of await readAll<OutboxItem>(this.dir)) {
         if (item.nextTry > now || (held && item.byAgent)) continue;
-        if (now - item.createdAt > OUTBOX_TTL_MS) { await rm(join(this.dir, `${id}.json`)).catch(() => undefined); continue; }
+        if (now - Math.max(item.createdAt, item.at) > OUTBOX_TTL_MS) { await rm(join(this.dir, `${id}.json`)).catch(() => undefined); continue; }
         const r = await this.messenger.deliver(item.envelope);
         results[id] = r;
         if (r.ok || r.reason === 'refused') { await rm(join(this.dir, `${id}.json`)).catch(() => undefined); continue; }
