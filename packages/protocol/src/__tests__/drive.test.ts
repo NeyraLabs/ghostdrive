@@ -225,6 +225,18 @@ describe('two-level manifests for large files', () => {
     expect(v.missing).toEqual([res.manifest.lists?.[0]?.cid]);
   });
 
+  it('rejects a crafted huge manifest size with DriveError, not a huge allocation', async () => {
+    const { encodeManifest } = await import('../manifest.js');
+    const { ContentCipher } = await import('../crypto.js');
+    const { drive, store, inner } = await setup();
+    const res = await drive.putFile(randomBytes(10));
+    const cipher = await ContentCipher.fromKey(res.cap.key);
+    const block = await cipher.encryptManifest(encodeManifest({ ...res.manifest, size: 2 ** 40 }));
+    const cid = await cidOf(block);
+    await inner.put(cid, block);
+    await expect(readFile(store, { ...res.cap, cid })).rejects.toThrow(/decrypted size differs from manifest size/);
+  });
+
   it('rejects manifests that mix inline chunks and lists', async () => {
     const { encodeManifest } = await import('../manifest.js');
     const { drive } = await setup();
