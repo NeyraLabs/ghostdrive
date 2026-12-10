@@ -30,7 +30,9 @@ describe('what a page may dial (a page’s connect-src)', () => {
   it('knows the private ranges', () => {
     for (const ip of ['10.0.0.1', '127.0.0.1', '100.64.0.1', '100.127.255.255', '169.254.1.1', '172.16.0.1', '172.31.0.1', '192.168.0.1', '0.0.0.0', '239.1.1.1']) expect(ip4Private(ip), ip).toBe(true);
     for (const ip of ['8.8.8.8', '100.128.0.1', '172.32.0.1', '203.0.113.9']) expect(ip4Private(ip), ip).toBe(false);
-    for (const ip of ['::1', 'fd00::1', 'fc12::1', 'fe80::1', '::ffff:10.0.0.1']) expect(ip6Private(ip), ip).toBe(true);
+    for (const ip of ['::1', 'fd00::1', 'fc12::1', 'fe80::1', '::ffff:10.0.0.1', '::ffff:0a00:0001', '::ffff:7f00:1', '0:0:0:0:0:ffff:c0a8:101']) expect(ip6Private(ip), ip).toBe(true);
     expect(ip6Private('2606:4700::1111')).toBe(false);
+    expect(ip6Private('::ffff:0808:0808')).toBe(false);
+    expect(pageMayDial(`/ip6/::ffff:0a00:0001/tcp/443/wss${P}`)).toBe(false);
   });
 });

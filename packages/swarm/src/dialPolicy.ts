@@ -29,8 +29,15 @@ export function ip4Private(ip: string): boolean {
 export function ip6Private(ip: string): boolean {
   const l = ip.toLowerCase();
   if (l === '::' || l === '::1') return true;
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(l);
+  const mapped = /^(?:::|(?:0{1,4}:){5})ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(l);
   if (mapped) return ip4Private(mapped[1]!);
+  // The same mapped address in hex groups (::ffff:0a00:0001 is 10.0.0.1), as a multiaddr may spell it.
+  const mappedHex = /^(?:::|(?:0{1,4}:){5})ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(l);
+  if (mappedHex) {
+    const hi = parseInt(mappedHex[1]!, 16);
+    const lo = parseInt(mappedHex[2]!, 16);
+    return ip4Private(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+  }
   return /^f[cd][0-9a-f]{0,2}:/.test(l) || /^fe[89ab][0-9a-f]?:/.test(l);
 }
 
