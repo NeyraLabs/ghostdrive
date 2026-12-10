@@ -213,7 +213,9 @@ contract ProviderRegistry is ReentrancyGuard {
     /// @notice Listed providers in [offset, offset + limit), for paging through the registry.
     function listedPage(uint256 offset, uint256 limit) external view returns (address[] memory addrs, Provider[] memory info) {
         uint256 n = listed.length;
-        uint256 end = offset + limit > n ? n : offset + limit;
+        // Clamp without computing offset + limit, which reverts on overflow for extreme paging
+        // parameters (e.g. limit = type(uint256).max, the "give me everything" idiom).
+        uint256 end = offset >= n ? n : (limit >= n - offset ? n : offset + limit);
         uint256 size = offset >= end ? 0 : end - offset;
         addrs = new address[](size);
         info = new Provider[](size);
