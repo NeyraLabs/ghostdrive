@@ -41,7 +41,10 @@ export function opensOf(d: AccessDoc | null | undefined): AccessOpen[] {
 /** Writes one opening (idempotent per device and time) and drops the oldest past ACCESS_KEEP. Mutates. */
 export function recordOpen(d: AccessDoc, o: AccessOpen): void {
   OPENS.put(d, `${o.deviceId}@${o.at}`, { deviceId: o.deviceId, name: o.name, method: o.method, at: o.at });
-  const all = Object.entries(OPENS.all(d)).sort((a, b) => (Number(b[1]?.at) || 0) - (Number(a[1]?.at) || 0));
+  // Malformed entries rank oldest: a damaged or hostile document full of them (e.g. `at` as a huge numeric
+  // string, which Number() would rank newest) must not push the opening just recorded out of the journal.
+  const rank = (o: unknown): number => (valid(o) ? o.at : -Infinity);
+  const all = Object.entries(OPENS.all(d)).sort((a, b) => rank(b[1]) - rank(a[1]));
   for (const [id] of all.slice(ACCESS_KEEP)) OPENS.remove(d, id);
 }
 

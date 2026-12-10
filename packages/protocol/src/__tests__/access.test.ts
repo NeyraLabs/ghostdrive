@@ -35,6 +35,13 @@ describe('access journal', () => {
     d['open:y'] = { deviceId: 'b', name: 'B', method: 'passkey', at: 10 };
     expect(opensOf(d as AccessDoc).map((o) => o.deviceId)).toEqual(['b']);
   });
+  it('a journal full of malformed entries cannot push out the opening just recorded', () => {
+    const d = doc() as Record<string, unknown>;
+    for (let i = 0; i < ACCESS_KEEP; i++) d[`open:bad${i}`] = { deviceId: 5, at: '9999999999999' };
+    recordOpen(d as AccessDoc, open('me', 1000));
+    expect(opensOf(d as AccessDoc).map((o) => o.deviceId)).toEqual(['me']);
+    expect(Object.keys(OPENS.all(d as AccessDoc))).toHaveLength(ACCESS_KEEP);
+  });
 });
 
 import { BACKUP_DOC_IDS, VAULT_DOCS } from '../vaultDocs.js';
