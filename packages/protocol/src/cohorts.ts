@@ -77,7 +77,7 @@ export interface CohortRisk {
   readonly worst: { readonly cohort: string; readonly count: number } | null;
   /** No cohort holds more than the cap. */
   readonly compliant: boolean;
-  /** Losing one cohort loses the file: some cohort holds more than m shards. */
+  /** Losing one cohort loses the file: some cohort holds more than m shards, or m is 0 (no parity to lose). */
   readonly singleOperatorRisk: boolean;
   /** Shards to move so every cohort is within the cap: the fewest that can (count − cap per over-full cohort). */
   readonly excess: readonly number[];
@@ -103,12 +103,15 @@ export function assessCohorts(shards: readonly PlacedShard[], layout: { readonly
     if (indices.length > cap) excess.push(...[...indices].sort((a, b) => b - a).slice(0, indices.length - cap));
   }
   const compliant = excess.length === 0;
-  return { cap, counts, cohorts: byCohort.size, worst, compliant, singleOperatorRisk: !compliant, excess: excess.sort((a, b) => a - b) };
+  // m = 0 has no parity to lose: even a perfectly spread placement loses the file with any one cohort.
+  const singleOperatorRisk = !compliant || (layout.m === 0 && byCohort.size > 0);
+  return { cap, counts, cohorts: byCohort.size, worst, compliant, singleOperatorRisk, excess: excess.sort((a, b) => a - b) };
 }
 
 /** One line for people: what the spread means for this file. */
 export function cohortNote(risk: CohortRisk, layout: { readonly k: number; readonly m: number }): string {
   if (risk.cohorts === 0) return 'Not placed yet.';
+  if (layout.m === 0) return `No parity: spread over ${risk.cohorts} operator${risk.cohorts === 1 ? '' : 's'}, but losing any shard loses the file.`;
   if (risk.compliant) return `Spread over ${risk.cohorts} operator${risk.cohorts === 1 ? '' : 's'}: losing any one of them leaves enough to rebuild it.`;
   return `Single-operator risk: ${risk.worst!.count} of ${layout.k + layout.m} shards are run by one operator, so losing that operator would lose the file. `
     + `It moves to other operators as they join (needs ${cohortsNeeded(layout)}).`;
