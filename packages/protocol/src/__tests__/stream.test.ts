@@ -85,6 +85,13 @@ describe('Drive.putStream', () => {
     await expect(drive.putStream(() => pieces(bytes(pass++ === 0 ? 300_000 : 200_000), [65536]))).rejects.toThrow(/changed/);
   });
 
+  it('refuses a same-length change between the two passes', async () => {
+    const keys = await KeyRing.fromSignature(new Uint8Array(65).fill(5));
+    let pass = 0;
+    const drive = new Drive(new MemoryBlockstore(), keys);
+    await expect(drive.putStream(() => pieces(bytes(5000, pass++ === 0 ? 3 : 4), [65536]))).rejects.toThrow(/changed/);
+  });
+
   it('reports byte progress and random-key files read back', async () => {
     const keys = await KeyRing.fromSignature(new Uint8Array(65).fill(6));
     const drive = new Drive(new MemoryBlockstore(), keys);
