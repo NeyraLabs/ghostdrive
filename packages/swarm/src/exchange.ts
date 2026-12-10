@@ -49,15 +49,26 @@ export interface ExchangeStats {
 }
 
 /** Fixed-window per-peer limiter: enough to stop a single peer from hammering the disk. */
-class PeerLimiter {
+/** @internal Exported for tests. */
+export class PeerLimiter {
   private readonly windows = new Map<string, { start: number; count: number }>();
   constructor(private readonly max: number, private readonly windowMs: number) {}
   allow(peer: string): boolean {
     const now = Date.now();
     const w = this.windows.get(peer);
     if (!w || now - w.start >= this.windowMs) {
+      if (!w && this.windows.size >= 10_000) {
+        // Bound the map without forgetting a live window: drop only expired
+        // entries, and if every slot is still live, rate-limit the new peer
+        // instead of clearing (a flood of fresh peer ids must not reset the
+        // budget of a peer already over its limit).
+        for (const [id, win] of this.windows) {
+          if (now - win.start >= this.windowMs) this.windows.delete(id);
+        }
+        if (this.windows.size >= 10_000) return false;
+      }
+      this.windows.delete(peer);
       this.windows.set(peer, { start: now, count: 1 });
-      if (this.windows.size > 10_000) this.windows.clear();
       return true;
     }
     w.count += 1;
