@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { Libp2p } from '@libp2p/interface';
-import { solvePulseWork, verifyPulseJoin, PULSE_WORK_BITS } from '@ghostdrive/protocol';
+import { solvePulseWork, verifyPulseJoin, PULSE_WORK_BITS, type PulseMethod } from '@ghostdrive/protocol';
 import { Pulse, ONLINE_WINDOW_MS } from '../pulse.js';
 
 const NODE = '/ghostdrive/kad/1.0.0';
@@ -29,7 +29,7 @@ afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
 
 async function join1(method = 'passkey') {
   const ticket = randomBytes(32).toString('hex');
-  const nonce = await solvePulseWork(ticket, BITS);
+  const nonce = await solvePulseWork(ticket, method as PulseMethod, BITS);
   return { ticket, method, nonce };
 }
 
@@ -64,7 +64,7 @@ describe('pulse', () => {
     const weak = await join1();
     expect(pulse.join(weak, 'a')).toBe('invalid');
     const strong = { ticket: randomBytes(32).toString('hex'), method: 'wallet' };
-    const nonce = await solvePulseWork(strong.ticket);
+    const nonce = await solvePulseWork(strong.ticket, strong.method as PulseMethod);
     expect(pulse.join({ ...strong, nonce }, 'a')).toBe('counted');
     expect(pulse.join({ ...strong, nonce }, 'b')).toBe('known');
     const s = await pulse.stats();
