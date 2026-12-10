@@ -287,7 +287,8 @@ export class ErasureBlockstore implements Blockstore {
     if (hit) return hit;
     const entry = this.stripeOf.get(cid);
     if (!entry) return undefined;
-    const key = entry.stripe.data[0] ?? cid;
+    // Distinct stripes can share their first block; keying by it would join unrelated repairs.
+    const key = JSON.stringify([entry.k, entry.stripe]);
     let job = this.inflight.get(key);
     if (!job) {
       job = (async () => {
