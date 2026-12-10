@@ -269,15 +269,17 @@ export class DocStore {
    * `doc` with `incoming` applied, in order: through `mergeElsewhere` when the incoming data is large and the store
    * has one (the result must carry the same heads as merging here, or it is not used), else here.
    */
-  private async mergeIncoming(doc: Doc<unknown>, incoming: readonly Uint8Array[]): Promise<Doc<unknown>> {
+  private async mergeIncoming(doc: Doc<unknown>, incoming: readonly Uint8Array[], incomingHeads?: readonly string[]): Promise<Doc<unknown>> {
     const size = incoming.reduce((n, b) => n + b.length, 0);
-    if (this.opts.mergeElsewhere && size >= OFF_THREAD_MERGE_BYTES) {
+    // The worker's answer can only be trusted when the incoming heads are known to check it against:
+    // without them a result that silently drops the incoming changes looks exactly like a good merge.
+    if (this.opts.mergeElsewhere && incomingHeads?.length && size >= OFF_THREAD_MERGE_BYTES) {
       const saved = await this.opts.mergeElsewhere(this.am.save(doc), incoming).catch(() => null);
       if (saved) {
         try {
           const merged = this.am.load<unknown>(saved);
           // the merged save must contain everything this device had and everything that came in
-          if (this.am.hasHeads(merged, this.am.getHeads(doc))) return merged;
+          if (this.am.hasHeads(merged, [...this.am.getHeads(doc), ...incomingHeads])) return merged;
         } catch { /* a bad answer: merge here */ }
       }
     }
@@ -358,8 +360,10 @@ export class DocStore {
         const sealed = missing.map((cid) => gathered.get(cid));
         const opened: Uint8Array[] = [];
         for (let i = 0; i < missing.length; i++) opened.push(await this.opts.keys.openDoc(remote.docId, sealed[i] as Uint8Array));
-        const doc = await this.mergeIncoming(l.doc, opened);
-        for (const cid of missing) merged.add(cid);
+        const doc = await this.mergeIncoming(l.doc, opened, remote.heads);
+        // Only claim these blocks merged once the document actually carries the remote heads;
+        // claiming them earlier would stop the changes ever being fetched again.
+        if (this.am.hasHeads(doc, [...remote.heads])) for (const cid of missing) merged.add(cid);
         const before = this.am.getHeads(l.doc);
         const after = this.am.getHeads(doc);
         if (after.length === before.length && after.every((h, i) => h === before[i])) return false;
