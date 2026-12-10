@@ -74,6 +74,7 @@ export const receiptHash = (r: EvidenceReceipt): Promise<string> => hashOf({ kin
 /** Rules that make a receipt's claim possible at all. Throws ReceiptError. */
 export function checkReceiptClaim(b: ReceiptBody): void {
   if (!PROCESSING_MODES.includes(b.processing_mode)) throw new ReceiptError('unknown processing mode');
+  if (!Object.hasOwn(EVENT_LEVEL, b.event_type)) throw new ReceiptError('unknown receipt event');
   const level = evidenceLevelOf(b.event_type);
   if (level > maxEvidenceLevel(b.processing_mode)) {
     throw new ReceiptError(`${b.processing_mode} mode cannot claim ${EVIDENCE_LABEL[level]} (E${level})`);
@@ -125,7 +126,7 @@ export async function verifyReceiptChain(receipts: readonly EvidenceReceipt[], s
     if (nonces.has(r.body.nonce)) fail('replayed nonce');
     nonces.add(r.body.nonce);
     try { checkReceiptClaim(r.body); } catch (e) { fail((e as Error).message); }
-    const before = PREREQUISITE[r.body.event_type];
+    const before = Object.hasOwn(PREREQUISITE, r.body.event_type) ? PREREQUISITE[r.body.event_type] : undefined;
     if (before && !done.has(stepKey(before, r.body))) fail(`${r.body.event_type} without ${before} before it (a step was skipped)`);
     if (good) {
       done.add(stepKey(r.body.event_type, r.body));
