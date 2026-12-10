@@ -97,6 +97,39 @@ function slug(s: string): string {
 const text = (v: unknown): { content: { type: 'text'; text: string }[] } => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 2) }] });
 const fail = (message: string): { content: { type: 'text'; text: string }[]; isError: true } => ({ content: [{ type: 'text', text: message }], isError: true });
 
+/**
+ * Read at most `capBytes` of a response body, cancelling the rest: a large file must never be buffered whole
+ * just to be truncated afterwards. `truncated` says the body held more than the cap.
+ * @internal exported for tests
+ */
+export async function readCapped(res: Response, capBytes: number): Promise<{ bytes: Uint8Array; truncated: boolean }> {
+  if (!res.body) {
+    const all = new Uint8Array(await res.arrayBuffer());
+    return { bytes: all.slice(0, capBytes), truncated: all.length > capBytes };
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (total + value.length > capBytes) {
+      chunks.push(value.slice(0, capBytes - total));
+      await reader.cancel().catch(() => undefined);
+      const bytes = new Uint8Array(capBytes);
+      let at = 0;
+      for (const c of chunks) { bytes.set(c, at); at += c.length; }
+      return { bytes, truncated: true };
+    }
+    chunks.push(value);
+    total += value.length;
+  }
+  const bytes = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) { bytes.set(c, at); at += c.length; }
+  return { bytes, truncated: false };
+}
+
 function isTextual(mime: string, bytes: Uint8Array): boolean {
   if (/^(text\/|application\/(json|xml|x-yaml|yaml|csv|x-ndjson|javascript))/i.test(mime)) return true;
   const head = bytes.subarray(0, 4096);
@@ -184,13 +217,20 @@ export function createMcpServer(api: NodeApi, opts: McpOptions = {}): McpServer 
   }, ({ cap, maxChars }) => guard(async () => {
     const res = await api.call('POST', '/v1/cat', { cap: inp(cap) });
     const mime = res.headers.get('content-type') ?? 'application/octet-stream';
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    const limit = maxChars ?? MAX_READ_CHARS;
+    // never buffer the whole file to truncate it afterwards: cap the download at what the reply can hold
+    // (limit characters are at most 4 bytes each in UTF-8; a binary reply holds at most MAX_BINARY_BYTES)
+    const declared = Number(res.headers.get('content-length'));
+    const { bytes, truncated } = await readCapped(res, Math.max(MAX_BINARY_BYTES, limit * 4));
     if (isTextual(mime, bytes)) {
       const full = new TextDecoder().decode(bytes);
-      const limit = maxChars ?? MAX_READ_CHARS;
-      return text(full.length > limit ? `${full.slice(0, limit)}\n\n[truncated: ${full.length} characters in all]` : full);
+      if (full.length > limit) return text(`${full.slice(0, limit)}\n\n[truncated: ${truncated ? `more than ${limit}` : full.length} characters in all]`);
+      return text(truncated ? `${full}\n\n[truncated]` : full);
     }
-    if (bytes.length > MAX_BINARY_BYTES) return text({ mime, size: bytes.length, note: 'binary file larger than 256 KB; use `ghostdrive get <cap>` on the node to fetch it' });
+    if (truncated || bytes.length > MAX_BINARY_BYTES) {
+      const size = truncated && declared > bytes.length ? declared : bytes.length;
+      return text({ mime, size, note: 'binary file larger than 256 KB; use `ghostdrive get <cap>` on the node to fetch it' });
+    }
     return text({ mime, size: bytes.length, base64: Buffer.from(bytes).toString('base64') });
   }));
 
