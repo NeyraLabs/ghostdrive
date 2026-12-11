@@ -7,13 +7,13 @@
  * idle) and kept the failed sockets alive. So, for WebSocket addresses:
  *   ws   only to 127.0.0.1 and localhost (the person's own node), as the CSP allows;
  *   wss  to names (a relay's certificate is for its name) and public IPs, never to private, link-local, CGNAT
- *        (VPN meshes) or docker ranges, which no certificate covers and the page has no business reaching.
+ *        (VPN meshes), docker or benchmarking ranges, which no certificate covers and the page has no business reaching.
  * Addresses without a WebSocket hop (WebRTC through a relay goes over the relay's wss, which is checked) pass.
  */
 
 const IP4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
-/** Private, loopback, link-local, CGNAT (VPN meshes), unspecified and multicast IPv4 ranges. */
+/** Private, loopback, link-local, CGNAT (VPN meshes), benchmarking, unspecified and multicast IPv4 ranges. */
 export function ip4Private(ip: string): boolean {
   const m = IP4.exec(ip);
   if (!m) return false;
@@ -22,15 +22,38 @@ export function ip4Private(ip: string): boolean {
     || (a === 100 && b >= 64 && b <= 127)
     || (a === 169 && b === 254)
     || (a === 172 && b >= 16 && b <= 31)
-    || (a === 192 && b === 168);
+    || (a === 192 && b === 168)
+    || (a === 198 && (b === 18 || b === 19));
 }
 
-/** Loopback, unique-local, link-local, unspecified and IPv4-mapped private IPv6. */
+/** The eight groups of an IPv6 address (a dotted IPv4 tail counts as two), or null when it does not parse. */
+function ip6Groups(l: string): number[] | null {
+  let addr = l;
+  const dotted = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(addr);
+  if (dotted) {
+    const o = dotted.slice(1).map(Number);
+    if (o.some((x) => x > 255)) return null;
+    addr = `${addr.slice(0, dotted.index)}${((o[0]! << 8) | o[1]!).toString(16)}:${((o[2]! << 8) | o[3]!).toString(16)}`;
+  }
+  const halves = addr.split('::');
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0 || (halves.length === 1 && missing !== 0)) return null;
+  const groups = [...head, ...Array(missing).fill('0'), ...tail].map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : Number.NaN));
+  return groups.length === 8 && groups.every((g) => Number.isInteger(g) && g >= 0 && g <= 0xffff) ? groups : null;
+}
+
+/** Loopback, unique-local, link-local, benchmarking, unspecified and IPv4-mapped private IPv6. */
 export function ip6Private(ip: string): boolean {
   const l = ip.toLowerCase();
   if (l === '::' || l === '::1') return true;
   const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(l);
   if (mapped) return ip4Private(mapped[1]!);
+  const g = ip6Groups(l);
+  // Benchmarking 2001:2::/48 is a lab range, not a public relay, like its IPv4 counterpart 198.18.0.0/15.
+  if (g && g[0] === 0x2001 && g[1] === 2 && g[2] === 0) return true;
   return /^f[cd][0-9a-f]{0,2}:/.test(l) || /^fe[89ab][0-9a-f]?:/.test(l);
 }
 
