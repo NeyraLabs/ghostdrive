@@ -54,6 +54,18 @@ export const STORAGE_ESCROW_ABI = [
 
 const STATUS_ACTIVE = 1;
 
+/** A deal id as `provider add` / `provider add-shard` take it: StorageEscrow ids are uint256 and start at 1
+ * (`id = ++dealCount`). Returns the canonical decimal spelling provider.json stores. Checked before anything is
+ * written: the id used to be stored verbatim, so a non-numeric id crashed the daemon's BigInt(dealId) on every
+ * start, a negative or zero id named a deal that can never exist, and `7` then `007` served the same deal twice
+ * because the de-duplication compares the stored strings. */
+export function dealIdOf(value: string): string {
+  if (!/^\d+$/.test(value) || BigInt(value) < 1n || BigInt(value) > 2n ** 256n - 1n) {
+    throw new Error(`deal id is a whole number from 1 to ${2n ** 256n - 1n}, got "${value}"`);
+  }
+  return String(BigInt(value));
+}
+
 /**
  * A deal this node serves. Either a whole file (`cap`: only its manifest is decrypted, to list the blocks), or one
  * shard of an erasure-coded file (`shard`: shard `index` of every stripe in `layout`, see ghostdrive erasure). A shard
