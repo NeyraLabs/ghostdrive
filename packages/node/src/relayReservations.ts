@@ -65,7 +65,9 @@ export function releaseOnDisconnect(libp2p: Libp2p, graceMs = RESERVATION_GRACE_
       if (libp2p.getConnections(peer).length > 0) return;
       const r = table.get(peer);
       if (!r) return;
-      r.signal?.clear?.();
+      // The slot goes back even if clearing its signal throws; an exception here would
+      // escape the timer and leave the reservation held until its TTL.
+      try { r.signal?.clear?.(); } catch { /* the slot still goes back below */ }
       table.delete(peer);
     }, graceMs);
     t.unref?.();
