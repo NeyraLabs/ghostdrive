@@ -66,7 +66,10 @@ export function segmentsOf(blocks: readonly Uint8Array[]): Uint8Array[] {
 
 /** All tree levels, leaves first. Kept by a provider so answering a challenge costs no re-hashing. */
 export class StorageTree {
-  private constructor(readonly levels: Uint8Array[][], private readonly segments: Uint8Array[]) {}
+  private constructor(private readonly treeLevels: Uint8Array[][], private readonly segments: Uint8Array[]) {}
+
+  /** All tree levels, leaves first — a deep copy, so mutating it cannot corrupt the root or later proofs. */
+  get levels(): Uint8Array[][] { return this.treeLevels.map((level) => level.map((hash) => hash.slice())); }
 
   static async build(blocks: readonly Uint8Array[]): Promise<StorageTree> {
     const segments = segmentsOf(blocks);
@@ -86,8 +89,8 @@ export class StorageTree {
     return new StorageTree(levels, segments);
   }
 
-  get root(): Uint8Array { return (this.levels[this.levels.length - 1] as Uint8Array[])[0] as Uint8Array; }
-  get segmentCount(): number { return (this.levels[0] as Uint8Array[]).length; }
+  get root(): Uint8Array { return (this.treeLevels[this.treeLevels.length - 1] as Uint8Array[])[0] as Uint8Array; }
+  get segmentCount(): number { return (this.treeLevels[0] as Uint8Array[]).length; }
 
   /** Public commitment a deal stores: hex root + segment count. */
   commitment(): StorageCommitment {
@@ -98,8 +101,8 @@ export class StorageTree {
     if (!Number.isInteger(index) || index < 0 || index >= this.segmentCount) throw new RangeError(`segment ${index} out of range`);
     const path: string[] = [];
     let i = index;
-    for (let d = 0; d < this.levels.length - 1; d++) {
-      const level = this.levels[d] as Uint8Array[];
+    for (let d = 0; d < this.treeLevels.length - 1; d++) {
+      const level = this.treeLevels[d] as Uint8Array[];
       const isLastOdd = i === level.length - 1 && level.length % 2 === 1;
       if (!isLastOdd) path.push(toHex(level[i % 2 === 0 ? i + 1 : i - 1] as Uint8Array));
       i = Math.floor(i / 2);
