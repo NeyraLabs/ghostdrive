@@ -392,30 +392,32 @@ export class DocSync {
       const addrs = this.node.getMultiaddrs().map((m) => m.toString()).slice(0, 8);
       const servers = this.rendezvous.candidates().slice(0, this.opts.presenceServers ?? 3);
       for (const ring of [...this.rings.values()]) {
-        const [today, yesterday] = await Promise.all([this.rendezvousCid(0, ring), this.rendezvousCid(-1, ring)]);
-        // read by every device of the ring, old builds too: padded only once padded writes are switched on
-        const blob = await this.announcement(ring, { inline: false, pad: paddedWrites.presence, max: MAX_BLOB_BYTES });
-        const seen = new Set<string>();
-        // Every node and both days at once: one round costs one trip instead of six in a row.
-        const answers = await Promise.all(servers.flatMap((server) => [
-          this.rendezvous.ask(server, today, { blob, addrs }),
-          this.rendezvous.ask(server, yesterday, null),
-        ]));
-        {
-          const entries = answers.flat();
-          for (const e of entries) {
-            if (seen.has(e.id) || !this.running) continue;
-            seen.add(e.id);
-            const theirs = this.from(await this.open(decodeBlob(e.blob)).catch(() => undefined), e.id);
-            if (!theirs) { this.stats.foreign += 1; continue; }
-            const peer = peerIdFromString(e.id);
-            if (!this.siblingsByRing.get(theirs.ring.keys.keyId)?.has(e.id)) { this.stats.presence += 1; met += 1; }
-            // Their heads from the blob first (blocks come through the swarm); then a direct exchange so they get ours.
-            await this.accept(theirs.ring, theirs.a, peer);
-            // A sibling we keep a stream to gets our edits on it already; only the others need an exchange.
-            if (!this.links.has(e.id)) void this.exchange(peer, theirs.ring);
+        try {
+          const [today, yesterday] = await Promise.all([this.rendezvousCid(0, ring), this.rendezvousCid(-1, ring)]);
+          // read by every device of the ring, old builds too: padded only once padded writes are switched on
+          const blob = await this.announcement(ring, { inline: false, pad: paddedWrites.presence, max: MAX_BLOB_BYTES });
+          const seen = new Set<string>();
+          // Every node and both days at once: one round costs one trip instead of six in a row.
+          const answers = await Promise.all(servers.flatMap((server) => [
+            this.rendezvous.ask(server, today, { blob, addrs }),
+            this.rendezvous.ask(server, yesterday, null),
+          ]));
+          {
+            const entries = answers.flat();
+            for (const e of entries) {
+              if (seen.has(e.id) || !this.running) continue;
+              seen.add(e.id);
+              const theirs = this.from(await this.open(decodeBlob(e.blob)).catch(() => undefined), e.id);
+              if (!theirs) { this.stats.foreign += 1; continue; }
+              const peer = peerIdFromString(e.id);
+              if (!this.siblingsByRing.get(theirs.ring.keys.keyId)?.has(e.id)) { this.stats.presence += 1; met += 1; }
+              // Their heads from the blob first (blocks come through the swarm); then a direct exchange so they get ours.
+              await this.accept(theirs.ring, theirs.a, peer);
+              // A sibling we keep a stream to gets our edits on it already; only the others need an exchange.
+              if (!this.links.has(e.id)) void this.exchange(peer, theirs.ring);
+            }
           }
-        }
+        } catch { /* one ring failing must not stop the other rings */ }
       }
     } catch { /* a node that stopped answering is tried again next round */ } finally {
       this.presenceBusy = false;
@@ -427,7 +429,10 @@ export class DocSync {
   async discover(only?: SyncRing): Promise<number> {
     if (!this.running) return 0;
     let synced = 0;
-    for (const ring of only ? [only] : [...this.rings.values()]) synced += await this.discoverRing(ring);
+    // one ring failing (its keys or heads unreadable) must not stop the other rings from syncing
+    for (const ring of only ? [only] : [...this.rings.values()]) {
+      try { synced += await this.discoverRing(ring); } catch { /* tried again next round */ }
+    }
     return synced;
   }
 
