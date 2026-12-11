@@ -157,16 +157,26 @@ export function keywordScore(query: string, text: string): number {
 
 export class Ghostdrive {
   private readonly base: string;
+  private readonly token: string;
   private readonly fetchImpl: typeof fetch;
   private readonly proving: boolean;
   readonly files: Files;
   readonly messages: Messages;
 
   constructor(private readonly opts: GhostdriveOptions) {
-    const here = loopbackTarget(opts.url) ?? (opts.local ? localTargetOf(opts.url) : null);
+    // A blank or relative url dials a relative path: in a browser that is the page's own origin, which would
+    // receive the bearer token, and a non-http(s) scheme can never be the node's API. Refuse both here, by name,
+    // and a blank token with them, instead of a misleading "cannot reach the node" on the first call.
+    const url = typeof opts.url === 'string' ? opts.url.trim() : '';
+    let parsed: URL;
+    try { parsed = new URL(url); } catch { throw new GhostdriveError(`a node url is required, e.g. http://127.0.0.1:5369 (got ${JSON.stringify(opts.url)})`); }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new GhostdriveError(`the node url must be http(s), e.g. http://127.0.0.1:5369 (got ${JSON.stringify(opts.url)})`);
+    this.token = typeof opts.token === 'string' ? opts.token.trim() : '';
+    if (!this.token) throw new GhostdriveError('a token is required: the bearer token from `ghostdrive api token`');
+    const here = loopbackTarget(url) ?? (opts.local ? localTargetOf(url) : null);
     this.proving = opts.prove ?? (here !== null || opts.local === true);
     // a node on this computer is always dialled at the one address its proof names (localhost as 127.0.0.1)
-    this.base = this.proving && here ? here.base : opts.url.replace(/\/+$/, '');
+    this.base = this.proving && here ? here.base : url.replace(/\/+$/, '');
     this.fetchImpl = opts.fetch ?? fetch;
     this.files = new Files(this);
     this.messages = new Messages(this, opts.keys);
@@ -175,7 +185,7 @@ export class Ghostdrive {
   /** Low level: one API call. Throws GhostdriveError with the node's message. */
   async call(method: string, path: string, body?: unknown, raw?: Uint8Array): Promise<Response> {
     if (this.proving) {
-      const proof = await proveNode(this.base, this.opts.token, this.fetchImpl, this.opts.local === true);
+      const proof = await proveNode(this.base, this.token, this.fetchImpl, this.opts.local === true);
       if (proof === 'down') throw new GhostdriveError(`cannot reach the Ghostdrive node at ${this.base}; start it with \`ghostdrive daemon\``);
       if (proof === 'mismatch') throw new GhostdriveError(`the program at ${this.base} did not prove it holds this token (a wrong token, or another program holds the node's port), so the token was not sent`, 401);
     }
@@ -183,7 +193,7 @@ export class Ghostdrive {
     try {
       res = await this.fetchImpl(`${this.base}${path}`, {
         method,
-        headers: { Authorization: `Bearer ${this.opts.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { Authorization: `Bearer ${this.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
         body: raw !== undefined ? (raw as unknown as BodyInit) : body !== undefined ? JSON.stringify(body) : null,
       });
     } catch (err) {
