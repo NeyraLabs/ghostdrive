@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import { zeroAddress } from 'viem';
+import { buildWaveTree } from '../scripts/lib/waves.ts';
 
 const { viem } = await network.create();
 const [admin, publisher, guardian, next, stranger] = await viem.getWalletClients();
@@ -32,5 +33,16 @@ describe('CommunityWaves admin handover', () => {
     await assert.rejects(w.write.acceptAdmin({ account: stranger!.account }), /NotPendingAdmin/);
     await assert.rejects(w.write.transferAdmin([stranger!.account.address], { account: stranger!.account }), /NotAdmin/);
     await assert.rejects(w.write.transferAdmin([zeroAddress], { account: admin!.account }), /ZeroAddress/);
+  });
+});
+
+describe('community wave tree uint128 bound', () => {
+  it('refuses claims that sum past uint128, which publishWave could never encode', () => {
+    const a = '0x1111111111111111111111111111111111111111';
+    const b = '0x2222222222222222222222222222222222222222';
+    // One claim past uint128, and two claims that only sum past it.
+    assert.throws(() => buildWaveTree(1n, new Map([[a, 1n << 128n]])), /sum past uint128/);
+    assert.throws(() => buildWaveTree(1n, new Map([[a, 1n << 127n], [b, 1n << 127n]])), /sum past uint128/);
+    assert.equal(buildWaveTree(1n, new Map([[a, (1n << 128n) - 1n]])).total, (1n << 128n) - 1n);
   });
 });
