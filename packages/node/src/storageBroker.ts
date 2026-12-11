@@ -360,7 +360,8 @@ export class StorageBroker {
     if (!admitted.ok) return { code: 402, body: admitted };
     for (const b of blocks) {
       const packed = this.index.has(b.cid);
-      if (packed && !this.ledger.hotWanted(b.cid)) continue;
+      // Packed and nobody keeps it hot any more (e.g. the sole holder just moved it to cold): release the hot copy.
+      if (packed && !this.ledger.hotWanted(b.cid)) { await this.hot.delete(b.cid); continue; }
       if (!packed && !admitted.added.some((a) => a.cid === b.cid) && (await this.hot.has(b.cid))) continue;
       await this.hot.put(b.cid, b.bytes);
       if (!this.index.has(b.cid) && !this.pending.has(b.cid)) this.pending.set(b.cid, { size: b.bytes.length, since: this.now() });
@@ -379,9 +380,9 @@ export class StorageBroker {
     this.dropsSeen.set(signed.sig, signed.body.at + 2 * STORAGE_REQUEST_TTL_MS);
     const freedBytes = this.ledger.drop(signed.signer, signed.body.cids);
     for (const cid of signed.body.cids) {
-      if (this.ledger.holders(cid) > 0) continue;
-      this.pending.delete(cid);
-      await this.hot.delete(cid);
+      if (this.ledger.holders(cid) === 0) this.pending.delete(cid);
+      // The hot copy goes once nobody keeps the block hot, even if a cold holder remains.
+      if (!this.ledger.hotWanted(cid)) await this.hot.delete(cid);
     }
     await this.persist();
     return { code: 200, body: { freedBytes, usage: this.usage(signed.signer) } };
