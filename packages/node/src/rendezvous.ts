@@ -69,17 +69,28 @@ export class RendezvousServer {
     /** Registrations a key policy refused after reading the blob, by policy name. */
     policyRefused: {} as Record<string, number> };
   private timer: ReturnType<typeof setInterval> | undefined;
+  private started = false;
 
   constructor(private readonly node: Libp2p, private readonly ttlMs = RENDEZVOUS_TTL_MS, private readonly opts: RendezvousOptions = {}) {}
 
   async start(): Promise<void> {
-    await this.node.handle(RENDEZVOUS_PROTOCOL, (stream, connection) => { void this.serve(stream, connection.remotePeer); }, { maxInboundStreams: 64, runOnLimitedConnection: true });
+    // Starting again would register the protocol twice and overwrite the sweep timer, leaking the first
+    // interval past stop(); a start after a stop still works.
+    if (this.started) return;
+    this.started = true;
+    try {
+      await this.node.handle(RENDEZVOUS_PROTOCOL, (stream, connection) => { void this.serve(stream, connection.remotePeer); }, { maxInboundStreams: 64, runOnLimitedConnection: true });
+    } catch (err) {
+      this.started = false;
+      throw err;
+    }
     this.timer = setInterval(() => this.sweep(), 60_000);
     if (typeof this.timer === 'object' && 'unref' in this.timer) (this.timer as { unref(): void }).unref();
   }
 
   async stop(): Promise<void> {
-    if (this.timer) clearInterval(this.timer);
+    this.started = false;
+    if (this.timer) { clearInterval(this.timer); this.timer = undefined; }
     await this.node.unhandle(RENDEZVOUS_PROTOCOL).catch(() => undefined);
   }
 
