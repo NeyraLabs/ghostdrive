@@ -111,6 +111,10 @@ export function loadSuiteConfig(overrides: {
 } = {}): SuiteConfig {
   const economy = overrides.economy ?? (readJson('economy.json') as EconomyFile);
   const net = overrides.testnet ?? (readJson('testnet.json') as TestnetFile);
+  // The chain id is hashed into the config, written into deployment records and bound into CreateX's
+  // salt guard as a uint256: a zero, negative or fractional id is a chain no deploy can ever match.
+  const chainId = overrides.chainId ?? net.chainId;
+  if (!Number.isSafeInteger(chainId) || chainId < 1) throw new Error(`chainId must be a positive integer, got ${chainId}`);
   const profile = overrides.profile ?? process.env.ECONOMY_PROFILE ?? economy.active;
   const timingProfile = overrides.timing ?? process.env.TIMING_PROFILE ?? net.timing;
   const t = net.timings[timingProfile];
@@ -143,7 +147,7 @@ export function loadSuiteConfig(overrides: {
   if (registry && (registry.publisherThreshold < 1n || registry.publisherThreshold > BigInt(registry.publishers.length))) throw new Error('bad publisher threshold');
   const cfg: Omit<SuiteConfig, 'hash'> = {
     ...(registry ? { registry } : {}),
-    chainId: overrides.chainId ?? net.chainId,
+    chainId,
     profile,
     timingProfile,
     amounts,
