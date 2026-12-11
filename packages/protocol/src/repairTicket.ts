@@ -242,7 +242,9 @@ export function repairWaitMs(t: RepairTicketBody, delegate: string, index: numbe
 /** Which of the three states a pin is in, from what the chain says. */
 export function custodyOf(s: { exited: boolean; expiresAt: number; anyShardFailed: boolean; ownerLate: boolean }, nowMs = Date.now()): CustodyState {
   if (s.exited) return 'exited';
-  if (s.expiresAt * 1000 <= nowMs) return 'expired';
+  // An unusable expiry (or clock) is not "not yet expired": NaN comparisons are false, so a damaged
+  // record read as healthy, or as owner-away with a failed shard, long after any real budget ended.
+  if (!Number.isFinite(s.expiresAt) || !Number.isFinite(nowMs) || s.expiresAt * 1000 <= nowMs) return 'expired';
   if (!s.anyShardFailed) return 'healthy';
   return s.ownerLate ? 'owner-away' : 'host-failed';
 }
