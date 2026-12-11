@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -177,5 +177,21 @@ describe('pulse', () => {
     expect(stats.joined.byMethod.phrase).toBe(1);
     expect((await fetch('http://127.0.0.1:15371/other')).status).toBe(404);
     await pulse.stop();
+  });
+
+  it('keeps a counted member whose joins.log append failed, and writes it on the next flush', async () => {
+    const f = fakeLibp2p([]);
+    const pulse = new Pulse({ libp2p: f.lp, dir, port: 0, nodeProtocol: NODE, workBits: BITS });
+    await mkdir(join(dir, 'joins.log')); // a directory where the log belongs: every append fails
+    await pulse.start();
+    const first = await join1();
+    expect(pulse.join(first, 'a')).toBe('counted');
+    await new Promise((r) => setTimeout(r, 1_200)); // the 1 s flush runs and fails
+    await rm(join(dir, 'joins.log'), { recursive: true });
+    const second = await join1('phrase');
+    expect(pulse.join(second, 'b')).toBe('counted');
+    await pulse.stop();
+    const saved = (await readFile(join(dir, 'joins.log'), 'utf8')).trim().split('\n');
+    expect(saved.map((l) => l.split(' ')[0])).toEqual([first.ticket, second.ticket]);
   });
 });
