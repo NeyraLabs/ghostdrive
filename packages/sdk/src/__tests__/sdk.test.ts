@@ -198,6 +198,16 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+
+  it('recall refuses malformed semantic hits instead of crashing or returning undefined passages', async () => {
+    const bodies = ['{}', 'null', '{"hits":{}}', '{"hits":[{"score":0.9,"kind":"note","ref":"r","title":"t"}]}',
+      '{"hits":[{"score":"high","kind":"note","ref":"r","title":"t","text":"x"}]}',
+      '{"hits":[{"score":0.9,"kind":"note","ref":"r","title":"t","text":"x"}]}'];
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => new Response(bodies.shift())) as typeof fetch });
+    for (let i = 0; i < 5; i++) await expect(remote.recall('lease')).rejects.toThrow(/malformed recall hits/);
+    await expect(remote.recall('lease')).resolves.toMatchObject({ source: 'semantic', hits: [{ score: 0.9, text: 'x' }] });
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
