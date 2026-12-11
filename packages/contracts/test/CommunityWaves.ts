@@ -13,6 +13,18 @@ async function waves() {
   ]);
 }
 
+describe('CommunityWaves roles', () => {
+  it('publisher and guardian cannot be the same address, at deploy or later', async () => {
+    const token = await viem.deployContract('MockToken');
+    await assert.rejects(viem.deployContract('CommunityWaves', [
+      token.address, 1_000_000n, 0n, 86_400n, 3_600n, admin!.account.address, publisher!.account.address, publisher!.account.address,
+    ]), /BadParams/);
+    const w = await waves();
+    await assert.rejects(w.write.setPublisher([guardian!.account.address], { account: admin!.account }), /BadParams/);
+    await assert.rejects(w.write.setGuardian([publisher!.account.address], { account: admin!.account }), /BadParams/);
+  });
+});
+
 describe('CommunityWaves admin handover', () => {
   it('is two-step: nothing changes until the named admin accepts', async () => {
     const w = await waves();
