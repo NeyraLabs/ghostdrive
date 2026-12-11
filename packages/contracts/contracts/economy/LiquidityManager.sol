@@ -57,7 +57,10 @@ contract LiquidityManager {
         uint256[TRANCHES] memory thresholds_,
         IWalletCounter[] memory counters_
     ) {
+        // Itself as controller could never call `release`; itself as sink would trap every released
+        // tranche here (nothing else can move these tokens).
         if (address(drive_) == address(0) || controller_ == address(0) || sink_ == address(0)) revert ZeroAddress();
+        if (controller_ == address(this) || sink_ == address(this)) revert ZeroAddress();
         if (thresholds_[0] != 0 || counters_.length == 0 || counters_.length > 4) revert BadParams();
         for (uint256 i = 0; i < TRANCHES; i++) {
             if (amounts_[i] == 0) revert BadParams();
