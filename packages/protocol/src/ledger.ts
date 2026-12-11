@@ -58,6 +58,10 @@ export function isqrt(n: bigint): bigint {
 export function knowledgeWeight(s: Score): bigint {
   const n = s.noveltyPpm ?? PPM;
   const r = s.corroborationPpm ?? 0n;
+  if (s.qualityPpm < 0n || s.qualityPpm > PPM) throw new LedgerError('quality must be between 0 and 1');
+  if (s.utilityPpm < 0n || s.utilityPpm > BigInt(REWARD_POLICY.utilityCapPpm)) throw new LedgerError('utility is capped');
+  if (n < 0n || n > PPM) throw new LedgerError('novelty must be between 0 and 1');
+  if (r < 0n || r > BigInt(REWARD_POLICY.corroborationCapPpm)) throw new LedgerError('corroboration is capped');
   const root = isqrt((PPM + r) * PPM); // √(1 + r) in ppm
   return (s.qualityPpm * s.qualityPpm * n * s.utilityPpm * root) / (PPM * PPM * PPM * PPM);
 }
