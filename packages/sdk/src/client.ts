@@ -144,7 +144,7 @@ export function memoryMarkdown(title: string, text: string, tags?: readonly stri
 
 /** Function words that carry no memory of their own; a question's "when does the" should not match every note. */
 const STOP = new Set(['the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'any', 'can', 'had', 'her', 'was', 'one', 'our', 'out', 'has', 'his', 'how', 'its', 'may', 'who', 'did', 'does', 'what', 'when', 'where', 'which', 'with', 'that', 'this', 'from', 'have', 'into', 'will', 'your', 'about', 'there', 'their', 'they', 'them', 'then', 'than', 'were', 'been', 'being', 'should', 'would', 'could']);
-const words = (s: string): string[] => s.toLowerCase().normalize('NFKD').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w));
+const words = (s: string): string[] => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]+/g, '').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w));
 
 /** Term overlap of a query with a text, 0..1: the share of distinct query words that appear in the text. */
 export function keywordScore(query: string, text: string): number {

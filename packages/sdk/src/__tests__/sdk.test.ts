@@ -203,5 +203,8 @@ describe('@ghostdrive/sdk', () => {
     expect(slugify('')).toBe('memory');
     expect(keywordScore('when does the lease end', 'The lease runs until 30 June 2027.')).toBeCloseTo(0.5, 2);
     expect(keywordScore('lease end', 'nothing here')).toBe(0);
+    // an accented word in a note matches the same word typed without accents, and vice versa
+    expect(keywordScore('Zurich office', 'The office is in Zürich.')).toBe(1);
+    expect(keywordScore('résumé', 'Send the resume today.')).toBe(1);
   });
 });
