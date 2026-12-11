@@ -54,6 +54,9 @@ contract StorageEscrow is ReentrancyGuard {
 
     constructor(uint64 blockSeconds, IDrandVerifier drand, address feeVault) {
         if ((blockSeconds == 0) != (address(drand) == address(0))) revert BadParams();
+        // Itself as drand: submitProof calls DRAND.verify on this contract, which has no verify function,
+        // so every drand-mode proof would revert and every deal could only fail. DRAND is immutable.
+        if (address(drand) == address(this)) revert BadParams();
         BLOCK_SECONDS = blockSeconds;
         DRAND = drand;
         FEE_VAULT = feeVault;
