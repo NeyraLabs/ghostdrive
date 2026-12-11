@@ -201,6 +201,8 @@ describe('@ghostdrive/sdk', () => {
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
+    // an accent is part of its letter, not a word break in the file name
+    expect(slugify('Naïve résumé à São Paulo')).toBe('naive-resume-a-sao-paulo');
     expect(keywordScore('when does the lease end', 'The lease runs until 30 June 2027.')).toBeCloseTo(0.5, 2);
     expect(keywordScore('lease end', 'nothing here')).toBe(0);
   });
