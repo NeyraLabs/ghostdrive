@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import { zeroAddress } from 'viem';
+import { buildWaveTree } from '../scripts/lib/waves.ts';
 
 const { viem } = await network.create();
 const [admin, publisher, guardian, next, stranger] = await viem.getWalletClients();
@@ -12,6 +13,17 @@ async function waves() {
     token.address, 1_000_000n, 0n, 86_400n, 3_600n, admin!.account.address, publisher!.account.address, guardian!.account.address,
   ]);
 }
+
+describe('community wave tree', () => {
+  it('refuses claims that sum past uint256, which publishWave could never encode', () => {
+    // Each claim fits uint256 on its own; together they sum to exactly 2^256.
+    const half = 1n << 255n;
+    assert.throws(
+      () => buildWaveTree(1n, new Map([['0x1111111111111111111111111111111111111111', half], ['0x2222222222222222222222222222222222222222', half]])),
+      /sum past uint256/);
+    assert.equal(buildWaveTree(1n, new Map([['0x1111111111111111111111111111111111111111', 5n]])).total, 5n);
+  });
+});
 
 describe('CommunityWaves admin handover', () => {
   it('is two-step: nothing changes until the named admin accepts', async () => {
