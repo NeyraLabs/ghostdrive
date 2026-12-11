@@ -117,6 +117,7 @@ contract RepairVault is ReentrancyGuard {
         bytes32 setId, IERC20 token, uint128 amount, bytes32 rootsHash, uint64 expiresAt, uint64 maxEpochs,
         uint128 maxPricePerEpoch, address[] calldata delegates, bool uniqueReplicas
     ) external nonReentrant returns (bytes32 id) {
+        if (address(token) == address(0) || address(token) == address(this)) revert BadParams();
         if (rootsHash == bytes32(0) || maxEpochs == 0 || expiresAt <= block.timestamp) revert BadParams();
         if (delegates.length == 0 || delegates.length > MAX_DELEGATES) revert BadParams();
         id = budgetId(msg.sender, setId);
