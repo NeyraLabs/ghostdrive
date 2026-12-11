@@ -120,19 +120,30 @@ export class UploadSessions {
       }
       const out = createWriteStream(this.part(id), { flags: 'a', mode: 0o600 });
       let written = 0;
+      // A write failure (a full disk, say) is this append's error, not an unhandled stream 'error' that kills the daemon.
+      let failure: Error | undefined;
+      out.on('error', (err) => { failure ??= err; });
       try {
         for await (const chunk of body) {
           const buf = chunk as Buffer;
           if (written + buf.length > MAX_PATCH_BYTES || s.offset + written + buf.length > s.size) {
             throw new UploadError(413, `at most ${Math.min(MAX_PATCH_BYTES, s.size - s.offset)} more bytes`);
           }
-          if (!out.write(buf)) await new Promise<void>((r) => out.once('drain', () => r()));
+          if (failure) throw failure;
+          if (!out.write(buf)) {
+            await new Promise<void>((resolve) => {
+              const wake = (): void => { out.off('drain', wake); out.off('error', wake); resolve(); };
+              out.once('drain', wake); out.once('error', wake);
+            });
+          }
+          if (failure) throw failure;
           written += buf.length;
         }
       } finally {
         // Whatever arrived before a drop stays: the client asks for the offset and continues from there.
-        await new Promise<void>((resolve, reject) => out.end((err?: Error | null) => (err ? reject(err) : resolve())));
+        await new Promise<void>((resolve) => { if (out.destroyed || out.writableEnded) resolve(); else out.end(() => resolve()); });
       }
+      if (failure) throw failure;
       return s.offset + written;
     });
   }

@@ -106,6 +106,19 @@ describe('resumable uploads', () => {
   });
 });
 
+describe('upload write failures', () => {
+  it('a part that cannot be written fails the append instead of crashing the process', async () => {
+    const { mkdir } = await import('node:fs/promises');
+    const { Readable } = await import('node:stream');
+    const sessions = new UploadSessions(join(dir, 'write-error'));
+    const s = await sessions.create({ size: 10 });
+    // The part path is a directory, so opening it for append fails the way a full disk fails a write.
+    await rm(join(dir, 'write-error', `${s.id}.part`));
+    await mkdir(join(dir, 'write-error', `${s.id}.part`));
+    await expect(sessions.append(s.id, 0, Readable.from([Buffer.from('hello')]))).rejects.toThrow(/EISDIR|EPERM|is a directory|permission/i);
+  });
+});
+
 describe('upload disk quota', () => {
   it('open sessions together cannot promise more than the quota or the free disk', async () => {
     const sessions = new UploadSessions(join(dir, 'quota'));
