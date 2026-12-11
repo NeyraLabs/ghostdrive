@@ -212,11 +212,18 @@ export class FsVaultKV implements VaultKV {
   }
   async delete(key: string): Promise<void> { await rm(this.file(key), { force: true }); }
   async values() {
+    return (await this.entries()).map(([, value]) => value);
+  }
+  async entries() {
     let files: string[] = [];
     try { files = await readdir(this.dir); } catch { return []; }
-    const out: { keyId: string; sealed: string }[] = [];
+    const out: [string, { keyId: string; sealed: string }][] = [];
     for (const f of files) {
-      try { out.push(JSON.parse(await readFile(join(this.dir, f), 'utf8')) as { keyId: string; sealed: string }); } catch { /* skip */ }
+      if (!f.endsWith('.json')) continue;
+      try {
+        const key = Buffer.from(f.slice(0, -'.json'.length), 'base64url').toString('utf8');
+        out.push([key, JSON.parse(await readFile(join(this.dir, f), 'utf8')) as { keyId: string; sealed: string }]);
+      } catch { /* skip */ }
     }
     return out;
   }
