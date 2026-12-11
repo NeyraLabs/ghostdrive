@@ -233,15 +233,22 @@ export function combineGaters(...gaters: Partial<ConnectionGater>[]): Partial<Co
 
 /**
  * Tags the peers of `addrs` (multiaddrs ending in /p2p/<id>) keep-alive, so the connection manager reconnects them
- * and never prunes them under connection pressure. Addresses without a peer id are skipped.
+ * and never prunes them under connection pressure. Addresses without a peer id, and malformed ones, are skipped:
+ * one bad entry in a bootstrap list must not lose keep-alive for every peer after it.
  */
 export async function keepAlive(node: Pick<Libp2p, 'peerStore'>, addrs: readonly string[]): Promise<number> {
   let tagged = 0;
   for (const a of addrs) {
-    const id = [...multiaddr(a).getComponents()].reverse().find((c) => c.name === 'p2p')?.value;
-    if (!id) continue;
-    await node.peerStore.merge(peerIdFromString(id), {
-      multiaddrs: [multiaddr(a)],
+    let ma: Multiaddr;
+    let peer: PeerId;
+    try {
+      ma = multiaddr(a);
+      const id = [...ma.getComponents()].reverse().find((c) => c.name === 'p2p')?.value;
+      if (!id) continue;
+      peer = peerIdFromString(id);
+    } catch { continue; }
+    await node.peerStore.merge(peer, {
+      multiaddrs: [ma],
       tags: { [KEEP_ALIVE]: { value: 1 } },
     });
     tagged += 1;
