@@ -12,7 +12,7 @@ const TEXT_TYPES = /^(text\/|application\/(json|xml|x-yaml|yaml|csv|x-ndjson|pdf
 const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|xml|yml|yaml|log|html?|pdf|docx)$/i;
 
 export function isIndexableFile(entry: Pick<VaultEntry, 'name' | 'mime' | 'size'>): boolean {
-  if (entry.size > MAX_FILE_BYTES || entry.size === 0) return false;
+  if (!(entry.size > 0) || entry.size > MAX_FILE_BYTES) return false;
   return TEXT_TYPES.test(entry.mime) || TEXT_EXT.test(entry.name);
 }
 
