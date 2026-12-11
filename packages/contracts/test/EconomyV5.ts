@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { loadSuiteConfig, SUPPLY } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
@@ -43,5 +43,21 @@ describe('suite v5 on the deploy script', () => {
     assert.equal(await s.token.read.balanceOf([addr(bob)]), parseEther('36.9'));
     await assert.rejects(s.faucet.write.drip(as(bob)), /TooSoon/);
     assert.equal(await s.token.read.balanceOf([s.faucet.address]), parseEther('3690000') - parseEther('36.9'));
+  });
+});
+
+describe('governor timing bounds in the suite config', () => {
+  const json = (name: string) => JSON.parse(readFileSync(new URL(`../config/${name}`, import.meta.url), 'utf8'));
+  it('refuses a votingPeriod DriveGovernor cannot take, and a votingDelay past uint48', () => {
+    const economy = json('economy.json');
+    for (const votingPeriod of [0, 2 ** 32, 1.5]) {
+      const testnet = json('testnet.json');
+      testnet.timings.rehearsal.votingPeriod = votingPeriod;
+      assert.throws(() => loadSuiteConfig({ economy, testnet }), /votingPeriod must be an integer/);
+    }
+    const testnet = json('testnet.json');
+    testnet.timings.rehearsal.votingDelay = 2 ** 48;
+    assert.throws(() => loadSuiteConfig({ economy, testnet }), /votingDelay must be an integer/);
+    assert.ok(loadSuiteConfig({ economy, testnet: json('testnet.json') }).hash);
   });
 });

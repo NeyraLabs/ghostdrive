@@ -115,6 +115,10 @@ export function loadSuiteConfig(overrides: {
   const timingProfile = overrides.timing ?? process.env.TIMING_PROFILE ?? net.timing;
   const t = net.timings[timingProfile];
   if (!t) throw new Error(`no timing profile "${timingProfile}"`);
+  // DriveGovernor takes votingDelay as uint48 and votingPeriod as uint32 (and GovernorSettings rejects a
+  // zero period): refuse values it cannot take here, instead of failing mid-deploy after earlier contracts.
+  if (!Number.isSafeInteger(t.votingDelay) || t.votingDelay < 0 || t.votingDelay > 2 ** 48 - 1) throw new Error(`timing ${timingProfile}: votingDelay must be an integer 0..2^48-1 seconds`);
+  if (!Number.isSafeInteger(t.votingPeriod) || t.votingPeriod < 1 || t.votingPeriod > 2 ** 32 - 1) throw new Error(`timing ${timingProfile}: votingPeriod must be an integer 1..2^32-1 seconds`);
   const amounts = vaultAmounts(economy, profile);
   const split = economy.utilitySplitBps;
   if (split.storage + split.compute + split.retrieval !== 10_000) throw new Error('utility split must sum to 10,000 bps');
