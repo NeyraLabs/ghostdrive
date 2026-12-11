@@ -23,6 +23,21 @@ describe('files document', () => {
     expect(v.live.map((f) => f.cid).sort()).toEqual(['bafk1', 'bafk2']);
   });
 
+  it('skips malformed live records instead of inventing undefined and NaN fields', () => {
+    const good = { cap: 'c', name: 'f', mime: 'text/plain', size: 1, chunks: 1, created: 1, updated: 1 };
+    const d = {
+      good,
+      bare: { cap: 'c' },
+      nan: { ...good, size: Number.NaN },
+      negative: { ...good, chunks: -1 },
+      pinned: { ...good, pinned: [42] },
+      gone: { removed: true },
+    } as unknown as FilesDoc;
+    const v = readFilesDoc(d);
+    expect(v.live.map((f) => f.cid)).toEqual(['good']);
+    expect(v.removed).toEqual(['gone']);
+  });
+
   it('a removal on one device wins over a stale copy on another', () => {
     const base = A.change(A.init<FilesDoc>(), (x) => { upsertFileRecord(x, e(1)); });
     const phone = A.change(A.clone(base), (x) => { removeFileRecord(x, 'bafk1'); });

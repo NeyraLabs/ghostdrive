@@ -63,11 +63,15 @@ export function readFilesDoc(doc: FilesDoc): FilesView {
   const live: VaultEntry[] = [];
   const removed: string[] = [];
   for (const [cid, r] of Object.entries(doc)) {
-    if (!r || typeof r !== 'object' || typeof r.cap !== 'string') continue;
-    if (r.removed) { removed.push(cid); continue; }
+    if (!r || typeof r !== 'object') continue;
+    if (r.removed === true) { removed.push(cid); continue; }
+    if (typeof r.cap !== 'string' || typeof r.name !== 'string' || typeof r.mime !== 'string') continue;
+    if (!Number.isInteger(r.size) || r.size < 0 || !Number.isInteger(r.chunks) || r.chunks < 0) continue;
+    if (!Number.isFinite(r.created) || r.created < 0) continue;
+    if (r.pinned !== undefined && (!Array.isArray(r.pinned) || !r.pinned.every((x) => typeof x === 'string'))) continue;
     live.push({
-      cid, capString: r.cap, name: String(r.name), mime: String(r.mime), size: Number(r.size), chunks: Number(r.chunks),
-      created: Number(r.created), ...(Array.isArray(r.pinned) && r.pinned.length ? { pinned: r.pinned.map(String) } : {}),
+      cid, capString: r.cap, name: r.name, mime: r.mime, size: r.size, chunks: r.chunks,
+      created: r.created, ...(r.pinned?.length ? { pinned: [...r.pinned] } : {}),
     });
   }
   return { live, removed };
