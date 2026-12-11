@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
-import { getAddress, keccak256, parseEther, stringToHex, toHex } from 'viem';
+import { getAddress, keccak256, parseEther, stringToHex, toHex, zeroAddress } from 'viem';
 import { loadSuiteConfig } from '../scripts/lib/config.ts';
 import { deploySuite, newRecord } from '../scripts/lib/suite.ts';
 import { voiceGateProposal } from '../scripts/lib/voiceGate.ts';
@@ -147,5 +147,22 @@ describe('VoiceStake: one wallet, one voice, only with DRIVE', () => {
     await stake.write.lock([MIN], as(alice));
     await board.write.vote([1n, Choice.For], as(alice));
     assert.equal((await board.read.tallyOf([1n])).forVotes, 1);
+  });
+});
+
+describe('voice gate proposal addresses', () => {
+  it('refuses a zero board, stake, treasury or faucet instead of proposing a call to nobody', () => {
+    const base = {
+      board: getAddress(owner.account.address), stake: getAddress(alice.account.address),
+      votingPeriod: 3 * DAY, cooldown: HOUR, minVoices: 3,
+    };
+    assert.equal(voiceGateProposal(base).targets.length, 1);
+    // A zero stake would set the board's gate to address(0), turning the gate off, not on.
+    for (const extra of [
+      { board: zeroAddress },
+      { stake: zeroAddress },
+      { treasury: zeroAddress, faucet: base.stake, faucetFund: 1n },
+      { treasury: base.board, faucet: zeroAddress, faucetFund: 1n },
+    ]) assert.throws(() => voiceGateProposal({ ...base, ...extra }), /must not be the zero address/);
   });
 });
