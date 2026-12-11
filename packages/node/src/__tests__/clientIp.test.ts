@@ -12,14 +12,16 @@ describe('cloudflaredClientIp', () => {
     expect(cloudflaredClientIp(['Host', 'x', 'CF-Connecting-IP', '203.0.113.7'])).toBe('203.0.113.7');
     expect(cloudflaredClientIp(['cf-connecting-ip', ' 2001:DB8::5 '])).toBe('2001:db8::5');
     expect(cloudflaredClientIp(['cf-connecting-ip', '::ffff:198.51.100.4'])).toBe('198.51.100.4');
+    expect(cloudflaredClientIp(['cf-connecting-ip', '::ffff:c633:6404'])).toBe('198.51.100.4'); // hex spelling of the mapped address
+    expect(cloudflaredClientIp(['cf-connecting-ip', '::FFFF:198.51.100.4'])).toBe('198.51.100.4');
     expect(cloudflaredClientIp(['Host', 'x'])).toBeNull();
     expect(cloudflaredClientIp(['cf-connecting-ip', 'evil.example'])).toBeNull();
     expect(cloudflaredClientIp(['cf-connecting-ip', '203.0.113.7', 'CF-Connecting-IP', '198.51.100.1'])).toBeNull();
   });
 
   it('knows loopback', () => {
-    for (const a of ['127.0.0.1', '127.9.9.9', '::1', '::ffff:127.0.0.1']) expect(isLoopbackIp(a), a).toBe(true);
-    for (const a of ['10.0.0.1', '203.0.113.7', '::2', undefined]) expect(isLoopbackIp(a), String(a)).toBe(false);
+    for (const a of ['127.0.0.1', '127.9.9.9', '::1', '0:0:0:0:0:0:0:1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::FFFF:127.0.0.1', '0:0:0:0:0:ffff:127.0.0.1']) expect(isLoopbackIp(a), a).toBe(true);
+    for (const a of ['10.0.0.1', '203.0.113.7', '::2', '127.999.1.1', '::ffff:cb00:7109', undefined]) expect(isLoopbackIp(a), String(a)).toBe(false);
   });
 });
 
@@ -84,6 +86,8 @@ describe('the network a request counts against', () => {
     expect(networkOf('2001:db8::1:2:3:4')).toBe(networkOf('2001:0db8:0000:0000:0001:0002:0003:0004'));
     expect(networkOf('2001:db8::1:2:3:4')).not.toBe(networkOf('2001:db8:0:1::'));
     expect(networkOf('::ffff:198.51.100.4')).toBe(networkOf('198.51.100.4'));
+    expect(networkOf('::ffff:c633:6404')).toBe(networkOf('198.51.100.4'));
+    expect(networkOf('::FFFF:198.51.100.4')).toBe(networkOf('198.51.100.4'));
     expect(networkOf('198.51.100.4')).not.toBe(networkOf('198.51.100.5'));
     expect(networkOf(networkOf('2001:db8:1:2::1'))).toBe(networkOf('2001:db8:1:2::1'));
   });
