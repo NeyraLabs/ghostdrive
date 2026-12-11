@@ -69,6 +69,21 @@ describe('public relay', () => {
     await expect(probePeer('/ip4/127.0.0.1/tcp/1/ws/p2p/12D3KooWR3hZkfKBkVMG1gH5jJ4zdAhGoc63uEs2JfWzyuEe2hTQ', { timeoutMs: 3000 })).rejects.toThrow();
   });
 
+  it('`check` on a dead address leaves no unhandled rejection behind', async () => {
+    const seen: unknown[] = [];
+    const onUnhandled = (err: unknown): void => { seen.push(err); };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      // The dial is refused at once; the identify wait would only time out 300 ms later, after probePeer
+      // has already thrown, and that orphaned rejection used to crash the process then.
+      await expect(probePeer('/ip4/127.0.0.1/tcp/1/ws/p2p/12D3KooWR3hZkfKBkVMG1gH5jJ4zdAhGoc63uEs2JfWzyuEe2hTQ', { timeoutMs: 300 })).rejects.toThrow();
+      await new Promise((r) => setTimeout(r, 600));
+      expect(seen).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
   it('`init --public <host>` writes the announce list and turns mDNS off', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'gd-relay-'));
     dirs.push(dir);
