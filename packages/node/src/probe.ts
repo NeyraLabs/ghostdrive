@@ -67,6 +67,10 @@ export async function probePeer(addr: string, opts: { timeoutMs?: number } = {})
       libp2p.addEventListener('peer:identify', onIdentify);
       signal.addEventListener('abort', () => { libp2p.removeEventListener('peer:identify', onIdentify); reject(new Error(`no identify answer within ${timeoutMs} ms`)); }, { once: true });
     });
+    // If the dial fails first, nobody awaits this promise, and its timeout rejection would surface later as an
+    // unhandled rejection (crashing `check` after it already reported the dial error). Awaiting it below still
+    // sees the rejection; this only marks it handled.
+    void identified.catch(() => undefined);
     const connection = await libp2p.dial(ma, { signal });
     const id = await identified;
     const rttMs = await libp2p.services.ping.ping(connection.remotePeer, { signal });
