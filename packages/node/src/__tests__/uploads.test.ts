@@ -106,6 +106,22 @@ describe('resumable uploads', () => {
   });
 });
 
+describe('a torn completion record', () => {
+  it('does not wedge the session: status reads the part and completing again works', async () => {
+    const { writeFile } = await import('node:fs/promises');
+    const { Readable } = await import('node:stream');
+    const sessions = new UploadSessions(join(dir, 'torn-done'));
+    const s = await sessions.create({ size: 3 });
+    await sessions.append(s.id, 0, Readable.from([Buffer.from('abc')]));
+    // The daemon died writing the result, before the part was removed.
+    await writeFile(join(dir, 'torn-done', `${s.id}.done`), '{"cap":"x","ci');
+    expect((await sessions.status(s.id)).offset).toBe(3);
+    const done = await sessions.complete(s.id, node.drive);
+    expect(done.fresh).toBe(true);
+    expect((await sessions.complete(s.id, node.drive)).fresh).toBe(false);
+  });
+});
+
 describe('upload disk quota', () => {
   it('open sessions together cannot promise more than the quota or the free disk', async () => {
     const sessions = new UploadSessions(join(dir, 'quota'));
