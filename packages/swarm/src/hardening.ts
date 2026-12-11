@@ -50,16 +50,31 @@ export function redialBootstrap(
   node: { getConnections(peer?: PeerId): unknown[]; dial(addr: Multiaddr): Promise<unknown> },
   addrs: readonly string[], everyMs = 60_000,
 ): () => void {
+  const seen = new Set<string>();
   const targets = addrs.flatMap((a) => {
     try {
       const ma = multiaddr(a);
       const id = [...ma.getComponents()].reverse().find((c) => c.name === 'p2p')?.value;
-      return id ? [{ ma, peer: peerIdFromString(id) }] : [];
+      // The same address listed twice (a config list merged with the public relays) is one target:
+      // dialling it twice in one tick only earns a duplicate-connection abort.
+      if (!id || seen.has(ma.toString())) return [];
+      seen.add(ma.toString());
+      return [{ ma, peer: peerIdFromString(id) }];
     } catch { return []; }
   });
   if (targets.length === 0) return () => undefined;
+  // A dial that outlasts the interval (a relay behind a slow tunnel) must not pile a second dial to
+  // the same peer on top of the first: it is still trying, and the queue only grows.
+  const dialing = new Set<string>();
   const timer = setInterval(() => {
-    for (const t of targets) if (node.getConnections(t.peer).length === 0) void node.dial(t.ma).catch(() => undefined);
+    for (const t of targets) {
+      const key = t.ma.toString();
+      if (dialing.has(key) || node.getConnections(t.peer).length > 0) continue;
+      dialing.add(key);
+      try {
+        void node.dial(t.ma).catch(() => undefined).finally(() => dialing.delete(key));
+      } catch { dialing.delete(key); }
+    }
   }, everyMs);
   (timer as { unref?: () => void }).unref?.(); // Node: do not keep the process alive for this
   return () => clearInterval(timer);
