@@ -117,6 +117,32 @@ describe('deal lifecycle', () => {
     assert.equal(await escrow.read.owed([token.address, provider!.account.address]), 2n * (10_000n - 369n));
   });
 
+  it('a token that refuses the fee transfer cannot brick a proof or take the provider stake', async () => {
+    const vault = stranger!.account.address;
+    const escrow = await viem.deployContract('StorageEscrow', [0n, zeroAddress, vault]);
+    const trap = await viem.deployContract('TrapToken');
+    await trap.write.mint([owner!.account.address, 100_000n]);
+    await trap.write.mint([provider!.account.address, 1_000n]);
+    await trap.write.approve([escrow.address, 100_000n], { account: owner!.account });
+    await trap.write.approve([escrow.address, 1_000n], { account: provider!.account });
+    const tree = await StorageTree.build([data(40 * SEGMENT_SIZE, 43)]);
+    const c = tree.commitment();
+    await escrow.write.createDeal([provider!.account.address, trap.address, hex(c.root), BigInt(c.segmentCount), 2n, 10n, 10_000n, 50n, DEFAULT_CHALLENGES], { account: owner!.account });
+    const id = await escrow.read.dealCount();
+    await escrow.write.acceptDeal([id], { account: provider!.account });
+    await trap.write.arm([vault]); // the fee transfer now reverts
+    const proofs = await answerEpoch(tree, await beaconFor(escrow, id, 0n), id, 0n);
+    await escrow.write.submitProof([id, 0n, '0x', ...toArgs(proofs)], { account: provider!.account });
+    assert.equal(await escrow.read.proven([id, 0n]), true);
+    assert.equal(await escrow.read.owed([trap.address, provider!.account.address]), 10_000n - 369n);
+    assert.equal(await escrow.read.owed([trap.address, vault]), 369n); // fee credited, not lost
+    assert.equal(await trap.read.balanceOf([vault]), 0n);
+    await trap.write.arm([zeroAddress]);
+    await escrow.write.withdrawTo([trap.address, vault], { account: owner!.account });
+    assert.equal(await trap.read.balanceOf([vault]), 369n);
+    assert.equal(await escrow.read.owed([trap.address, vault]), 0n);
+  });
+
   it('rejects a proof made from different data', async () => {
     const { escrow, token } = await deploy();
     const real = await StorageTree.build([data(200 * SEGMENT_SIZE, 21)]);

@@ -86,8 +86,9 @@ contract StorageEscrow is ReentrancyGuard {
     /// @dev Kept outside Deal so the public `deals` getter stays within the stack limit.
     mapping(uint256 => uint64) public dealStartTime;
     /// @notice Pull payments: what each account can withdraw, per token. Settlement and closing only credit these
-    ///         balances, so a token that refuses a transfer to one party cannot stop them. The one transfer out is the
-    ///         protocol fee that `submitProof` sends to FEE_VAULT.
+    ///         balances, so a token that refuses a transfer to one party cannot stop them. The protocol fee that
+    ///         `submitProof` sends to FEE_VAULT is pushed, but a refused fee transfer only credits the fee here:
+    ///         it must not revert the proof (that would fail an honest provider's deal and take its stake).
     mapping(IERC20 => mapping(address => uint256)) public owed;
     /// @notice Deals a provider has accepted that are not yet Failed or Closed (read by ProviderRegistry).
     mapping(address => uint256) public openDeals;
@@ -246,7 +247,13 @@ contract StorageEscrow is ReentrancyGuard {
         _credit(d.token, d.provider, uint256(d.pricePerEpoch) - fee);
         if (fee > 0) {
             emit ProtocolFee(id, epoch, fee);
-            d.token.safeTransfer(FEE_VAULT, fee);
+            // A token that refuses the fee transfer (blacklist, hostile issuer) must not brick the proof:
+            // credit the fee as owed instead, payable later through withdrawTo once transfers work again.
+            try d.token.transfer(FEE_VAULT, fee) returns (bool ok) {
+                if (!ok) _credit(d.token, FEE_VAULT, fee);
+            } catch {
+                _credit(d.token, FEE_VAULT, fee);
+            }
         }
     }
 
@@ -312,11 +319,21 @@ contract StorageEscrow is ReentrancyGuard {
 
     /// @notice Pays the caller everything this escrow owes it in `token`.
     function withdraw(IERC20 token) external nonReentrant {
-        uint256 amount = owed[token][msg.sender];
+        _withdraw(token, msg.sender);
+    }
+
+    /// @notice Pays `account` everything this escrow owes it in `token`. Anyone may call it: the money can only
+    ///         go to the account it is owed to, and some recipients (the fee vault) cannot call `withdraw` themselves.
+    function withdrawTo(IERC20 token, address account) external nonReentrant {
+        _withdraw(token, account);
+    }
+
+    function _withdraw(IERC20 token, address account) private {
+        uint256 amount = owed[token][account];
         if (amount == 0) revert NothingOwed();
-        owed[token][msg.sender] = 0;
-        emit Withdrawn(address(token), msg.sender, amount);
-        token.safeTransfer(msg.sender, amount);
+        owed[token][account] = 0;
+        emit Withdrawn(address(token), account, amount);
+        token.safeTransfer(account, amount);
     }
 
     function _credit(IERC20 token, address account, uint256 amount) private {
