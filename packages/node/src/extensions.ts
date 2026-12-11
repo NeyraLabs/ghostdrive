@@ -115,6 +115,16 @@ export async function runDaemonHooks(at: DaemonPoint, ctx: DaemonContext): Promi
   return stops;
 }
 
+/**
+ * Stops the retrieval prober at daemon shutdown, before the other stops: its probe, publish and collect
+ * loops must not start (or commit) while the pulse, the faucet, the storage broker and the node are
+ * stopping, and a probe finishing then must not hand a shard to the keeper. Null when probes are off or
+ * no file is stored.
+ */
+export function stopDaemonProber(prober: { stop(): void } | null): void {
+  prober?.stop();
+}
+
 // ── Local API ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface ApiContext {
