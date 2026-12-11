@@ -198,6 +198,18 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('call reports a fetch that resolves to a non-Response as a GhostdriveError, not a TypeError', async () => {
+    for (const bad of [null, undefined, 'ok', 42, {}, { ok: true }, { ok: false, status: 500 }, { ok: 'yes', status: 200, json: async () => ({}) }]) {
+      const broken = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => bad) as typeof fetch });
+      await expect(broken.call('GET', '/v1/status')).rejects.toBeInstanceOf(GhostdriveError);
+      await expect(broken.call('GET', '/v1/status')).rejects.toThrow(/did not return a Response/);
+    }
+    const good = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => new Response('{"a":1}', { headers: { 'content-type': 'application/json' } })) as typeof fetch });
+    await expect(good.json('GET', '/v1/status')).resolves.toEqual({ a: 1 });
+    const refused = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => new Response('{"error":"nope"}', { status: 403 })) as typeof fetch });
+    await expect(refused.call('GET', '/v1/status')).rejects.toMatchObject({ message: 'nope', status: 403 });
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
