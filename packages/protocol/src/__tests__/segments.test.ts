@@ -95,3 +95,19 @@ describe('segments', () => {
     expect(() => compactionPlan([], 0)).toThrow(SegmentError);
   });
 });
+
+describe('readSegmentBlock copy', () => {
+  it('returns a copy: neither the segment nor the block can mutate the other after verification', async () => {
+    const x = await block(21, 1000);
+    const b = new SegmentBuilder();
+    b.add(x.cid, x.bytes);
+    const seg = await b.build();
+    const entry = seg.entries[0]!;
+    const got = await readSegmentBlock(entry, seg.bytes);
+    expect(got).toEqual(x.bytes);
+    seg.bytes[entry.offset] = (seg.bytes[entry.offset]! + 1) & 0xff;
+    expect(got).toEqual(x.bytes);
+    got[0] = (got[0]! + 1) & 0xff;
+    expect(seg.bytes[entry.offset]).toBe((x.bytes[0]! + 1) & 0xff);
+  });
+});

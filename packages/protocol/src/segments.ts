@@ -182,7 +182,8 @@ export async function readSegmentBlock(e: SegmentEntry, bytes: Uint8Array, range
   const block = rangeOnly ? bytes : bytes.subarray(e.offset, e.offset + e.length);
   if (block.length !== e.length) throw new SegmentError(`expected ${e.length} bytes for ${e.cid}, got ${block.length}`);
   if (!(await verifyBlock(block, e.cid))) throw new SegmentError(`block ${e.cid} does not match its CID`);
-  return block;
+  // a copy: the verified block must not change when the segment does, nor corrupt it when written to
+  return block.slice();
 }
 
 /**
