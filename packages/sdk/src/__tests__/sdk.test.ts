@@ -198,6 +198,25 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('connectLocal expands a ~/ repository path', async () => {
+    const home = join(dir, 'tilde-home');
+    const repo = join(home, 'repo');
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(repo, { recursive: true });
+    await writeFile(join(repo, 'api.token'), `${TOKEN}\n`);
+    await writeFile(join(repo, 'config.json'), JSON.stringify({ apiHost: '127.0.0.1', apiPort: port }));
+    const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+    try {
+      const local = await connectLocal({ repo: '~/repo', withoutKeys: true });
+      expect((await local.status()).peerId).toBe(node.peerId);
+    } finally {
+      if (before.HOME === undefined) delete process.env.HOME; else process.env.HOME = before.HOME;
+      if (before.USERPROFILE === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = before.USERPROFILE;
+    }
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
