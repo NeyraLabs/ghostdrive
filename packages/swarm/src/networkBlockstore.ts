@@ -508,9 +508,13 @@ export class NetworkBlockstore implements Blockstore {
   private async fromDht(w: Waiter): Promise<void> {
     try {
       const providers: PeerId[] = [];
+      const seen = new Set<string>();
       const signal = AbortSignal.timeout(Math.max(1000, w.deadline - Date.now()));
       for await (const prov of this.node.contentRouting.findProviders(CID.parse(w.cid), { signal })) {
-        if (prov.id.equals(this.node.peerId) || w.tried.has(prov.id.toString())) continue;
+        // The DHT can name one provider more than once: a repeat must not spend a fanout slot, or be asked twice,
+        // while another provider further down the list is never reached.
+        if (prov.id.equals(this.node.peerId) || w.tried.has(prov.id.toString()) || seen.has(prov.id.toString())) continue;
+        seen.add(prov.id.toString());
         if (prov.multiaddrs.length > 0) await this.node.peerStore.merge(prov.id, { multiaddrs: prov.multiaddrs }).catch(() => undefined);
         providers.push(prov.id);
         if (providers.length >= this.fanout) break;
