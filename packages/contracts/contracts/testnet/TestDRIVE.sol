@@ -21,7 +21,9 @@ contract TestDRIVE is ERC20, ERC20Permit, ERC20Votes {
     error NotATestnet();
 
     constructor(address genesis) ERC20(NAME, "tDRIVE") ERC20Permit(NAME) {
-        if (genesis == address(0)) revert ZeroAddress();
+        // Itself as genesis would trap the whole supply: the token has no function that can move
+        // its own balance, so nothing could ever be distributed.
+        if (genesis == address(0) || genesis == address(this)) revert ZeroAddress();
         if (block.chainid == 1 || block.chainid == 8453) revert NotATestnet();
         _mint(genesis, SUPPLY);
     }
