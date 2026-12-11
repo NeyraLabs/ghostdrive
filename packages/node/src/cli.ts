@@ -670,7 +670,8 @@ providerCmd.command('offers')
     else {
       const tokens = (o.token ?? []).filter((t) => /^0x[0-9a-fA-F]{40}$/.test(t));
       if (tokens.length === 0) throw new Error('name at least one settlement token with --token <address>');
-      cfg.offers = { minPricePerGiBEpoch: String(BigInt(o.minPrice)), maxStake: String(BigInt(o.maxStake)), tokens };
+      const { offerLimit } = await import('./offers.js');
+      cfg.offers = { minPricePerGiBEpoch: offerLimit('--min-price', o.minPrice), maxStake: offerLimit('--max-stake', o.maxStake), tokens };
     }
     await writeProviderConfig(repo, cfg);
     print(o.off ? 'offers off' : `accepting offers at ≥ ${cfg.offers!.minPricePerGiBEpoch} per GiB per epoch, stake ≤ ${cfg.offers!.maxStake} (restart the daemon)`);

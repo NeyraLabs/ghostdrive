@@ -206,6 +206,13 @@ const ERC20_ABI = [
 const STATUS_OPEN = 0;
 const STATUS_ACTIVE = 1;
 
+/** A `provider offers` limit as stored in provider.json: token units are a whole number, never negative — a negative
+ * minimum price is a floor every offer clears, and a negative stake cap refuses every deal. */
+export function offerLimit(flag: string, value: string): string {
+  if (!/^\d+$/.test(value)) throw new Error(`${flag} is a whole number of token units, 0 or more`);
+  return String(BigInt(value));
+}
+
 export interface DealIntakeOptions {
   readonly node: Libp2p;
   readonly service: ProviderService;
