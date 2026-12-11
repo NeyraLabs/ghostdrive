@@ -198,6 +198,17 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('files.add refuses content that is not text or bytes instead of storing an empty or "[object Object]" file', async () => {
+    const seen: { url: string; body: unknown }[] = [];
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async (input: RequestInfo | URL, init?: RequestInit) => { seen.push({ url: String(input), body: init?.body }); return new Response('{"cap":"c","cid":"i","size":2}'); }) as typeof fetch });
+    await expect(fake.files.add('a.txt', null as never)).rejects.toThrow(/content must be/);
+    await expect(fake.files.add('a.txt', undefined as never)).rejects.toThrow(/content must be/);
+    await expect(fake.files.add('a.txt', { a: 1 } as never)).rejects.toThrow(/content must be/);
+    expect(seen).toEqual([]);
+    await fake.files.add('a.bin', new Uint8Array([1, 2]).buffer as never);
+    expect([...(seen[0]!.body as Uint8Array)]).toEqual([1, 2]);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
