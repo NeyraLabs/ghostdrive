@@ -217,10 +217,20 @@ export class Ghostdrive {
     if (!query.trim()) throw new GhostdriveError('a query is required');
     const k = Math.min(50, Math.max(1, opts.k ?? 8));
     try {
-      const r = await this.json<{ hits: { score: number; kind: string; ref: string; title: string; text: string; updated?: number; group?: { id: string; name: string } }[] }>(
+      const r = await this.json<{ hits?: unknown } | null>(
         'POST', '/v1/search', { query, k, ...(opts.minScore !== undefined ? { minScore: opts.minScore } : {}) },
       );
-      return { query, source: 'semantic', hits: r.hits.map((h) => ({ score: h.score, kind: h.kind, ref: h.ref, title: h.title, text: h.text, ...(h.updated !== undefined ? { updated: h.updated } : {}), ...(h.group ? { group: h.group } : {}) })) };
+      // A success body whose hits are not hits (missing, an object, a hit without its text) used to crash on
+      // .map as a bare TypeError, or resolve with undefined passages presented as what the vault knows.
+      const hits = r && typeof r === 'object' && !Array.isArray(r) ? r.hits : undefined;
+      if (!Array.isArray(hits) || hits.some((h) => !h || typeof h !== 'object'
+        || typeof h.score !== 'number' || !Number.isFinite(h.score)
+        || typeof h.kind !== 'string' || typeof h.ref !== 'string' || typeof h.title !== 'string' || typeof h.text !== 'string'
+        || (h.updated !== undefined && (typeof h.updated !== 'number' || !Number.isFinite(h.updated)))
+        || (h.group !== undefined && (!h.group || typeof h.group !== 'object' || typeof h.group.id !== 'string' || typeof h.group.name !== 'string')))) {
+        throw new GhostdriveError(`the Ghostdrive node at ${this.base} answered POST /v1/search with malformed recall hits (not an array of scored passages)`);
+      }
+      return { query, source: 'semantic', hits: hits.map((h) => ({ score: h.score, kind: h.kind, ref: h.ref, title: h.title, text: h.text, ...(h.updated !== undefined ? { updated: h.updated } : {}), ...(h.group ? { group: h.group } : {}) })) };
     } catch (err) {
       if (!(err instanceof GhostdriveError) || err.status !== 503) throw err;
     }
