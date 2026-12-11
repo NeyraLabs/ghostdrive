@@ -198,6 +198,15 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('messages.send refuses a malformed success response instead of returning an undefined id', async () => {
+    const bodies = ['null', '{}', '{"ok":true,"state":"pending"}', '{"ok":true,"id":"m1","state":42}',
+      '{"ok":true,"id":"m1","state":"pending","detail":42}', '{"ok":true,"id":"m1","state":"pending"}'];
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, keys: await KeyRing.fromRootMaterial(vaultRoot), fetch: (async () => new Response(bodies.shift())) as typeof fetch });
+    const her = await gd.identity();
+    for (let i = 0; i < 5; i++) await expect(remote.messages.send(her.ghostId, 'hi', { boxKey: her.boxKey })).rejects.toThrow(/malformed send response/);
+    await expect(remote.messages.send(her.ghostId, 'hi', { boxKey: her.boxKey })).resolves.toEqual({ id: 'm1', state: 'pending' });
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

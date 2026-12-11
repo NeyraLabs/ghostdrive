@@ -301,8 +301,15 @@ export class Messages {
     }
     const body: Omit<MessageBody, 'boxKey'> = { text, at: Date.now(), ...(opts.cap ? { cap: opts.cap } : {}) };
     const envelope = await sealMessage(identity, mailbox, { ghostId: to, boxKey }, body);
-    const r = await this.gd.json<{ ok: true; id: string; state: string; detail?: string }>('POST', '/v1/send', { envelope, at: Date.now() });
-    return { id: r.id, state: r.state, ...(r.detail ? { detail: r.detail } : {}) };
+    const r = await this.gd.json<{ ok?: unknown; id?: unknown; state?: unknown; detail?: unknown } | null>('POST', '/v1/send', { envelope, at: Date.now() });
+    // A success body without the queued message's id and state (null, {}) used to crash on r.id as a bare
+    // TypeError, or resolve with an undefined id the caller cannot track the delivery by.
+    if (!r || typeof r !== 'object' || Array.isArray(r) || typeof r.id !== 'string' || !r.id.trim()
+      || typeof r.state !== 'string' || !r.state.trim()
+      || (r.detail !== undefined && typeof r.detail !== 'string')) {
+      throw new GhostdriveError('the Ghostdrive node answered POST /v1/send with a malformed send response (no id/state of the promised shapes)');
+    }
+    return { id: r.id, state: r.state, ...(typeof r.detail === 'string' && r.detail ? { detail: r.detail } : {}) };
   }
 
   /** Messages received for this node's Ghost ID, opened here. Ones that cannot be opened are skipped. */
