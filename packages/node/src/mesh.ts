@@ -76,7 +76,8 @@ const dec = <T>(schema: z.ZodType<T>, b: { subarray(): Uint8Array }): T => schem
 export class Mesh {
   /** Connections that passed the proof, by connection id. */
   private readonly trusted = new Map<string, { peer: string; epoch: number; at: number }>();
-  private readonly servers: Server[] = [];
+  /** Tunnel listeners by tunnel name, so listening again under a name replaces its old listener. */
+  private readonly servers = new Map<string, Server>();
   private readonly log: (line: string) => void;
   private readonly onClose = (e: CustomEvent<Connection>): void => { this.trusted.delete(e.detail.id); };
 
@@ -94,7 +95,8 @@ export class Mesh {
     this.o.libp2p.removeEventListener('connection:close', this.onClose);
     await this.o.libp2p.unhandle(MESH_AUTH_PROTOCOL).catch(() => undefined);
     await this.o.libp2p.unhandle(TUNNEL_PROTOCOL).catch(() => undefined);
-    for (const s of this.servers.splice(0)) s.close();
+    for (const s of this.servers.values()) s.close();
+    this.servers.clear();
   }
 
   /** True when this connection's other end proved it is one of the vault's devices. */
@@ -258,18 +260,38 @@ export class Mesh {
     }
   }
 
-  /** Listens on 127.0.0.1:`local`; every connection there becomes a tunnel to `name` on the remote device. */
+  /**
+   * Listens on 127.0.0.1:`local`; every connection there becomes a tunnel to `name` on the remote device.
+   * Listening again under a name that already has a tunnel replaces that tunnel: the old listener is
+   * closed (so repointing a tunnel at another device, or moving it to another local port, does not leave
+   * the old port forwarding, and reusing its own port does not fail with EADDRINUSE against itself).
+   */
   async listen(spec: TunnelSpec, target: PeerId | Multiaddr): Promise<Server> {
-    // half-open: a client that has sent everything and closed its side still gets the whole answer
-    const server = createServer({ allowHalfOpen: true }, (socket) => {
-      void this.tunnel(target, spec.name).then((stream) => pipe(stream, socket), (err: unknown) => {
-        this.log(`mesh: tunnel ${spec.name}: ${err instanceof Error ? err.message : String(err)}`);
-        socket.destroy();
+    const open = async (): Promise<Server> => {
+      // half-open: a client that has sent everything and closed its side still gets the whole answer
+      const server = createServer({ allowHalfOpen: true }, (socket) => {
+        void this.tunnel(target, spec.name).then((stream) => pipe(stream, socket), (err: unknown) => {
+          this.log(`mesh: tunnel ${spec.name}: ${err instanceof Error ? err.message : String(err)}`);
+          socket.destroy();
+        });
       });
-    });
-    server.listen(spec.local, '127.0.0.1');
-    await once(server, 'listening');
-    this.servers.push(server);
+      server.listen(spec.local, '127.0.0.1');
+      await once(server, 'listening');
+      return server;
+    };
+    const previous = this.servers.get(spec.name);
+    let server: Server;
+    try {
+      server = await open();
+    } catch (err) {
+      // The port is this tunnel's own old listener: close it and bind again. Any other failure
+      // (another program holds the port) leaves the running tunnel as it was.
+      if (!previous || (err as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw err;
+      previous.close();
+      server = await open();
+    }
+    if (previous && previous.listening) previous.close();
+    this.servers.set(spec.name, server);
     return server;
   }
 }
