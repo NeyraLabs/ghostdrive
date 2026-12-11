@@ -21,6 +21,12 @@ describe('what a page may dial (a page’s connect-src)', () => {
     }
   });
 
+  it('judges the transport after the port, not a host named ws or wss', () => {
+    expect(pageMayDial(`/dns4/wss/tcp/443/ws${P}`)).toBe(false);
+    expect(pageMayDial(`/dns4/ws/tcp/443/wss${P}`)).toBe(true);
+    expect(pageMayDial(`/dns4/ws/tcp/443/tls/ws${P}`)).toBe(true);
+  });
+
   it('judges a relayed WebRTC address by its relay hop', () => {
     expect(pageMayDial(`/dns4/relay.ghostdrive.com/tcp/443/wss${P}/p2p-circuit/webrtc/p2p/12D3KooWOther`)).toBe(true);
     expect(pageMayDial(`/ip4/100.64.0.11/tcp/4370/ws${P}/p2p-circuit/webrtc/p2p/12D3KooWOther`)).toBe(false);
