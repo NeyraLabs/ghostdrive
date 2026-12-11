@@ -28,6 +28,7 @@ export class GatewayBlockstore implements Blockstore {
   constructor(options: GatewayOptions = {}) {
     this.gateways = options.gateways ?? DEFAULT_GATEWAYS;
     this.timeoutMs = options.timeoutMs ?? 15_000;
+    if (!Number.isInteger(this.timeoutMs) || this.timeoutMs < 0 || this.timeoutMs > 4_294_967_295) throw new RangeError('gateway timeoutMs must be an integer from 0 to 4294967295');
     this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
   }
 
