@@ -163,6 +163,11 @@ export async function shardRoots(publicClient: PublicClient, escrow: Address, se
 
 /** Funds the vault budget and writes the ticket's body; the daemon signs it and hands it to the delegates. */
 export async function openRepair(o: OpenRepairOptions): Promise<SetRepair> {
+  // Refuse a malformed or zero extra delegate before anything is sent: the token approve lands
+  // first, and only then does encoding the vault `open` throw on a bad address (or the vault
+  // revert BadParams on the zero address), leaving a dangling allowance and no budget.
+  const usableDelegate = (a: string): boolean => /^0x[0-9a-fA-F]{40}$/.test(a) && !/^0x0{40}$/i.test(a);
+  for (const a of o.extraDelegates ?? []) if (!usableDelegate(a)) throw new Error(`repair delegate is not a usable address: ${a}`);
   const { publicClient, walletClient, set } = o;
   const shards = await shardRoots(publicClient, o.escrow, set);
   const rootsHash = await repairRootsHash(shards);
@@ -173,6 +178,7 @@ export async function openRepair(o: OpenRepairOptions): Promise<SetRepair> {
   const expiresAt = o.expiresAt ?? Math.floor(Date.now() / 1000) + Number(epochs * epochBlocks) + 7 * 86_400;
   const delegates = [...new Set([...shards.flatMap((s) => (s.provider ? [s.provider] : [])), ...(o.extraDelegates ?? []).map(lower)])].slice(0, 16);
   if (delegates.length === 0) throw new Error('no delegates: the pin has no providers yet and none were named');
+  for (const a of delegates) if (!usableDelegate(a)) throw new Error(`repair delegate is not a usable address: ${a}`);
   const sid = vaultSetId(o.setId);
   await o.send(() => walletClient.writeContract({ address: token, abi: ERC20_ABI, functionName: 'approve', args: [o.vault, amount], chain: walletClient.chain }));
   await o.send(() => walletClient.writeContract({
