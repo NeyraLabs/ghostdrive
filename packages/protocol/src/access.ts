@@ -47,5 +47,7 @@ export function recordOpen(d: AccessDoc, o: AccessOpen): void {
 
 /** Openings by other devices after `seenAt`: what this device should tell its person about. */
 export function alertsFor(opens: readonly AccessOpen[], me: string, seenAt: number): AccessOpen[] {
-  return opens.filter((o) => o.deviceId !== me && o.at > seenAt);
+  // a corrupt seen-at mark (NaN, Infinity) must not silence the journal: alert on every other device instead
+  const since = Number.isFinite(seenAt) ? seenAt : Number.NEGATIVE_INFINITY;
+  return opens.filter((o) => o.deviceId !== me && o.at > since);
 }
