@@ -189,6 +189,12 @@ export class Ghostdrive {
     } catch (err) {
       throw new GhostdriveError(`cannot reach the Ghostdrive node at ${this.base}; start it with \`ghostdrive daemon\` (${err instanceof Error ? err.message : String(err)})`);
     }
+    // A custom fetch that resolves to something that is not a Response (null, a parsed body, a hand-rolled
+    // { ok: true }) used to crash on res.ok or res.json as a bare TypeError, or be handed back to the
+    // caller as if it were the node's answer. Name the broken fetch instead.
+    if (!res || typeof res !== 'object' || typeof res.ok !== 'boolean' || !Number.isFinite(res.status) || typeof res.json !== 'function') {
+      throw new GhostdriveError('the fetch given to Ghostdrive did not return a Response; a custom fetch must resolve to a Response, like the global fetch');
+    }
     if (!res.ok) {
       const parsed = (await res.json().catch(() => ({}))) as { error?: string };
       throw new GhostdriveError(parsed.error ?? `HTTP ${res.status}`, res.status);
