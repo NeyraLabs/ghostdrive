@@ -221,3 +221,20 @@ describe('RegistryAnchor needs the committee and bounds the count', () => {
     assert.equal(await a.read.latestCount(), 5n);
   });
 });
+
+describe('unpause does not resurrect an elapsed challenge window', () => {
+  it('pausing after finalAt and unpausing later leaves the root finalizable and unvetoable', async () => {
+    const { vault } = await vaultWith();
+    const root = keccak256('0x05');
+    await vault.write.propose([1n, root, 0n, Z, FOREVER, await signRoot(vault, [e1, e2], 1n, root, 0n)]);
+    await networkHelpers.time.increase(2n * DAY); // the one-day challenge window has fully elapsed
+    await vault.write.pause({ account: guardian!.account });
+    await networkHelpers.time.increase(30n * DAY);
+    await vault.write.unpause();
+    // Before the fix unpause pushed finalAt ~30 days into the future, so the guardian could veto a
+    // root whose window had already passed and finalization was delayed by the whole pause.
+    await assert.rejects(vault.write.veto({ account: guardian!.account }), /NothingPending/);
+    await vault.write.finalize();
+    assert.equal((await vault.read.current())[0], root);
+  });
+});
