@@ -123,6 +123,12 @@ export interface Repo {
   readonly secretStore: StoreKind;
 }
 
+/** Reads config.json; a UTF-8 BOM (a Windows editor saving the file) is not part of the JSON. */
+async function readConfig(path: string): Promise<NodeConfig> {
+  const text = await readFile(join(path, 'config.json'), 'utf8');
+  return parseConfig(JSON.parse(text.replace(/^\uFEFF/, '')) as unknown);
+}
+
 /** config.json can hold API keys and tokens: owner-only, like the secret. */
 async function writeConfig(path: string, config: NodeConfig): Promise<void> {
   await writeFile(join(path, 'config.json'), JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
@@ -162,7 +168,7 @@ export async function initRepo(path: string = DEFAULT_REPO, overrides: Partial<N
 export async function replaceVaultRoot(path: string, vaultRoot: Uint8Array): Promise<void> {
   if (!isInitialized(path)) throw new Error(`no repository at ${path} — run \`ghostdrive init --restore\``);
   if (vaultRoot.length !== 32) throw new Error('vault root must be 32 bytes');
-  const config = parseConfig(JSON.parse(await readFile(join(path, 'config.json'), 'utf8')) as unknown);
+  const config = await readConfig(path);
   if (config.storageOnly) throw new Error('this is a storage-only node: it never holds your vault');
   const { secret } = await readSecret(path);
   secret.set(vaultRoot, 32);
@@ -174,8 +180,7 @@ export async function openRepo(path: string = DEFAULT_REPO): Promise<Repo> {
   if (!isInitialized(path)) throw new Error(`no repository at ${path} — run \`ghostdrive init\``);
   await chmod(join(path, 'secret.key'), 0o600).catch(() => undefined);
   await chmod(join(path, 'config.json'), 0o600).catch(() => undefined);
-  const raw = JSON.parse(await readFile(join(path, 'config.json'), 'utf8')) as unknown;
-  const config = parseConfig(raw);
+  const config = await readConfig(path);
   const { secret, store } = await readSecret(path, { storageOnly: config.storageOnly });
   const repo: Repo = {
     path,
@@ -192,7 +197,7 @@ export async function openRepo(path: string = DEFAULT_REPO): Promise<Repo> {
 /** Updates config.json, keeping every other setting. */
 export async function setConfig(path: string, patch: Partial<NodeConfig>): Promise<NodeConfig> {
   if (!isInitialized(path)) throw new Error(`no repository at ${path} — run \`ghostdrive init\``);
-  const current = parseConfig(JSON.parse(await readFile(join(path, 'config.json'), 'utf8')) as unknown);
+  const current = await readConfig(path);
   const next = parseConfig({ ...current, ...patch });
   if (next.storageOnly && next.backup) throw new Error('a storage-only node does not keep a backup of your vault');
   await writeConfig(path, next);
