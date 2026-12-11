@@ -64,7 +64,8 @@ contract Genesis {
         uint256 n = _amounts.length;
         if (vaults.length != n) revert BadRecipients();
         for (uint256 i = 0; i < n; i++) {
-            if (vaults[i] == address(0) || vaults[i] == address(this)) revert BadRecipients();
+            // the token contract itself is no vault either: the row would sit there with no way back, done for good
+            if (vaults[i] == address(0) || vaults[i] == address(this) || vaults[i] == address(token_)) revert BadRecipients();
             for (uint256 j = 0; j < i; j++) if (vaults[j] == vaults[i]) revert BadRecipients();
         }
         uint256 balance = token_.balanceOf(address(this));
