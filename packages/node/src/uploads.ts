@@ -75,6 +75,9 @@ export class UploadSessions {
   async create(input: Record<string, unknown>): Promise<UploadMeta & { offset: number }> {
     const size = Number(input.size);
     if (!Number.isSafeInteger(size) || size < 0 || size > MAX_SESSION_BYTES) throw new UploadError(400, `"size" must be 0..${MAX_SESSION_BYTES}`);
+    if (input.policy !== undefined && input.policy !== 'convergent' && input.policy !== 'random') {
+      throw new UploadError(400, '"policy" must be "convergent" or "random"');
+    }
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
     await this.sweep();
     const open = (await readdir(this.dir)).filter((f) => f.endsWith('.part')).length;
