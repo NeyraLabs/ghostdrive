@@ -28,20 +28,29 @@ const record = parse<DeploymentRecord>(readFileSync(recordFile, 'utf8'));
 const submit = process.env.SUBMIT === '1';
 const now = BigInt((await publicClient.getBlock()).timestamp);
 let due = 0;
+let failures = 0;
 
 for (const key of VAULTS) {
-  const entry = record.contracts[key];
-  if (!entry) continue;
-  const vault = await viem.getContractAt('MiningVault', getAddress(entry.address));
-  const [, , , epoch, finalAt] = await vault.read.pending();
-  const paused = await vault.read.paused();
-  const label = `${networkName} ${key} ${entry.address}`;
-  if (finalAt === 0n) { console.log(`${label}: no pending root`); continue; }
-  if (paused) { console.log(`${label}: epoch ${epoch} pending, vault paused (clock stopped)`); continue; }
-  if (now < finalAt) { console.log(`${label}: epoch ${epoch} final in ${finalAt - now} s`); continue; }
-  due++;
-  if (!submit) { console.log(`${label}: epoch ${epoch} is due; dry run (SUBMIT=1 sends finalize())`); continue; }
-  const hash = await vault.write.finalize();
-  await publicClient.waitForTransactionReceipt({ hash });
-  console.log(`${label}: epoch ${epoch} finalized in ${hash}`);
+  // One vault failing (an RPC error, a finalize that reverts on send) must not stop the other vault from being
+  // checked and finalized on this run; the failure is reported and the exit code says the run was not clean.
+  try {
+    const entry = record.contracts[key];
+    if (!entry) continue;
+    const vault = await viem.getContractAt('MiningVault', getAddress(entry.address));
+    const [, , , epoch, finalAt] = await vault.read.pending();
+    const paused = await vault.read.paused();
+    const label = `${networkName} ${key} ${entry.address}`;
+    if (finalAt === 0n) { console.log(`${label}: no pending root`); continue; }
+    if (paused) { console.log(`${label}: epoch ${epoch} pending, vault paused (clock stopped)`); continue; }
+    if (now < finalAt) { console.log(`${label}: epoch ${epoch} final in ${finalAt - now} s`); continue; }
+    due++;
+    if (!submit) { console.log(`${label}: epoch ${epoch} is due; dry run (SUBMIT=1 sends finalize())`); continue; }
+    const hash = await vault.write.finalize();
+    await publicClient.waitForTransactionReceipt({ hash });
+    console.log(`${label}: epoch ${epoch} finalized in ${hash}`);
+  } catch (err) {
+    failures++;
+    console.error(`${networkName} ${key}: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
+if (failures > 0) process.exit(1);
