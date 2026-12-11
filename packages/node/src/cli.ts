@@ -593,14 +593,17 @@ program.command('erasure <cap>')
 program.command('prove <cap>').description('answer a StorageEscrow epoch: segments + paths for submitProof')
   .requiredOption('--deal <id>', 'deal id')
   .requiredOption('--epoch <n>', 'epoch number')
-  .requiredOption('--beacon <hex>', 'hash of the block that starts the epoch (0x…), used when the escrow has no drand; with --drand-round the beacon is the hash of the round\'s signature and this value is ignored')
+  .option('--beacon <hex>', 'hash of the block that starts the epoch (0x…), used when the escrow has no drand; not needed with --drand-round, where the beacon is the hash of the round\'s signature')
   .option('--challenges <n>', 'challenges per epoch set in the deal (StorageEscrow.deals(id).challenges)', '32')
   .option('--drand-round <n>', 'drand round when the escrow uses drand (StorageEscrow.beaconRound(id, epoch))')
-  .action(async (cap: string, o: { deal: string; epoch: string; beacon: string; challenges: string; drandRound?: string }) => {
+  .action(async (cap: string, o: { deal: string; epoch: string; beacon?: string; challenges: string; drandRound?: string }) => {
+    if (!o.drandRound && !o.beacon) throw new Error('--beacon is needed without --drand-round (the hash of the block that starts the epoch)');
     const { answerEpoch, fetchDrandSignature, fromHex, mixBeacon, toHex } = await import('@ghostdrive/protocol');
     const tree = await storageTreeFor(cap);
     const drandSig = o.drandRound ? await fetchDrandSignature(BigInt(o.drandRound)) : new Uint8Array(0);
-    const beacon = await mixBeacon(fromHex(o.beacon), drandSig);
+    // With drand the block hash plays no part (mixBeacon hashes the signature alone), so a
+    // placeholder --beacon is not parsed; without it, the named block hash is the beacon.
+    const beacon = await mixBeacon(o.drandRound ? new Uint8Array(32) : fromHex(o.beacon as string), drandSig);
     const proofs = await answerEpoch(tree, beacon, BigInt(o.deal), BigInt(o.epoch), Number(o.challenges));
     print({
       deal: o.deal, epoch: o.epoch, drandSignature: `0x${toHex(drandSig)}`,
