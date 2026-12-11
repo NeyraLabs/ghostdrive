@@ -193,11 +193,19 @@ export class InboundRateLimiter {
   /** Records one attempt from `key`; true when it must be refused. */
   hit(key: string): boolean {
     const t = this.now();
-    const recent = (this.hits.get(key) ?? []).filter((x) => t - x < 1000);
+    const have = this.hits.get(key);
+    const recent = (have ?? []).filter((x) => t - x < 1000);
+    if (!have && this.hits.size >= 4096) {
+      // Bound the map before a fresh key joins it, not after: relayed peer ids are cheap to mint, so a flood
+      // of them grew the map without limit, and the prune scan after every insert made each hit walk the
+      // whole map (quadratic CPU in the gater that is meant to stop floods). Drop only expired entries; if
+      // every slot is still live, refuse the new key instead of forgetting a live one's count.
+      for (const [k, v] of this.hits) if (v.every((x) => t - x >= 1000)) this.hits.delete(k);
+      if (this.hits.size >= 4096) { this.refused += 1; return true; }
+    }
     if (recent.length >= this.perSecond) { this.hits.set(key, recent); this.refused += 1; return true; }
     recent.push(t);
     this.hits.set(key, recent);
-    if (this.hits.size > 4096) for (const [k, v] of this.hits) if (v.every((x) => t - x >= 1000)) this.hits.delete(k);
     return false;
   }
 
