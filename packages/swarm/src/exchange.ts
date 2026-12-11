@@ -131,15 +131,25 @@ export class BlockExchange {
   }
 
   async start(): Promise<void> {
-    if (this.protocols.includes(BLOCK_PROTOCOL)) {
-      await this.node.handle(BLOCK_PROTOCOL, (stream, connection) => {
-        void this.serveOne(stream, connection.remotePeer.toString());
-      }, { maxInboundStreams: 256, runOnLimitedConnection: true });
-    }
-    if (this.protocols.includes(BLOCK_PROTOCOL_V11)) {
-      await this.node.handle(BLOCK_PROTOCOL_V11, (stream, connection) => {
-        void this.serveMany(stream, connection.remotePeer.toString());
-      }, { maxInboundStreams: 64, runOnLimitedConnection: true });
+    const handled: string[] = [];
+    try {
+      if (this.protocols.includes(BLOCK_PROTOCOL)) {
+        await this.node.handle(BLOCK_PROTOCOL, (stream, connection) => {
+          void this.serveOne(stream, connection.remotePeer.toString());
+        }, { maxInboundStreams: 256, runOnLimitedConnection: true });
+        handled.push(BLOCK_PROTOCOL);
+      }
+      if (this.protocols.includes(BLOCK_PROTOCOL_V11)) {
+        await this.node.handle(BLOCK_PROTOCOL_V11, (stream, connection) => {
+          void this.serveMany(stream, connection.remotePeer.toString());
+        }, { maxInboundStreams: 64, runOnLimitedConnection: true });
+        handled.push(BLOCK_PROTOCOL_V11);
+      }
+    } catch (err) {
+      // A half-started exchange must not keep serving the protocol that did register, unseen by
+      // the caller that was told start failed, and a retry must not trip over its own leftover.
+      for (const p of handled) await this.node.unhandle(p).catch(() => undefined);
+      throw err;
     }
   }
 
