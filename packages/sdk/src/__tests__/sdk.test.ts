@@ -198,6 +198,16 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('remember and recall refuse a non-string title, text or query instead of crashing on trim', async () => {
+    let calls = 0;
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => { calls++; return new Response('{}'); }) as typeof fetch });
+    await expect(remote.remember(123 as unknown as string, 'text')).rejects.toThrow(/title/);
+    await expect(remote.remember('title', null as unknown as string)).rejects.toThrow(/empty/);
+    await expect(remote.recall(123 as unknown as string)).rejects.toThrow(/query/);
+    await expect(remote.recall(null as unknown as string)).rejects.toBeInstanceOf(GhostdriveError);
+    expect(calls).toBe(0);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
