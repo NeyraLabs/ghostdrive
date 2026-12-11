@@ -49,6 +49,9 @@ export function pageMayDial(addr: string): boolean {
   }
   if (proto === 'ip4') return !ip4Private(host);
   if (proto === 'ip6') return !ip6Private(host);
-  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  // A single-label name (router, nas, printer) is a LAN or search-domain name, never a public relay: no
+  // certificate covers it, and resolving it reaches whatever the local resolver says. A public relay's
+  // name is a fully-qualified domain name, so it carries a dot.
+  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return host.includes('.') && !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
   return false;
 }
