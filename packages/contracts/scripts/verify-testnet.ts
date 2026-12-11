@@ -16,7 +16,12 @@ import type { DeploymentRecord } from './lib/suite.ts';
 const { viem } = await hre.network.create();
 const chainId = await (await viem.getPublicClient()).getChainId();
 const record = parse<DeploymentRecord>(readFileSync(new URL(`../deployments/${chainId}.json`, import.meta.url), 'utf8'));
-const providers = (process.env.VERIFY_PROVIDERS ?? 'blockscout,etherscan').split(',').map((s) => s.trim()) as ('blockscout' | 'etherscan' | 'sourcify')[];
+const providers = [...new Set((process.env.VERIFY_PROVIDERS ?? 'blockscout,etherscan').split(',').map((s) => s.trim()))] as ('blockscout' | 'etherscan' | 'sourcify')[];
+const badProviders = providers.filter((p) => !['blockscout', 'etherscan', 'sourcify'].includes(p));
+if (badProviders.length > 0) {
+  console.error(`VERIFY_PROVIDERS must list blockscout, etherscan or sourcify, got ${badProviders.map((p) => JSON.stringify(p)).join(', ')}`);
+  process.exit(2);
+}
 
 const only = process.env.VERIFY_ONLY?.split(',').map((s) => s.trim()); // e.g. VERIFY_ONLY=kernelBoard
 
