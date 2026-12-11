@@ -105,7 +105,7 @@ export interface ChainReport {
  */
 const PREREQUISITE: Partial<Record<ReceiptEvent, ReceiptEvent>> = { job_started: 'admitted', applied: 'job_started', evaluated: 'applied' };
 const stepKey = (event: ReceiptEvent, b: ReceiptBody): string =>
-  `${event}|${b.contribution_commitment}|${event === 'admitted' ? '' : b.job_id ?? ''}`;
+  JSON.stringify([event, b.contribution_commitment, event === 'admitted' ? '' : b.job_id ?? '']);
 
 /** Replays a log from scratch: signatures, sequence, hash links, nonces, the claim rules and the E2→E5 order. */
 export async function verifyReceiptChain(receipts: readonly EvidenceReceipt[], signer: string): Promise<ChainReport> {
