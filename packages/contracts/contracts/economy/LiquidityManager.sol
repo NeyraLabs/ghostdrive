@@ -64,7 +64,10 @@ contract LiquidityManager {
             if (i > 1 && thresholds_[i] <= thresholds_[i - 1]) revert BadParams();
         }
         if (thresholds_[1] == 0) revert BadParams();
-        for (uint256 i = 0; i < counters_.length; i++) if (address(counters_[i]) == address(0)) revert ZeroAddress();
+        for (uint256 i = 0; i < counters_.length; i++) {
+            if (address(counters_[i]) == address(0)) revert ZeroAddress();
+            for (uint256 j = 0; j < i; j++) if (counters_[j] == counters_[i]) revert BadParams();
+        }
         drive = drive_;
         controller = controller_;
         sink = sink_;
