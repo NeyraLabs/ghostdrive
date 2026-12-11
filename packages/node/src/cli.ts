@@ -101,6 +101,10 @@ program.command('init').description('create a new node repository')
   .option('--public <host>', 'a public relay and bootstrap node at this DNS name: announce wss on 443 (behind a TLS proxy), no mDNS')
   .option('--storage-only', 'a storage node that never holds your vault (servers, backup machines): blocks and mail as ciphertext only')
   .action(async (o: { port: string; apiPort: string; restore?: boolean; replace?: boolean; public?: string; storageOnly?: boolean }) => {
+    // Decimal text only, before any recovery phrase is read: Number() read `--port 0x1111` as 4369
+    // and `1e3` as 1000, and an empty `--api-port ''` as port 0, which the config schema allows.
+    if (!/^\d+$/.test(o.port)) throw new Error('--port is a whole decimal port number');
+    if (!/^\d+$/.test(o.apiPort)) throw new Error('--api-port is a whole decimal port number');
     const port = Number(o.port);
     let root: Uint8Array | undefined;
     if (o.replace && !o.restore) throw new Error('--replace goes with --restore');
@@ -144,6 +148,9 @@ program.command('join').description('one step: make this machine a node of your 
   .option('--api-port <n>', 'local API port', '5369')
   .option('--no-backup', 'join without keeping a copy of the vault for your other devices')
   .action(async (o: { port: string; apiPort: string; backup: boolean }) => {
+    // Decimal text only, before the recovery phrase is read (see `init`).
+    if (!/^\d+$/.test(o.port)) throw new Error('--port is a whole decimal port number');
+    if (!/^\d+$/.test(o.apiPort)) throw new Error('--api-port is a whole decimal port number');
     const path = repoPath();
     const { isInitialized } = await import('./repo.js');
     if (isInitialized(path)) throw new Error(`${path} is already a node: use \`ghostdrive init --restore --replace\` to point it at other words`);
