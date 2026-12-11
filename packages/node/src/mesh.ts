@@ -59,6 +59,14 @@ export interface TunnelSpec {
   readonly local: number;
 }
 
+/** The tunnel list with `next` added, replacing a tunnel of the same name. One local port serves one tunnel, so a
+ * port another tunnel already listens on is refused here instead of failing to bind when the daemon starts. */
+export function withTunnel(tunnels: readonly TunnelSpec[], next: TunnelSpec): TunnelSpec[] {
+  const clash = tunnels.find((t) => t.name !== next.name && t.local === next.local);
+  if (clash) throw new Error(`port ${next.local} is already the local end of tunnel ${clash.name}`);
+  return [...tunnels.filter((t) => t.name !== next.name), next];
+}
+
 const hex = (b: Uint8Array): string => Buffer.from(b).toString('hex');
 const unhex = (s: string): Uint8Array => new Uint8Array(Buffer.from(s, 'hex'));
 const nonceHex = z.string().regex(new RegExp(`^[0-9a-f]{${MESH_NONCE_BYTES * 2}}$`));
