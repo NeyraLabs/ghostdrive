@@ -109,6 +109,7 @@ export const FIRST_DEAL_DELAY: Window = { minMs: 5 * 60_000, maxMs: 30 * 60_000 
 
 export class DealWalletPool {
   private decimals: number | null = null;
+  private ticking = false;
   constructor(private readonly o: DealWalletPoolOptions) {
     // a pool with no wallet yet has nothing an older build wrote: it starts at the current version
     if (o.state.v === undefined && o.state.wallets.length === 0) o.state.v = DEAL_WALLET_STATE_VERSION;
@@ -145,6 +146,14 @@ export class DealWalletPool {
    * sends the top-ups that are due, each in fixed denominations from the main wallet.
    */
   async tick(): Promise<void> {
+    // the daemon ticks on a timer: a round still waiting on receipts must not be joined by the next one,
+    // or both rounds send the same due top-ups
+    if (this.ticking) return;
+    this.ticking = true;
+    try { await this.tickOnce(); } finally { this.ticking = false; }
+  }
+
+  private async tickOnce(): Promise<void> {
     if (this.o.canSpend && !this.o.canSpend()) return;
     const want = this.o.poolSize ?? 4;
     const rand = this.o.rand ?? Math.random;
