@@ -13,6 +13,7 @@ contract TestUSDC is ERC20 {
 
     error NotATestnet();
     error AboveFaucetLimit();
+    error ZeroAmount();
 
     constructor() ERC20("Test USDC (testnet only, no value)", "tUSDC") {
         if (block.chainid == 1 || block.chainid == 8453) revert NotATestnet();
@@ -23,6 +24,7 @@ contract TestUSDC is ERC20 {
     }
 
     function faucet(address to, uint256 amount) external {
+        if (amount == 0) revert ZeroAmount();
         if (amount > FAUCET_LIMIT) revert AboveFaucetLimit();
         _mint(to, amount);
         emit Fauceted(to, amount);
