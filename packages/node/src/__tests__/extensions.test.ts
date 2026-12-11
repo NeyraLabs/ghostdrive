@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Command } from 'commander';
 import {
-  applyCliPoints, cliPoint, registerCli, registerDaemonHook, registerKeyPolicy, registerMemorySources, registerMcpProvider, runDaemonHooks,
-  keyPolicyFor, memoryExtraSourcesOf, memoryGroupsOf, mcpOptionsFor, type CliContext,
+  applyCliPoints, cliPoint, registerCli, registerDaemonHook, registerKeyPolicy, registerMemorySources, registerMemoryStats, registerMcpProvider, runDaemonHooks,
+  keyPolicyFor, memoryExtraSourcesOf, memoryGroupsOf, memoryStatsFor, mcpOptionsFor, type CliContext,
 } from '../extensions.js';
 import type { GhostNode } from '../host.js';
 import type { Repo } from '../repo.js';
@@ -63,5 +63,14 @@ describe('extensions: providers', () => {
     registerKeyPolicy({ name: 'k', parse: (k) => k.startsWith('doc:'), maxBlobChars: 7, check: async () => ({ ok: false }) });
     expect(keyPolicyFor('doc:1')?.maxBlobChars).toBe(7);
     expect(keyPolicyFor('plain')).toBeUndefined();
+  });
+
+  it('one MCP or memory-stats provider throwing does not hide the others', () => {
+    registerMcpProvider({ name: 't-bad-mcp', options: () => { throw new Error('bad mcp'); } });
+    registerMcpProvider({ name: 't-good-mcp', options: () => ({ goodMcp: true }) });
+    expect(mcpOptionsFor(node, { remote: false })).toMatchObject({ goodMcp: true });
+    registerMemoryStats({ name: 't-bad-stats', stats: () => { throw new Error('bad stats'); } });
+    registerMemoryStats({ name: 't-good-stats', stats: () => ({ goodStats: 1 }) });
+    expect(memoryStatsFor(node)).toEqual({ goodStats: 1 });
   });
 });
