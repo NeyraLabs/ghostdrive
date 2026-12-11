@@ -217,6 +217,11 @@ export interface LedgerOptions {
 /** The Proof-of-Utility pools. A knowledge or compute contribution sits in `compute`; a storage epoch in `storage`. */
 export type UtilityPool = 'storage' | 'compute' | 'retrieval';
 
+/** A batch as handed out: the ledger keeps its own, so a caller cannot rewrite allocations or status. */
+function copyBatch(batch: RewardBatch): RewardBatch {
+  return { ...batch, allocations: batch.allocations.map((a) => ({ ...a })) };
+}
+
 export class RewardLedger {
   /** commitment → highest verified level and the job that applied it. */
   private readonly used = new Map<string, { job: string }>();
@@ -243,7 +248,12 @@ export class RewardLedger {
   readonly disputes: Dispute[] = [];
   /** Jobs that used a contribution after its grant was revoked: evidence against the operator, never a reward. */
   readonly consentViolations: { commitment: string; operator: string; job: string; startedAt: number; revokedAt: number }[] = [];
-  readonly batches = new Map<number, RewardBatch>();
+  private readonly batchMap = new Map<number, RewardBatch>();
+
+  /** The batches so far, by epoch: deep copies, so mutating one cannot forge, drop, or finalize a batch. */
+  get batches(): ReadonlyMap<number, RewardBatch> {
+    return new Map([...this.batchMap].map(([epoch, batch]) => [epoch, copyBatch(batch)]));
+  }
 
   /** Records which contributions a verified chain shows as applied (E4+) in a witnessable mode. Returns how many. */
   async ingest(receipts: readonly EvidenceReceipt[], signer: string): Promise<number> {
@@ -362,7 +372,7 @@ export class RewardLedger {
     epoch: number, budget: bigint, now: number, challengeMs: number, capBps = 0, accountOf?: (commitment: string) => string,
     pools?: Readonly<Record<UtilityPool, number>>,
   ): Promise<RewardBatch> {
-    if (this.batches.get(epoch)?.status === 'final') throw new LedgerError('epoch is already final');
+    if (this.batchMap.get(epoch)?.status === 'final') throw new LedgerError('epoch is already final');
     const eligible = this.eligible();
     // With pools, each pool's share of the budget goes only to its own entries; an empty pool's share is not spent
     // (it stays in the vault as carry). Without pools, one pool as before.
@@ -386,8 +396,8 @@ export class RewardLedger {
       eligibleRoot: await merkleRoot(allocations.map((a) => a.commitment)),
       policyHash: await this.policyHash(), challengeEnd: now + challengeMs, allocations, status: 'provisional',
     };
-    this.batches.set(epoch, batch);
-    return batch;
+    this.batchMap.set(epoch, batch);
+    return copyBatch(batch);
   }
 
   /** The policy a batch was computed under, including the operator list it trusted. */
@@ -409,19 +419,19 @@ export class RewardLedger {
 
   /** Final only after the window, and only if nothing in the batch is disputed. Marks its contributions as paid. */
   finalize(epoch: number, now: number): RewardBatch {
-    const b = this.batches.get(epoch);
+    const b = this.batchMap.get(epoch);
     if (!b) throw new LedgerError('no such batch');
-    if (b.status === 'final') return b;
+    if (b.status === 'final') return copyBatch(b);
     if (now < b.challengeEnd) throw new LedgerError('challenge window is still open');
     if (b.allocations.some((a) => this.quarantined(a.commitment))) throw new LedgerError('a disputed contribution is in this batch: recompute it');
     b.status = 'final';
     for (const a of b.allocations) this.paid.add(a.commitment);
-    return b;
+    return copyBatch(b);
   }
 
   /** One claim per contribution, from a final batch. The nullifier is the pair, so a replay is refused. */
   async claim(epoch: number, commitment: string): Promise<bigint> {
-    const b = this.batches.get(epoch);
+    const b = this.batchMap.get(epoch);
     if (!b || b.status !== 'final') throw new LedgerError('batch is not final');
     const a = b.allocations.find((x) => x.commitment === commitment);
     if (!a) throw new LedgerError('not in this batch');
