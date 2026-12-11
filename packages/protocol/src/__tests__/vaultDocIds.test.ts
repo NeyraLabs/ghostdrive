@@ -139,5 +139,15 @@ describe('vault document ids', () => {
     'settings:v1',
   ]);
   });
+
+  it('the document lists are frozen, so a caller cannot make sync, backup and move disagree', () => {
+    for (const list of [docs.VAULT_DOCS, docs.BACKUP_DOC_IDS, docs.MOVE_DOC_IDS]) {
+      expect(Object.isFrozen(list)).toBe(true);
+      expect(() => (list as string[]).push('evil:v1')).toThrow();
+    }
+    expect(docs.VAULT_DOCS).not.toContain('evil:v1');
+    expect(docs.BACKUP_DOC_IDS).not.toContain('evil:v1');
+    expect(docs.MOVE_DOC_IDS).not.toContain('evil:v1');
+  });
 });
 // ── end of the identifiers reserved for products built on the protocol ─────────────────────────────────────────────
