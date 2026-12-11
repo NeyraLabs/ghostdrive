@@ -148,9 +148,9 @@ export interface CappedSplit {
  * holds at most ⌊B · capBps / 10⁴⌋ wei.
  */
 export function cappedWeights(budget: bigint, weights: readonly bigint[], accounts: readonly string[], capBps: number): CappedSplit {
+  if (accounts.length !== weights.length) throw new LedgerError('one account per weight');
   if (capBps <= 0) return { budget, weights };
   if (capBps > 10_000 || !Number.isInteger(capBps)) throw new LedgerError('cap is in whole basis points, at most 10000');
-  if (accounts.length !== weights.length) throw new LedgerError('one account per weight');
   if (budget <= 0n || weights.length === 0) return { budget: 0n, weights: weights.map(() => 0n) };
   const byAccount = new Map<string, { w: bigint; k: bigint }>();
   weights.forEach((w, i) => {
