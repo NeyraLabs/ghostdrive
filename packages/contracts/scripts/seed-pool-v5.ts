@@ -52,7 +52,11 @@ if (!deployer) { console.error('no deployer account'); process.exit(2); }
 const chainId = await publicClient.getChainId();
 if (chainId === 1 || chainId === 8453) { console.error('refusing: testnet only'); process.exit(2); }
 // SUITE=v6 seeds the v6 float into tDRIVE/USDC (config/v6.json); the default is v5's tDRIVE/WETH
-const suite = process.env.SUITE === 'v6' ? 'v6' : 'v5';
+if (process.env.SUITE !== undefined && process.env.SUITE !== 'v5' && process.env.SUITE !== 'v6') {
+  console.error(`SUITE must be v5 or v6, got ${JSON.stringify(process.env.SUITE)}`);
+  process.exit(2);
+}
+const suite = process.env.SUITE ?? 'v5';
 const cfg = suite === 'v6' ? loadSuiteConfigV6() : loadSuiteConfigV5();
 const recordName = process.env.DEPLOYMENT_NAME ?? `${chainId}-${suite}`;
 const record = parse<{ contracts: Record<string, { address: Address }>; guardian: Address }>(readFileSync(new URL(`../deployments/${recordName}.json`, import.meta.url), 'utf8'));
