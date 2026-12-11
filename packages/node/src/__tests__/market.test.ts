@@ -27,6 +27,17 @@ describe('reliability', () => {
 });
 
 describe('selectProviders', () => {
+  it('refuses a count or shard size it cannot honour instead of picking everyone or no one', () => {
+    const good = listing();
+    for (const count of [NaN, 0, -2, 2.5]) {
+      expect(() => selectProviders([good], new Map(), { count, shardGiB: 1 })).toThrow('whole number of providers');
+    }
+    for (const shardGiB of [NaN, 0, -1, Infinity]) {
+      expect(() => selectProviders([good], new Map(), { count: 1, shardGiB })).toThrow('positive number of GiB');
+    }
+    expect(selectProviders([good], new Map(), { count: 1, shardGiB: 0.5 })).toHaveLength(1);
+  });
+
   it('prefers reliable, then cheaper, then better-staked providers', () => {
     const steady = listing({ pricePerGiBEpoch: 9n });
     const cheap = listing({ pricePerGiBEpoch: 2n });
