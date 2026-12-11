@@ -236,6 +236,27 @@ describe('deal wallets', () => {
     expect(w0!.fundAt).not.toBeNull(); // its gas top-up is scheduled
   });
 
+  it('resume a top-up that fails part-way instead of sending its ETH leg again', async () => {
+    const chain = fakeChain(6);
+    const state: DealWalletState = { next: 0, wallets: [] };
+    const { p, advance } = pool(chain, state, { poolSize: 1 });
+    await p.tick(); advance(1000);
+    const write = chain.main.writeContract;
+    let fail = true;
+    chain.main.writeContract = async (q: { functionName: string; args: [string, bigint] }) => {
+      if (fail) { fail = false; throw new Error('transfer failed'); }
+      return write(q);
+    };
+    await expect(p.tick()).rejects.toThrow('transfer failed'); // the ETH leg landed, the token leg did not
+    expect(chain.sent.filter((x) => x.kind === 'eth')).toHaveLength(1);
+    expect(state.wallets[0]!.fundAt).not.toBeNull();
+    await p.tick();
+    expect(chain.sent.filter((x) => x.kind === 'eth')).toHaveLength(1); // resumed, not resent
+    expect(chain.sent.filter((x) => x.kind === 'token')).toHaveLength(1);
+    expect(state.wallets[0]!.fundAt).toBeNull();
+    expect(state.wallets[0]!.funded).toBe(String(10n * 10n ** 6n));
+  });
+
   it('wait a random age after funding before a wallet pays its first deal', async () => {
     const chain = fakeChain(6);
     const state: DealWalletState = { next: 0, wallets: [] };
