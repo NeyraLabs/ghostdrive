@@ -15,6 +15,8 @@ describe('the faucet request', () => {
     expect(await faucetRequestProblem(r, WALLET, t + 1000)).toBeNull();
     expect(await faucetRequestProblem(r, OTHER, t)).toMatch(/another wallet/);
     expect(await faucetRequestProblem(r, WALLET, t + 11 * 60_000)).toMatch(/too old/);
+    // a NaN clock must fail closed: it compares false against every age, however old the request is
+    expect(await faucetRequestProblem(r, WALLET, Number.NaN)).toMatch(/too old/);
     expect(await faucetRequestProblem(r, WALLET, t, 8453)).toMatch(/another chain/);
     // a request with the wallet swapped after signing
     expect(await faucetRequestProblem({ ...r, body: { ...r.body, wallet: OTHER } }, OTHER, t)).toMatch(/does not hold/);
