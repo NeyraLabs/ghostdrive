@@ -469,7 +469,18 @@ export class NetworkBlockstore implements Blockstore {
         // this peer again, the next peer, or the DHT, on the next flush
       }
     } catch {
-      for (const w of waiters) { w.inflight.delete(key); w.reqs.delete(req); }
+      for (const w of waiters) {
+        w.inflight.delete(key);
+        w.reqs.delete(req);
+        // A hedge that throws is over, like one that answered with nothing: free its slot and let
+        // another source be asked, or the dead request keeps the slot (and, hedgePeer still naming
+        // it, blocks any re-hedge) until the waiter settles. A settled waiter already freed it.
+        if (!w.settled && w.hedgePeer === key) {
+          w.hedgePeer = undefined;
+          this.hedgedNow -= 1;
+          if (w.inflight.size === 1) w.hedgeWanted = true;
+        }
+      }
     } finally {
       clearTimeout(hedgeTimer);
       req.done = true;
