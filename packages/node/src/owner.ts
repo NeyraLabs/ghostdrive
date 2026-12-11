@@ -83,8 +83,20 @@ const listingToJson = (l: ProviderListing): ListingJson => ({
   address: l.address, endpoint: l.endpoint, stake: String(l.stake), pricePerGiBEpoch: String(l.pricePerGiBEpoch), capacityGiB: l.capacityGiB, region: l.region,
   ...(l.operator ? { operator: l.operator } : {}),
 });
+
+/**
+ * A BigInt owner.json stores as a decimal string, checked before BigInt() trusts it: a bare JSON number has
+ * already been rounded by JSON.parse past 2^53, so the keeper would keep a deal on other terms (or another
+ * deal id) than the file names, and a hand-edited "-5", "0x10" or "" would be read as another amount instead
+ * of no config at all (readOwnerConfig catches this throw, like a file that does not parse).
+ */
+const bigintOf = (field: string, value: unknown): bigint => {
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) throw new TypeError(`owner.json ${field} is a decimal string, got ${JSON.stringify(value)}`);
+  return BigInt(value);
+};
+
 const listingFromJson = (l: ListingJson): ProviderListing => ({
-  address: l.address, endpoint: l.endpoint, stake: BigInt(l.stake), pricePerGiBEpoch: BigInt(l.pricePerGiBEpoch), capacityGiB: l.capacityGiB, region: l.region,
+  address: l.address, endpoint: l.endpoint, stake: bigintOf('provider stake', l.stake), pricePerGiBEpoch: bigintOf('provider price', l.pricePerGiBEpoch), capacityGiB: l.capacityGiB, region: l.region,
   ...(l.operator ? { operator: l.operator } : {}),
 });
 
@@ -140,12 +152,12 @@ export function fromJson(j: OwnerJson): OwnerConfig {
     sets: j.sets.map((s) => ({
       id: s.id, name: s.name, createdAt: s.createdAt, layout: s.layout,
       terms: {
-        epochs: BigInt(s.terms.epochs), epochBlocks: BigInt(s.terms.epochBlocks), pricePerGiBEpoch: BigInt(s.terms.pricePerGiBEpoch),
-        stake: BigInt(s.terms.stake), challenges: s.terms.challenges, token: s.terms.token,
+        epochs: bigintOf('terms.epochs', s.terms.epochs), epochBlocks: bigintOf('terms.epochBlocks', s.terms.epochBlocks), pricePerGiBEpoch: bigintOf('terms.pricePerGiBEpoch', s.terms.pricePerGiBEpoch),
+        stake: bigintOf('terms.stake', s.terms.stake), challenges: s.terms.challenges, token: s.terms.token,
         ...(typeof s.terms.decimals === 'number' ? { decimals: s.terms.decimals } : {}),
       },
       deals: s.deals.map((d) => ({
-        index: d.index, dealId: d.dealId === null ? null : BigInt(d.dealId), provider: d.provider ? listingFromJson(d.provider) : null,
+        index: d.index, dealId: d.dealId === null ? null : bigintOf('dealId', d.dealId), provider: d.provider ? listingFromJson(d.provider) : null,
         ...(d.replica ? { replica: d.replica } : {}), ...(d.wallet !== undefined ? { wallet: d.wallet } : {}), ...(d.vault ? { vault: true } : {}),
       })),
       ...(s.tier ? { tier: s.tier } : {}),
