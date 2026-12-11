@@ -17,6 +17,11 @@ import { encodeAbiParameters, getAddress, keccak256, concat, type Address, type 
 export type VanityMode = 'createx' | 'raw' | 'safe';
 export interface VanityTarget { prefix: string; suffix: string }
 
+/** The chain id is written into CreateX's guard as a uint256, and the worker parses it in every mode. */
+function checkChainId(chainId: number): void {
+  if (!Number.isSafeInteger(chainId) || chainId < 1) throw new Error(`chainId must be a positive integer, got ${chainId}`);
+}
+
 /** The salt CREATE2 sees for `salt` sent by `sender` (CreateX guards a permissioned, chain-bound salt). */
 export function effectiveSalt(mode: VanityMode, sender: Address, chainId: number, salt: Hex, initializerHash?: Hex): Hex {
   if (mode === 'raw') return salt;
@@ -24,6 +29,7 @@ export function effectiveSalt(mode: VanityMode, sender: Address, chainId: number
     if (!initializerHash) throw new Error('safe mode needs the initializer hash');
     return keccak256(concat([initializerHash, salt])); // SafeProxyFactory: keccak256(abi.encodePacked(keccak256(initializer), saltNonce))
   }
+  checkChainId(chainId);
   return keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }, { type: 'bytes32' }], [sender, BigInt(chainId), salt]));
 }
 
@@ -38,6 +44,9 @@ export function matches(address: string, t: VanityTarget): boolean {
 
 /** Searches salts on every core until one gives a matching address; returns the salt to send and the address. */
 export async function mineSalt(o: { mode: VanityMode; factory: Address; sender: Address; chainId: number; initCodeHash: Hex; initializerHash?: Hex; target: VanityTarget; workers?: number }): Promise<{ salt: Hex; address: Address }> {
+  // A negative chain id encodes in the worker as 31 garbage guard bytes, so the search would run to completion
+  // under a guard no chain reproduces and only fail when the found salt is checked; refuse it up front.
+  checkChainId(o.chainId);
   const n = o.workers ?? Math.max(1, availableParallelism() - 1);
   const pool: Worker[] = [];
   try {
