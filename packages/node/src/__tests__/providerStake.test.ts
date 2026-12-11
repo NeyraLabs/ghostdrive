@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { StakeWatch, stakePlan } from '../providerStake.js';
+import { StakeWatch, registerProvider, stakePlan } from '../providerStake.js';
 
 const MIN = 100_000_000n; // 100 tUSDC
 const BPS = 1_000n; // a slash takes 10 % of the bond
@@ -96,5 +96,31 @@ describe('stake watch', () => {
     for (let i = 0; i < 3; i++) { await w.check(); c.st.stake = MIN - 3_600n; } // slashed again after each restake
     expect(c.writes.filter((x) => x === 'addStake')).toHaveLength(2);
     expect(lines.some((l) => /staying unlisted/.test(l))).toBe(true);
+  });
+});
+
+describe('registerProvider', () => {
+  const terms = { endpoint: '/dns4/example.com/tcp/4001/p2p/peer', price: 10n, capacity: 100, region: '0x5a5a' as const, stake: MIN };
+  function chain(approveStatus: string) {
+    const writes: string[] = [];
+    const publicClient = {
+      readContract: async () => TOKEN,
+      waitForTransactionReceipt: async ({ hash }: { hash: string }) => ({ status: hash === '0x01' ? approveStatus : 'success' }),
+    };
+    const walletClient = {
+      account: { address: ME }, chain: undefined,
+      writeContract: async ({ functionName }: { functionName: string }) => { writes.push(functionName); return functionName === 'approve' ? '0x01' as const : '0x02' as const; },
+    };
+    return { writes, run: () => registerProvider({ publicClient: publicClient as never, walletClient: walletClient as never, registry: REG, ...terms }) };
+  }
+  it('does not send register after a reverted stake approve', async () => {
+    const c = chain('reverted');
+    await expect(c.run()).rejects.toThrow(/stake approve reverted/);
+    expect(c.writes).toEqual(['approve']);
+  });
+  it('approves, then registers, when the approve succeeds', async () => {
+    const c = chain('success');
+    expect(await c.run()).toEqual({ hash: '0x02', status: 'success' });
+    expect(c.writes).toEqual(['approve', 'register']);
   });
 });
