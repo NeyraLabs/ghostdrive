@@ -209,9 +209,13 @@ export async function verifyRepairTicket(x: unknown, opts: { now?: number; deleg
   const b = t.body;
   if (!b || b.v !== 1 || !Array.isArray(b.shards) || b.shards.length === 0 || !Array.isArray(b.delegates)) return null;
   if (b.delegates.length === 0 || b.delegates.length > MAX_REPAIR_DELEGATES) return null;
-  if (typeof b.expiresAt !== 'number' || b.expiresAt * 1000 <= (opts.now ?? Date.now())) return null;
+  const now = opts.now ?? Date.now();
+  if (typeof b.expiresAt !== 'number' || b.expiresAt * 1000 <= now) return null;
   if (opts.delegate && !b.delegates.includes(opts.delegate.toLowerCase())) return null;
   if (!wellFormed(b)) return null;
+  // A delegate keeps the newest ticket per budget by issuedAt, and any Ghost ID can sign one naming it: a ticket
+  // dated far in the future would be kept over every real ticket the owner sends after it. Allow a small clock gap.
+  if (b.issuedAt > now + 5 * 60_000) return null;
   // The Ghost ID that signed cannot be tied to the owner's wallet offline (Ed25519 vs secp256k1). What binds a ticket
   // to its owner is the budget: its id derives from the owner's wallet and the pin, and the vault checks every repair
   // against the rootsHash and caps the owner set on chain, so a stranger's ticket can only repair that owner's file

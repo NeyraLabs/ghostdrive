@@ -69,6 +69,16 @@ describe('repair tickets', () => {
     // past its budget's end
     expect(await verifyRepairTicket(good, { now: (good.body.expiresAt + 1) * 1000 })).toBeNull();
   });
+
+  it('a ticket issued in the future is refused, so it cannot block the owner\'s real ticket', async () => {
+    const future = body({ issuedAt: Date.now() + 86_400_000 });
+    const t = await signRepairTicket(await owner, { ...future, rootsHash: await repairRootsHash(future.shards) });
+    expect(await verifyRepairTicket(t)).toBeNull();
+    // a small clock gap between owner and delegate still verifies
+    const soon = body({ issuedAt: Date.now() + 60_000 });
+    const t2 = await signRepairTicket(await owner, { ...soon, rootsHash: await repairRootsHash(soon.shards) });
+    expect(await verifyRepairTicket(t2)).not.toBeNull();
+  });
 });
 
 describe('repair order and states', () => {
