@@ -37,7 +37,8 @@ export function ghostIdOf(publicKey: Uint8Array): string {
 }
 
 export function publicKeyOf(ghostId: string): Uint8Array {
-  const id = ghostId.trim().toLowerCase();
+  // Accept the grouped form formatGhostId produces for typing, as well as the bare id.
+  const id = ghostId.replace(/\s+/g, '').toLowerCase();
   if (id.length !== GHOST_ID_LENGTH) throw new IdentityError('a Ghost ID has 52 characters');
   const key = base32Decode(id);
   if (key.length !== 32) throw new IdentityError('not a Ghost ID');
