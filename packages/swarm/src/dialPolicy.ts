@@ -49,6 +49,11 @@ export function pageMayDial(addr: string): boolean {
   }
   if (proto === 'ip4') return !ip4Private(host);
   if (proto === 'ip6') return !ip6Private(host);
-  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') {
+    // .corp, .home and .mail are the name-collision strings ICANN deferred indefinitely: private
+    // networks resolve them locally to LAN hosts, they are not delegated in the public DNS and
+    // no certificate covers them, trailing dot or not.
+    return !/(^|\.)(local|lan|internal|localhost)$/i.test(host) && !/(^|\.)(corp|home|mail)\.?$/i.test(host);
+  }
   return false;
 }
