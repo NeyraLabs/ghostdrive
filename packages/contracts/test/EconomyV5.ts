@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { loadSuiteConfig, SUPPLY, type TestnetFile } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
@@ -43,5 +44,18 @@ describe('suite v5 on the deploy script', () => {
     assert.equal(await s.token.read.balanceOf([addr(bob)]), parseEther('36.9'));
     await assert.rejects(s.faucet.write.drip(as(bob)), /TooSoon/);
     assert.equal(await s.token.read.balanceOf([s.faucet.address]), parseEther('3690000') - parseEther('36.9'));
+  });
+});
+
+describe('suite config market minStake', () => {
+  it('refuses a minStake ProviderRegistry would reject, before anything is deployed', () => {
+    const net = JSON.parse(readFileSync(new URL('../config/testnet.json', import.meta.url), 'utf8')) as TestnetFile;
+    // ProviderRegistry reverts BadParams on a zero MIN_STAKE and takes it as uint128; a negative one cannot
+    // even encode. The loader used to accept all of these.
+    for (const minStake of ['0', '-100', '1.5', (1n << 128n).toString()]) {
+      const testnet = { ...structuredClone(net), market: { ...net.market, minStake } };
+      assert.throws(() => loadSuiteConfig({ testnet }), /market minStake/);
+    }
+    assert.equal(loadSuiteConfig({ testnet: structuredClone(net) }).market.minStake, 100_000_000n);
   });
 });

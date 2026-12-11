@@ -141,6 +141,11 @@ export function loadSuiteConfig(overrides: {
     fixture: net.registry.fixture,
   } : undefined;
   if (registry && (registry.publisherThreshold < 1n || registry.publisherThreshold > BigInt(registry.publishers.length))) throw new Error('bad publisher threshold');
+  // ProviderRegistry refuses a zero MIN_STAKE (BadParams) and takes it as uint128, and it is deployed near the
+  // end of the suite, after genesis.distribute; refuse an unusable minStake here, before anything is deployed.
+  if (!/^\d+$/.test(net.market.minStake)) throw new Error('market minStake must be a non-negative integer string');
+  const minStake = BigInt(net.market.minStake) * (net.market.token === 'usdc' ? 10n ** 6n : WEI);
+  if (minStake < 1n || minStake > (1n << 128n) - 1n) throw new Error('market minStake must be positive and fit the uint128 MIN_STAKE ProviderRegistry takes');
   const cfg: Omit<SuiteConfig, 'hash'> = {
     ...(registry ? { registry } : {}),
     chainId: overrides.chainId ?? net.chainId,
@@ -160,7 +165,7 @@ export function loadSuiteConfig(overrides: {
     treasuryPeriodCap: (amounts.treasury * BigInt(net.treasury.periodCapBps)) / 10_000n,
     market: {
       token: net.market.token,
-      minStake: BigInt(net.market.minStake) * (net.market.token === 'usdc' ? 10n ** 6n : WEI),
+      minStake,
       slashBps: net.market.slashBps,
       drandBlockSeconds: BigInt(overrides.drandBlockSeconds ?? net.market.drandBlockSeconds),
     },
