@@ -283,6 +283,15 @@ export class ProviderService {
 
     const blocks = await this.repair(deal);
     let tree = this.trees.get(deal.dealId);
+    if (tree) {
+      // A deal replaced while a pass was in flight (addDeal) can leave the old deal's tree cached under this
+      // id: never prove from a tree whose commitment is not this deal's.
+      const c = tree.commitment();
+      if (hex(c.root).toLowerCase() !== root.toLowerCase() || BigInt(c.segmentCount) !== segmentCount) {
+        this.trees.delete(deal.dealId);
+        tree = undefined;
+      }
+    }
     if (!tree) {
       tree = await StorageTree.build(padded(deal, blocks));
       const c = tree.commitment();
