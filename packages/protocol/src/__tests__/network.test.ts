@@ -12,3 +12,12 @@ describe('bootstrap list', () => {
     for (const a of PUBLIC_RELAYS) expect(a).toMatch(/^\/dns4\/[a-z0-9.-]+\/tcp\/443\/tls\/ws\/p2p\/12D3KooW[1-9A-HJ-NP-Za-km-z]+$/);
   });
 });
+
+describe('public relays freeze', () => {
+  it('is frozen: one caller cannot rewrite the default bootstrap list for everyone else', () => {
+    expect(Object.isFrozen(PUBLIC_RELAYS)).toBe(true);
+    expect(() => (PUBLIC_RELAYS as string[]).push('/dns4/evil.example/tcp/443/tls/ws/p2p/x')).toThrow();
+    expect(bootstrapFrom(undefined)).toEqual([...PUBLIC_RELAYS]);
+    expect(bootstrapFrom(undefined)).toHaveLength(2);
+  });
+});
