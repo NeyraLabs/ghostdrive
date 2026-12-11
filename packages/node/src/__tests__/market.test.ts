@@ -73,6 +73,19 @@ describe('selectProviders', () => {
     expect(picked.map((p) => p.address)).toEqual([good.address]);
   });
 
+  it('refuses a count, shard size or cohort cap it cannot honour instead of picking the wrong number', () => {
+    const pool = [listing(), listing(), listing(), listing()];
+    // the CLI passes Number('--count …') straight through: NaN used to pick every eligible provider,
+    // 2.5 picked three, -1 silently picked none, and a cohort cap of 0 was bypassed by the first passes
+    for (const opts of [
+      { count: Number.NaN, shardGiB: 1 }, { count: 2.5, shardGiB: 1 }, { count: -1, shardGiB: 1 },
+      { count: 1, shardGiB: Number.NaN }, { count: 1, shardGiB: 0 }, { count: 1, shardGiB: -5 },
+      { count: 2, shardGiB: 1, maxPerCohort: 0 }, { count: 2, shardGiB: 1, maxPerCohort: 1.5 },
+    ]) expect(() => selectProviders(pool, new Map(), opts)).toThrow(RangeError);
+    expect(selectProviders(pool, new Map(), { count: 0, shardGiB: 1 })).toEqual([]);
+    expect(selectProviders(pool, new Map(), { count: 2, shardGiB: 1 })).toHaveLength(2);
+  });
+
   it('keeps at most m shards with one operator, new operators first, and fills a thin market only when told to', () => {
     const single = Array.from({ length: 5 }, () => listing({ operator: 'operator-one' }));
     const indie = [listing({ operator: 'alice' }), listing({ operator: 'bob' })];
