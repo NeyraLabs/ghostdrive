@@ -26,6 +26,7 @@ const REGISTRY = [
     }],
   },
   { type: 'function', name: 'addStake', stateMutability: 'nonpayable', inputs: [{ type: 'uint128' }], outputs: [] },
+  { type: 'function', name: 'register', stateMutability: 'nonpayable', inputs: [{ type: 'string' }, { type: 'uint128' }, { type: 'uint32' }, { type: 'bytes2' }, { type: 'uint128' }], outputs: [] },
 ] as const;
 const ERC20 = [
   { type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'uint256' }] },
@@ -97,6 +98,27 @@ export async function restakeTo(
   if (allowance < plan.topUp) await pub.waitForTransactionReceipt({ hash: await w.writeContract({ address: token, abi: ERC20, functionName: 'approve', args: [registry, plan.topUp], account: w.account, chain: w.chain }) });
   await pub.waitForTransactionReceipt({ hash: await w.writeContract({ address: registry, abi: REGISTRY, functionName: 'addStake', args: [plan.topUp], account: w.account, chain: w.chain }) });
   return { state: 'listed', stake: p.stake + plan.topUp, minStake, sent: plan.topUp };
+}
+
+/** Lists this provider in the registry: approve the bond, then register. A mined approve can still have reverted;
+ * sending register after it only burns gas on a second revert, so a reverted approve stops here. */
+export async function registerProvider(
+  o: Pick<StakeWatchOptions, 'publicClient' | 'walletClient' | 'registry'> & {
+    endpoint: string; price: bigint; capacity: number; region: `0x${string}`; stake: bigint;
+  },
+): Promise<{ hash: `0x${string}`; status: string }> {
+  const pub = o.publicClient;
+  const w = o.walletClient;
+  const token = await pub.readContract({ address: o.registry, abi: REGISTRY, functionName: 'TOKEN' });
+  const approve = await w.writeContract({ address: token, abi: ERC20, functionName: 'approve', args: [o.registry, o.stake], account: w.account, chain: w.chain });
+  const approveReceipt = await pub.waitForTransactionReceipt({ hash: approve });
+  if (approveReceipt.status !== 'success') throw new Error(`stake approve reverted (${approve}); not registered`);
+  const hash = await w.writeContract({
+    address: o.registry, abi: REGISTRY, functionName: 'register', account: w.account, chain: w.chain,
+    args: [o.endpoint, o.price, o.capacity, o.region, o.stake],
+  });
+  const receipt = await pub.waitForTransactionReceipt({ hash });
+  return { hash, status: receipt.status };
 }
 
 export class StakeWatch {

@@ -729,23 +729,15 @@ providerCmd.command('register')
     if (!/^[A-Z]{2}$/.test(o.region)) throw new Error('--region must be two capital letters');
     if (!/\/p2p\/[^/]+$/.test(o.endpoint)) throw new Error('--endpoint must end in /p2p/<peer id>');
     const { stringToHex } = await import('viem');
+    const { registerProvider } = await import('./providerStake.js');
     const { publicClient, walletClient } = await chainClients(cfg.rpcUrl, key);
-    const registry = cfg.registry as `0x${string}`;
-    const abi = [
-      { type: 'function', name: 'TOKEN', stateMutability: 'view', inputs: [], outputs: [{ type: 'address' }] },
-      { type: 'function', name: 'register', stateMutability: 'nonpayable', inputs: [{ type: 'string' }, { type: 'uint128' }, { type: 'uint32' }, { type: 'bytes2' }, { type: 'uint128' }], outputs: [] },
-      { type: 'function', name: 'approve', stateMutability: 'nonpayable', inputs: [{ type: 'address' }, { type: 'uint256' }], outputs: [{ type: 'bool' }] },
-    ] as const;
-    const token = await publicClient.readContract({ address: registry, abi, functionName: 'TOKEN' });
-    const stake = BigInt(o.stake);
     const wc = walletClient!;
-    await publicClient.waitForTransactionReceipt({ hash: await wc.writeContract({ address: token, abi, functionName: 'approve', args: [registry, stake], chain: wc.chain }) });
-    const hash = await wc.writeContract({
-      address: registry, abi, functionName: 'register', chain: wc.chain,
-      args: [o.endpoint, BigInt(o.price), Number(o.capacity), stringToHex(o.region, { size: 2 }), stake],
+    const { hash, status } = await registerProvider({
+      publicClient: publicClient as never, walletClient: wc, registry: cfg.registry as `0x${string}`,
+      endpoint: o.endpoint, price: BigInt(o.price), capacity: Number(o.capacity),
+      region: stringToHex(o.region, { size: 2 }), stake: BigInt(o.stake),
     });
-    const receipt = await publicClient.waitForTransactionReceipt({ hash });
-    print(receipt.status === 'success' ? `registered ${wc.account.address} (${hash})` : `register reverted (${hash})`);
+    print(status === 'success' ? `registered ${wc.account.address} (${hash})` : `register reverted (${hash})`);
   });
 
 providerCmd.command('restake')
