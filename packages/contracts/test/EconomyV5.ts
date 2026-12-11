@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
 import { SUPPLY } from '../scripts/lib/config.ts';
-import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
+import { loadSuiteConfigV5, loadSuiteConfigV6 } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -43,5 +44,17 @@ describe('suite v5 on the deploy script', () => {
     assert.equal(await s.token.read.balanceOf([addr(bob)]), parseEther('36.9'));
     await assert.rejects(s.faucet.write.drip(as(bob)), /TooSoon/);
     assert.equal(await s.token.read.balanceOf([s.faucet.address]), parseEther('3690000') - parseEther('36.9'));
+  });
+});
+
+describe('v5 nested config keys', () => {
+  it('refuses an unknown nested key instead of silently ignoring it', () => {
+    const v5 = JSON.parse(readFileSync(new URL('../config/v5.json', import.meta.url), 'utf8'));
+    v5.safe.threshhold = 2;
+    assert.throws(() => loadSuiteConfigV5({ v5 }), /v5 safe: unknown config key "threshhold"/);
+    const pool = structuredClone(v5); delete pool.safe.threshhold; pool.pool.quoteDecimal = 18;
+    assert.throws(() => loadSuiteConfigV5({ v5: pool }), /v5 pool: unknown config key "quoteDecimal"/);
+    assert.equal(loadSuiteConfigV5().profile, 'v5');
+    assert.equal(loadSuiteConfigV6().profile, 'v6');
   });
 });
