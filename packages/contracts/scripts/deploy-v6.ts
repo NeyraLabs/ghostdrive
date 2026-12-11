@@ -57,7 +57,7 @@ const factory = local
   : { mode: 'createx' as const, address: cfg.createX };
 
 const recordName = process.env.DEPLOYMENT_NAME ?? `${chainId}-v6`;
-if (!/^\d+-v6[\w-]*$/.test(recordName)) { console.error(`refusing record name "${recordName}": v6 writes only <chainId>-v6… records`); process.exit(2); }
+if (!new RegExp(`^${chainId}-v6[\\w-]*$`).test(recordName)) { console.error(`refusing record name "${recordName}": v6 writes only ${chainId}-v6… records on this chain`); process.exit(2); }
 const file = new URL(`../deployments/${recordName}.json`, import.meta.url);
 const write = !local || process.env.DEPLOY_WRITE === '1';
 let record: DeploymentRecordV5 = write && existsSync(file) ? parse<DeploymentRecordV5>(readFileSync(file, 'utf8')) : newRecordV5(cfg, me, factory, guardian);
