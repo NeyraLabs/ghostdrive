@@ -269,7 +269,7 @@ export class BlockExchange {
     } catch (err) {
       // An older peer: libp2p reports the protocol as unsupported during negotiation.
       if ((err as Error).name === 'UnsupportedProtocolError') return 'unsupported';
-      if (!options.signal?.aborted) this.transportFailed.add(peer.toString());
+      if (!options.signal?.aborted) this.rememberTransportFailure(peer.toString());
       return out;
     }
     this.stats.requests += 1;
@@ -293,7 +293,7 @@ export class BlockExchange {
     } catch {
       // The connection or stream broke mid-transfer (a relayed circuit can be torn down and rebuilt): what did not
       // arrive was not refused, so the caller may ask this peer again. A request the caller cancelled is neither.
-      if (!options.signal?.aborted) this.transportFailed.add(peer.toString());
+      if (!options.signal?.aborted) this.rememberTransportFailure(peer.toString());
       stream.abort(new Error(options.signal?.aborted ? 'block fetch cancelled' : 'block fetch failed'));
     }
     return out;
@@ -303,6 +303,14 @@ export class BlockExchange {
    * True once after a request to `peer` failed in transport (dial or stream broke), not because the peer said it
    * does not have the blocks. Reading clears it.
    */
+  /** Remembers a transport failure, evicting the least recently seen past the cap: a caller that never asks
+   *  (the DHT path in networkBlockstore.ts) must not leave an entry here for every peer it ever failed on. */
+  private rememberTransportFailure(key: string): void {
+    this.transportFailed.delete(key);
+    this.transportFailed.add(key);
+    while (this.transportFailed.size > 1024) this.transportFailed.delete(this.transportFailed.values().next().value as string);
+  }
+
   takeTransportFailure(peer: PeerId): boolean {
     return this.transportFailed.delete(peer.toString());
   }
