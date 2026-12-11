@@ -39,16 +39,26 @@ export function providerIdMessage(peerId: string, escrow: string, nonce: string)
 }
 
 /** Provider side: answers who-are-you requests with the deal wallet's signature, and its operator when it has one. */
-export async function serveProviderId(node: Libp2p, walletClient: WalletClient<Transport, Chain | undefined, Account>, operator?: string): Promise<void> {
+export async function serveProviderId(node: Libp2p, walletClient: WalletClient<Transport, Chain | undefined, Account>, operator?: string, timeoutMs = 10_000): Promise<void> {
   const op = cohortLabel(operator);
+  const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? Math.min(timeoutMs, 2_147_483_647) : 10_000;
   await node.handle(PROVIDER_ID_PROTOCOL, (stream: Stream) => {
     void (async () => {
       const lp = lpStream(stream, { maxDataLength: MAX_FRAME });
+      // One deadline for the whole answer: a signer (or a peer that stops reading) that hangs must not hold
+      // one of the 16 inbound slots for good, or honest owners can no longer verify this node.
+      const signal = AbortSignal.timeout(timeout);
+      const deadline = new Promise<never>((_, reject) => {
+        const fail = (): void => reject(new Error('provider-id answer timed out'));
+        if (signal.aborted) fail(); else signal.addEventListener('abort', fail, { once: true });
+      });
       try {
-        const req = requestSchema.parse(JSON.parse(new TextDecoder().decode((await lp.read({ signal: AbortSignal.timeout(10_000) })).subarray())));
-        const signature = await walletClient.signMessage({ account: walletClient.account, message: providerIdMessage(node.peerId.toString(), req.escrow, req.nonce) });
-        await lp.write(new TextEncoder().encode(JSON.stringify({ address: walletClient.account.address, signature, ...(op ? { operator: op } : {}) })));
-        await stream.close();
+        await Promise.race([(async () => {
+          const req = requestSchema.parse(JSON.parse(new TextDecoder().decode((await lp.read({ signal })).subarray())));
+          const signature = await walletClient.signMessage({ account: walletClient.account, message: providerIdMessage(node.peerId.toString(), req.escrow, req.nonce) });
+          await lp.write(new TextEncoder().encode(JSON.stringify({ address: walletClient.account.address, signature, ...(op ? { operator: op } : {}) })), { signal });
+          await stream.close();
+        })(), deadline]);
       } catch (err) {
         stream.abort(err instanceof Error ? err : new Error(String(err)));
       }

@@ -53,4 +53,14 @@ describe('endpoint ownership proof', () => {
     expect(await verifyProviderEndpoint(owner.libp2p, listing(w1.account.address, provider.addresses[0] as string), escrow)).toEqual({ operator: 'example-operator' });
     expect(await verifyProviderEndpoint(owner.libp2p, listing(w2.account.address, odd.addresses[0] as string), escrow)).toEqual({ operator: null });
   }, 30_000);
+
+  it('a signer that hangs does not hold the answer (or an inbound slot) for good', async () => {
+    const owner = await spawn();
+    const provider = await spawn();
+    const hanging = { account: wallet().account, signMessage: () => new Promise<string>(() => undefined) };
+    await serveProviderId(provider.libp2p, hanging as never, undefined, 50);
+    const started = Date.now();
+    await expect(verifyProviderEndpoint(owner.libp2p, listing(hanging.account.address, provider.addresses[0] as string), escrow, 10_000)).rejects.toThrow(EndpointProofError);
+    expect(Date.now() - started).toBeLessThan(5_000); // the provider's deadline, not the owner's 10 s
+  }, 30_000);
 });
