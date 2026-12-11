@@ -137,3 +137,16 @@ describe('drand beacon helpers', () => {
     await expect(fetchDrandSignature(7n, { relays: ['https://down'], fetchImpl })).rejects.toThrow(/503/);
   });
 });
+
+describe('challenge index bounds', () => {
+  it('refuses values that would wrap in the packed layout instead of answering another challenge', async () => {
+    const beacon = new Uint8Array(32).fill(7);
+    await expect(challengeIndex(beacon, -1n, 0n, 0, 1000)).rejects.toThrow(RangeError);
+    await expect(challengeIndex(beacon, 2n ** 256n, 0n, 0, 1000)).rejects.toThrow(RangeError);
+    await expect(challengeIndex(beacon, 1n, -1n, 0, 1000)).rejects.toThrow(RangeError);
+    await expect(challengeIndex(beacon, 1n, 2n ** 64n, 0, 1000)).rejects.toThrow(RangeError);
+    await expect(challengeIndex(beacon, 1n, 0n, 256, 1000)).rejects.toThrow(RangeError);
+    await expect(challengeIndex(beacon, 1n, 0n, -1, 1000)).rejects.toThrow(RangeError);
+    expect(await challengeIndex(beacon, 2n ** 256n - 1n, 2n ** 64n - 1n, 255, 1000)).toBeGreaterThanOrEqual(0);
+  });
+});
