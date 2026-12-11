@@ -1193,8 +1193,9 @@ program.command('release <id>')
   .description('free this disk: delete the local copy of a stored file once every shard is held by an Active deal that has proven at least once')
   .action(async (id: string) => {
     const { readOwnerConfig } = await import('./owner.js');
-    const { shardBlocks } = await import('@ghostdrive/protocol');
+    const { blocksOf, KeyRing, shardBlocks, VaultIndex } = await import('@ghostdrive/protocol');
     const { FsBlockstore } = await import('./fsBlockstore.js');
+    const { FsVaultKV } = await import('./repo.js');
     const { join } = await import('node:path');
     const repo = await openRepo(repoPath());
     const cfg = await readOwnerConfig(repo.path);
@@ -1211,11 +1212,28 @@ program.command('release <id>')
       if (deal[13] !== 1 || (deal[11] as bigint) < 1n) throw new Error(`shard ${d.index} (deal ${d.dealId}) is not Active with a proof yet; nothing deleted`);
     }
     const store = new FsBlockstore(join(repo.path, 'blocks'));
-    let removed = 0;
-    for (let i = 0; i < set.deals.length; i++) {
-      for (const cid of shardBlocks(set.layout, i)) if (await store.has(cid)) { await store.delete(cid); removed += 1; }
+    const target = new Set<string>();
+    for (let i = 0; i < set.deals.length; i++) for (const cid of shardBlocks(set.layout, i)) target.add(cid);
+    // A block can also belong to a vault file that was never stored with providers (identical or convergent
+    // chunks are shared). That file has no deal to rebuild from, so its blocks stay; only the stored file
+    // itself — the vault entry whose blocks are exactly this layout's data blocks — is released.
+    const data = set.layout.stripes.flatMap((s) => s.data.filter(Boolean));
+    const keep = new Set<string>();
+    const index = new VaultIndex(new FsVaultKV(join(repo.path, 'index')), await KeyRing.fromRootMaterial(repo.vaultRoot));
+    for (const entry of await index.list()) {
+      let blocks: string[];
+      try { blocks = await blocksOf(store, entry.capString); } catch { blocks = [entry.cid]; }
+      if (blocks.length === data.length && blocks.every((cid, i) => cid === data[i])) continue;
+      for (const cid of blocks) if (target.has(cid)) keep.add(cid);
     }
-    print(`${set.name}: ${removed} local block(s) deleted. Reads fetch from the providers and rebuild from any ${set.layout.k} of ${set.deals.length} shards.`);
+    let removed = 0;
+    let kept = 0;
+    for (const cid of target) {
+      if (!(await store.has(cid))) continue;
+      if (keep.has(cid)) { kept += 1; continue; }
+      await store.delete(cid); removed += 1;
+    }
+    print(`${set.name}: ${removed} local block(s) deleted.${kept ? ` ${kept} block(s) kept: a vault file that is not stored still uses them.` : ''} Reads fetch from the providers and rebuild from any ${set.layout.k} of ${set.deals.length} shards.`);
   });
 
 /** Run the shard keeper inside the daemon when files are stored and the owner key is present; probe them either way. */
