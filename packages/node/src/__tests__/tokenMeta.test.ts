@@ -69,4 +69,10 @@ describe('dealAmountProblem: the last check before createDeal', () => {
     expect(dealAmountProblem({ total: 150_000_000n, meta: tusdc, pricedDecimals: 6, balance: 10n ** 12n, tokenUsd: 1, maxDealUsd: 500 })).toBeNull();
     expect(dealAmountProblem({ total: 3_600n, meta: tusdc, pricedDecimals: 6, balance: 1_000_000_000n, tokenUsd: 1 })).toBeNull();
   });
+  it('refuses when the cap or the dollar price is not a usable number, instead of waving the deal through', () => {
+    const deal = { total: 150_000_000n, meta: tusdc, pricedDecimals: 6, balance: 10n ** 12n };
+    for (const tokenUsd of [Number.NaN, 0, -1]) expect(dealAmountProblem({ ...deal, tokenUsd })).toMatch(/not usable/);
+    expect(dealAmountProblem({ ...deal, tokenUsd: 1, maxDealUsd: Number.NaN })).toMatch(/not a number/);
+    expect(dealAmountProblem({ ...deal, tokenUsd: null })).toBeNull(); // price unknown: the cap never applied
+  });
 });
