@@ -64,6 +64,11 @@ describe('RegistryAnchor', () => {
     await assert.rejects(anchor.write.setPublisher([stranger!.account.address, true], { account: stranger!.account }), /NotAdmin|0x7bfa4b9f/); // NotAdmin() selector; viem does not always decode the name
     await assert.rejects(anchor.write.publish(await signed(anchor, { ...cp1, count: 0n, baseCount: 0n }), { account: publisher!.account }), /CountNotIncreasing/);
     await assert.rejects(anchor.write.publish(await signed(anchor, { ...cp1, count: 2n, baseCount: 0n, proofHash: `0x${'0'.repeat(64)}` }), { account: publisher!.account }), /ZeroProofHash/);
+    // The zero head is the genesis sentinel, never a checkpoint: anchoring it would leave latestHead
+    // reading as nothing anchored while latestCount had already moved.
+    await assert.rejects(anchor.write.publish(await signed(anchor, { ...cp1, head: `0x${'0'.repeat(64)}` as Hex }), { account: publisher!.account }), /ZeroHead/);
+    assert.equal(await anchor.read.checkpointCount(), 0n);
+    assert.equal(await anchor.read.latestCount(), 0n);
   });
 });
 
