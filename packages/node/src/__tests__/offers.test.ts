@@ -97,3 +97,30 @@ describe('DealIntake: token and size bounds', () => {
     expect((await make(base(ESCROW, 4n, 300n, 8), 2n).consider(offer)).reason).not.toMatch(/epoch length/);
   });
 });
+
+describe('DealIntake: an onAccepted failure does not rewrite an accept as a refusal', () => {
+  it('still answers accepted (and serves the deal) when persisting it throws', async () => {
+    const provider = '0x00000000000000000000000000000000000000aa';
+    const tx = `0x${'22'.repeat(32)}`;
+    const added: bigint[] = [];
+    const deal = [ESCROW, provider, ESCROW, `0x${'11'.repeat(32)}`, 10n, 4n, 10n, 0n, 10n, 0n, 0n, 0n, 0, 0, 8] as const;
+    const i = new DealIntake({
+      node: {} as never,
+      service: {
+        dealIds: [], local: { has: async () => false, delete: async () => undefined },
+        prepare: async () => ({ root: '11'.repeat(32), segmentCount: 10, bytes: 1 }),
+        addDeal: (d: { dealId: bigint }) => { added.push(d.dealId); },
+      } as never,
+      publicClient: {
+        readContract: async ({ functionName }: { functionName: string }) => (functionName === 'BLOCK_SECONDS' ? 0n : deal),
+        waitForTransactionReceipt: async () => ({ status: 'success' }), getTransactionCount: async () => 0,
+      } as never,
+      walletClient: { account: { address: provider }, writeContract: async () => tx } as never,
+      escrow: ESCROW, acceptedTokens: [ESCROW],
+      onAccepted: async () => { throw new Error('disk full'); },
+    });
+    expect(await i.consider(JSON.stringify({ v: 1, escrow: ESCROW, dealId: '7', cap: 'drive3:x' }))).toEqual({ accepted: true, tx });
+    expect(added).toEqual([7n]);
+    expect(i.stats).toEqual({ offers: 1, accepted: 1, rejected: 0 });
+  });
+});
