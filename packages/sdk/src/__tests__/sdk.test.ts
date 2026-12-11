@@ -198,6 +198,21 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('connectLocal refuses a non-object options argument or a non-string repo, instead of opening the default repository', async () => {
+    // $GHOSTDRIVE_REPO points at a readable repository: a bare path string must not silently open it (keys included)
+    const repo = join(dir, 'repo');
+    const before = process.env.GHOSTDRIVE_REPO;
+    process.env.GHOSTDRIVE_REPO = repo;
+    try {
+      await expect(connectLocal(repo as unknown as Parameters<typeof connectLocal>[0])).rejects.toThrow(/options must be an object/);
+      await expect(connectLocal(123 as unknown as Parameters<typeof connectLocal>[0])).rejects.toThrow(/options must be an object/);
+      await expect(connectLocal({ repo: 123 as unknown as string, withoutKeys: true })).rejects.toThrow(/repo must be a string/);
+      await expect(connectLocal({ repo: null as unknown as string, withoutKeys: true })).rejects.toThrow(/repo must be a string/);
+    } finally {
+      if (before === undefined) delete process.env.GHOSTDRIVE_REPO; else process.env.GHOSTDRIVE_REPO = before;
+    }
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
