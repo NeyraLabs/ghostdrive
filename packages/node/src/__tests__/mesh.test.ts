@@ -250,3 +250,23 @@ describe('the node in the vault\u2019s device list', () => {
     off();
   }, 30_000);
 });
+
+describe('mesh stop', () => {
+  it('forgets proved connections, so a restart does not resurrect their trust', async () => {
+    const root = new Uint8Array(randomBytes(32));
+    const a = await device(root, () => ({}));
+    const b = await device(root, () => ({}));
+    const conn = await a.mesh!.join(ma(b));
+    expect(a.mesh!.isMesh(conn)).toBe(true);
+    expect(a.mesh!.peers().map((p) => p.peer)).toContain(b.peerId);
+
+    await a.mesh!.stop();
+    expect(a.mesh!.peers()).toEqual([]);
+    expect(a.mesh!.isMesh(conn)).toBe(false);
+
+    await a.mesh!.start();
+    expect(a.mesh!.peers()).toEqual([]); // trust is proved again, not remembered across the stop
+    const again = await a.mesh!.join(ma(b));
+    expect(a.mesh!.isMesh(again)).toBe(true);
+  }, 30_000);
+});
