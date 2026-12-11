@@ -251,6 +251,10 @@ export class Files {
 
   /** Store a file (text or bytes); returns its read capability. Up to 1 GB in one call. */
   async add(name: string, content: string | Uint8Array, opts: { mime?: string; policy?: 'convergent' | 'random' } = {}): Promise<Kept> {
+    // The manifest schema bounds a name at 1024 characters, but the node only builds the manifest after the
+    // whole body has arrived and been chunked and encrypted, so an over-long name wasted the upload (up to
+    // 1 GB) before failing. Refuse it here, before anything is sent.
+    if (name.length > 1024) throw new GhostdriveError(`a file name is at most 1024 characters (got ${name.length})`);
     const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
     const mime = opts.mime ?? (typeof content === 'string' ? 'text/plain' : 'application/octet-stream');
     const q = `name=${encodeURIComponent(name)}&mime=${encodeURIComponent(mime)}${opts.policy ? `&policy=${opts.policy}` : ''}`;
