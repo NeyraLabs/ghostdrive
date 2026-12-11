@@ -1408,10 +1408,16 @@ aiCmd.command('set').description('configure the model host')
   .option('--key <apiKey>', 'API key for an openai endpoint (stored in config.json, mode 0600)')
   .action(async (o: { kind?: string; url?: string; model?: string; key?: string }) => {
     const repo = await openRepo(repoPath());
-    const kind = o.kind === 'openai' ? 'openai' : o.kind === 'ollama' ? 'ollama' : repo.config.ai.kind;
+    // Values copied from a dashboard or a chat often arrive padded with spaces; saved verbatim, a padded
+    // kind silently kept the old host and a padded url/model/key never matched or authenticated.
+    const kindRaw = o.kind?.trim();
+    const url = o.url?.trim();
+    const model = o.model?.trim();
+    const key = o.key?.trim();
+    const kind = kindRaw === 'openai' ? 'openai' : kindRaw === 'ollama' ? 'ollama' : repo.config.ai.kind;
     const ai = {
       ...repo.config.ai, kind,
-      ...(o.url ? { baseUrl: o.url } : {}), ...(o.model ? { model: o.model } : {}), ...(o.key ? { apiKey: o.key } : {}),
+      ...(url ? { baseUrl: url } : {}), ...(model ? { model } : {}), ...(key ? { apiKey: key } : {}),
     };
     const next = await setConfig(repo.path, { ai });
     const status = await new AiUpstream(next.ai).status();
