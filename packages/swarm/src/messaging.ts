@@ -73,8 +73,17 @@ export class Messenger {
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
-    await this.node.handle(IDENTITY_PROTOCOL, (stream) => { void this.serveIdentity(stream); }, { maxInboundStreams: 32, runOnLimitedConnection: true });
-    await this.node.handle(MESSAGE_PROTOCOL, (stream, connection) => { void this.receive(stream, connection.remotePeer); }, { maxInboundStreams: 32, runOnLimitedConnection: true });
+    try {
+      await this.node.handle(IDENTITY_PROTOCOL, (stream) => { void this.serveIdentity(stream); }, { maxInboundStreams: 32, runOnLimitedConnection: true });
+      await this.node.handle(MESSAGE_PROTOCOL, (stream, connection) => { void this.receive(stream, connection.remotePeer); }, { maxInboundStreams: 32, runOnLimitedConnection: true });
+    } catch (err) {
+      // Half-started is not started: drop the handler that did register and let a later start() retry,
+      // instead of reporting running forever with no message handler and no announce timer.
+      this.running = false;
+      await this.node.unhandle(IDENTITY_PROTOCOL).catch(() => undefined);
+      await this.node.unhandle(MESSAGE_PROTOCOL).catch(() => undefined);
+      throw err;
+    }
     void this.announce();
     this.timer = setInterval(() => { void this.announce(); }, this.opts.announceEveryMs ?? 10 * 60_000);
     if (typeof this.timer === 'object' && 'unref' in this.timer) (this.timer as { unref(): void }).unref();
