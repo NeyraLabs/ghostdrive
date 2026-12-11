@@ -321,8 +321,12 @@ export class Messages {
     return out;
   }
 
-  /** Delete handled messages from the node's inbox. */
+  /** Delete handled messages from the node's inbox. Every id is attempted: one already gone must not strand the rest. */
   async remove(ids: readonly string[]): Promise<void> {
-    for (const id of ids) await this.gd.call('DELETE', `/v1/inbox/${encodeURIComponent(id)}`);
+    let first: unknown;
+    for (const id of ids) {
+      try { await this.gd.call('DELETE', `/v1/inbox/${encodeURIComponent(id)}`); } catch (err) { first ??= err; }
+    }
+    if (first) throw first;
   }
 }
