@@ -81,7 +81,11 @@ export function tokenKeyParts(key: TokenKey): { n: bigint; e: bigint; k: number 
   const n = bytesToBig(nb);
   const e = bytesToBig(b64uDecode(key.e));
   if (n.toString(2).length < 2048) throw new Error('the token key is too short');
-  if (e < 3n || e % 2n === 0n) throw new Error('the token key exponent is not usable');
+  // A ceiling as well as a floor: the key is fetched from the broker, and blinding or verifying
+  // under a modulus or exponent of unbounded size is unbounded big-integer work for the client.
+  // The broker issues 2048-bit keys with exponent 65537; 4096 bits leaves room to grow.
+  if (n.toString(2).length > 4096) throw new Error('the token key is too long');
+  if (e < 3n || e % 2n === 0n || e >= 2n ** 32n) throw new Error('the token key exponent is not usable');
   return { n, e, k: nb[0] === 0 ? nb.length - 1 : nb.length };
 }
 
