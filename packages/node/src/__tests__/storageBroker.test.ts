@@ -6,7 +6,7 @@ import {
   Identity, blindTokens, cidOf, finishTokens, quoteStorage, signStorageBuy, signStorageDrop, signStorageIssue, signStoragePut, signStorageRedeem, signStorageUsage,
   storageAccountSeed, type Signer, type TokenKey,
 } from '@ghostdrive/protocol';
-import { StorageBroker, type ColdStore, type StoragePayments } from '../storageBroker.js';
+import { StorageBroker, storageFlushAfterMs, type ColdStore, type StoragePayments } from '../storageBroker.js';
 
 const dirs: string[] = [];
 afterAll(async () => { await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true }))); });
@@ -361,5 +361,21 @@ describe('storage broker: unlinkable credits', () => {
     expect((await s.put(ghost, await blocks(10, 1, 1000))).status).toBe(402);
     expect((await s.issue(ghost, 3)).r.status).toBe(200); // tokens still come
     await s.b.stop();
+  });
+});
+
+describe('the storage flush interval from the environment', () => {
+  it('is six hours when unset, and the decimal minutes named when set', () => {
+    expect(storageFlushAfterMs(undefined)).toBe(360 * 60_000);
+    expect(storageFlushAfterMs('')).toBe(360 * 60_000);
+    expect(storageFlushAfterMs(' 90 ')).toBe(90 * 60_000);
+    expect(storageFlushAfterMs('1.5')).toBe(90_000);
+    expect(storageFlushAfterMs('0.5')).toBe(60_000); // the broker checks once a minute
+  });
+
+  it('refuses a value that is not positive decimal minutes instead of flushing on another interval', () => {
+    for (const bad of ['Infinity', '-5', '0', '0x10', '1e3', 'abc', '9'.repeat(400)]) {
+      expect(() => storageFlushAfterMs(bad), bad).toThrow(/GHOSTDRIVE_STORAGE_FLUSH_MINUTES must be a positive decimal/);
+    }
   });
 });

@@ -88,6 +88,21 @@ export function facilitatorSettle(url: string): StoragePayments['settle'] {
   };
 }
 
+/** How long a segment may wait before it leaves for Filecoin, from GHOSTDRIVE_STORAGE_FLUSH_MINUTES
+ * (default 6 hours, at least a minute: the broker checks once a minute). The value is decimal minutes —
+ * Number() alone read `Infinity` as a segment that never leaves by age, `-5` as a one-minute flush of
+ * whatever had arrived, `0x10` as 16 minutes and `0` as the default, none of them what was typed. */
+export function storageFlushAfterMs(value: string | undefined): number {
+  const v = (value ?? '').trim();
+  if (!v) return 360 * 60_000;
+  const minutes = /^\d+(\.\d+)?$/.test(v) ? Number(v) : Number.NaN;
+  const ms = Math.max(1, minutes) * 60_000;
+  if (!(minutes > 0) || !Number.isFinite(ms)) {
+    throw new Error('GHOSTDRIVE_STORAGE_FLUSH_MINUTES must be a positive decimal number of minutes (e.g. 360)');
+  }
+  return ms;
+}
+
 export interface StorageBrokerOptions {
   readonly dir: string;
   readonly port: number;

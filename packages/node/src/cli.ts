@@ -402,7 +402,7 @@ program.command('daemon').description('run the node')
       if (!/^0x[0-9a-fA-F]{64}$/.test(key)) print('storage broker off: GHOSTDRIVE_FILECOIN_KEY is not set (the unit\u2019s EnvironmentFile)');
       else {
         try {
-          const [{ StorageBroker, facilitatorSettle }, { filecoinCold }] = await Promise.all([import('./storageBroker.js'), import('./filecoinCold.js')]);
+          const [{ StorageBroker, facilitatorSettle, storageFlushAfterMs }, { filecoinCold }] = await Promise.all([import('./storageBroker.js'), import('./filecoinCold.js')]);
           // bought space is paid in Test DRIVE (suite v6) through an x402 facilitator, which also takes the fee
           const storagePayments = async (pool: string) => {
             const url = process.env.GHOSTDRIVE_X402_URL ?? 'http://127.0.0.1:4402';
@@ -417,11 +417,11 @@ program.command('daemon').description('run the node')
           };
           const dir = join(repo.path, 'storage');
           // segments leave at 256 MiB or after this long (GHOSTDRIVE_STORAGE_FLUSH_MINUTES, default 6 hours)
-          const flushMinutes = Math.max(1, Number(process.env.GHOSTDRIVE_STORAGE_FLUSH_MINUTES) || 360);
+          const flushAfterMs = storageFlushAfterMs(process.env.GHOSTDRIVE_STORAGE_FLUSH_MINUTES);
           const cold = await filecoinCold({ key: key as `0x${string}`, network: repo.config.storageNetwork, stateFile: join(dir, 'filecoin.json'), log: print });
           const payments = repo.config.storagePool ? await storagePayments(repo.config.storagePool) : undefined;
           if (!payments) print('storage broker: buying space is closed (no --pool, or the x402 facilitator does not answer)');
-          const sb = new StorageBroker({ dir, port: repo.config.storagePort, cold, freeBytes: repo.config.storageFreeBytes, segmentBytes: 256 * 1024 * 1024, flushAfterMs: flushMinutes * 60_000, log: print, ...(payments ? { payments } : {}), ...(repo.config.storageLegacyUntil ? { legacyFreeUntil: repo.config.storageLegacyUntil } : {}) });
+          const sb = new StorageBroker({ dir, port: repo.config.storagePort, cold, freeBytes: repo.config.storageFreeBytes, segmentBytes: 256 * 1024 * 1024, flushAfterMs, log: print, ...(payments ? { payments } : {}), ...(repo.config.storageLegacyUntil ? { legacyFreeUntil: repo.config.storageLegacyUntil } : {}) });
           await sb.start();
           storage = sb;
         } catch (err) { print(`storage broker off: ${err instanceof Error ? err.message : String(err)}`); }
