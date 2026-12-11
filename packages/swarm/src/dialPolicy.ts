@@ -49,6 +49,11 @@ export function pageMayDial(addr: string): boolean {
   }
   if (proto === 'ip4') return !ip4Private(host);
   if (proto === 'ip6') return !ip6Private(host);
-  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') {
+    // .arpa is infrastructure space (reverse mapping in-addr.arpa / ip6.arpa, resolver.arpa,
+    // service.arpa, home.arpa): no public relay is delegated under it and no certificate covers
+    // it, trailing dot or not, so a page has no business dialling it over wss.
+    return !/(^|\.)(local|lan|internal|localhost)$/i.test(host) && !/(^|\.)arpa\.?$/i.test(host);
+  }
   return false;
 }
