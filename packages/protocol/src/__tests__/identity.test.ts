@@ -54,5 +54,9 @@ describe('ghost id', () => {
     const h1 = await aliasRecordHash({ ghostId: 'x', relays: ['b', 'a'] });
     const h2 = await aliasRecordHash({ ghostId: 'x', relays: ['a', 'b'] });
     expect(h1).toEqual(h2);
+    // duplicate hints and an uppercase respelling of the Ghost ID are the same record
+    const h3 = await aliasRecordHash({ ghostId: 'X', relays: ['a', 'b', 'a'], nodePeerIds: ['n', 'n'] });
+    const h4 = await aliasRecordHash({ ghostId: 'x', relays: ['b', 'a'], nodePeerIds: ['n'] });
+    expect(h3).toEqual(h4);
   });
 });
