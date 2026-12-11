@@ -728,7 +728,10 @@ export class ShardKeeper {
     if (this.timer) return;
     runningKeepers.add(this);
     void this.tick();
-    this.timer = setInterval(() => void this.tick(), intervalMs);
+    // An unusable interval must not become Node's 1 ms clamp (NaN, negative, zero, or past the 32-bit timer
+    // limit): the keeper would tick — chain reads and all — in a tight loop instead of once a minute.
+    const ms = Number.isFinite(intervalMs) && intervalMs > 0 ? Math.min(intervalMs, 2_147_483_647) : 60_000;
+    this.timer = setInterval(() => void this.tick(), ms);
     this.timer.unref?.();
   }
 
