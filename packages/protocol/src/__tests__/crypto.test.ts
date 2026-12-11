@@ -25,6 +25,8 @@ describe('KeyRing', () => {
     expect(await a.fileKey(h1, 'convergent')).not.toEqual(await a.fileKey(h2, 'convergent'));
     expect(await a.fileKey(h1, 'convergent')).not.toEqual(await c.fileKey(h1, 'convergent'));
     expect(await a.fileKey(h1, 'random')).not.toEqual(await a.fileKey(h1, 'random'));
+    // An unknown policy must not silently derive the convergent (deterministic) key.
+    await expect(a.fileKey(h1, 'randmo' as never)).rejects.toThrow(/unknown key policy/);
   });
 
   it('wraps and unwraps keys, rejects foreign wraps', async () => {

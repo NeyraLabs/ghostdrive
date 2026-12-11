@@ -236,6 +236,7 @@ export class KeyRing implements KeyRingState {
   /** Per-file content key. Convergent: deterministic in (user, plaintext). Random: fresh 32 bytes. */
   async fileKey(plaintextHash: Uint8Array, policy: KeyPolicy): Promise<Uint8Array> {
     if (policy === 'random') return randomBytes(KEY_LENGTH);
+    if (policy !== 'convergent') throw new CryptoError('unknown key policy');
     if (plaintextHash.length !== 32) throw new CryptoError('plaintextHash must be sha-256');
     return hmac(this.convKey, plaintextHash);
   }
