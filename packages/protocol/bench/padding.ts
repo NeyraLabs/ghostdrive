@@ -49,9 +49,14 @@ async function main(): Promise<void> {
   for (let i = 0; i < 200; i++) {
     const docsN = 1 + (i % 6);
     const docs = await Promise.all(Array.from({ length: docsN }, async (_, j) => {
-      const inlineChange = changes[(i + j) % changes.length]!;
-      const sealed = await k.sealDoc('notes:v1', inlineChange, { pad: false });
-      return { docId: `doc${j}:v1`, heads: [`h${i}${j}`.padEnd(64, 'a')], changes: Array.from({ length: 1 + (i % 4) }, (_, c) => `bafkrei${c}`.padEnd(59, 'q')), inline: { [`bafkrei${i}`.padEnd(59, 'z')]: base64urlEncode(sealed) } };
+      const listed = Array.from({ length: 1 + (i % 4) }, (_, c) => `bafkrei${c}`.padEnd(59, 'q'));
+      // DocStore.head() inlines the newest INLINE_MAX_BLOCKS (4) change blocks, keyed by CID; a head listing at
+      // most 4 changes carries every one of them inline.
+      const inline = Object.fromEntries(await Promise.all(listed.map(async (cid, c) => {
+        const sealed = await k.sealDoc('notes:v1', changes[(i + j + c) % changes.length]!, { pad: false });
+        return [cid, base64urlEncode(sealed)] as const;
+      })));
+      return { docId: `doc${j}:v1`, heads: [`h${i}${j}`.padEnd(64, 'a')], changes: listed, inline };
     }));
     const value = { v: 1, docs, pad: 1 };
     frameRow.plain.push((await k.sealSync(value)).length);
