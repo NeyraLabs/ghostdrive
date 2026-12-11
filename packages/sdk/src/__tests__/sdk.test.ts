@@ -198,6 +198,21 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('recall refuses a k or minScore that is not a number instead of sending it to the node or matching everything', async () => {
+    const sent: unknown[] = [];
+    const semantic = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async (_i: RequestInfo | URL, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body))); return new Response('{"hits":[]}'); }) as typeof fetch });
+    await expect(semantic.recall('lease', { k: '5' as unknown as number })).rejects.toThrow(/k must be a number/);
+    await expect(semantic.recall('lease', { k: true as unknown as number })).rejects.toThrow(/k must be a number/);
+    await expect(semantic.recall('lease', { minScore: '0.5' as unknown as number })).rejects.toThrow(/minScore must be a number/);
+    await expect(semantic.recall('lease', { minScore: [] as unknown as number })).rejects.toThrow(/minScore must be a number/);
+    expect(sent).toEqual([]);
+    // null means not given: the default k, and no minScore sent (the keyword fallback already read it so)
+    await semantic.recall('lease', { k: null as unknown as number, minScore: null as unknown as number });
+    expect(sent).toEqual([{ query: 'lease', k: 8 }]);
+    await semantic.recall('lease', { k: 3, minScore: 0.5 });
+    expect(sent[1]).toEqual({ query: 'lease', k: 3, minScore: 0.5 });
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
