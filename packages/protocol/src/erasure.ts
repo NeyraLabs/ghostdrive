@@ -229,7 +229,9 @@ export async function repairStripe(
       void (async () => {
         try {
           const b = await fetch(cid);
-          if (b && b.length <= len && (await cidOf(b)) === cid && have < k) { shards[i] = pad(b); have += 1; }
+          // a parity shard is exactly the stripe length: a shorter CID-valid block is not one, and counting
+          // it would spend one of the k slots on zero padding and poison the rebuild
+          if (b && b.length <= len && (i < k || b.length === len) && (await cidOf(b)) === cid && have < k) { shards[i] = pad(b); have += 1; }
         } catch { /* a lost shard */ }
         pending -= 1;
         if (have >= k || pending === 0) resolve();

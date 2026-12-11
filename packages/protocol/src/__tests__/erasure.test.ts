@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KeyRing } from '../crypto.js';
+import { cidOf } from '../cid.js';
 import { MemoryBlockstore, type Blockstore } from '../blockstore.js';
 import { Drive, blocksOf, readFile } from '../drive.js';
 import { ErasureBlockstore, encodeParity, planErasure, reconstructShards, repairStripe, shardBlocks } from '../erasure.js';
@@ -107,6 +108,23 @@ describe('stripes over ciphertext blocks', () => {
     const rebuilt = await repairStripe(s, 4, async (cid) => (cid === s.data[0] ? undefined : cid === s.data[1] ? evil : byCid.get(cid)));
     expect(same(rebuilt.get(s.data[0]!), blocks[0])).toBe(true);
     expect(same(rebuilt.get(s.data[1]!), blocks[1])).toBe(true);
+  });
+
+  it('does not count a short block as a parity shard, even when it arrives first', async () => {
+    const blocks = [bytes(64, 71), bytes(64, 72)];
+    const plan = await planErasure(blocks, 2, 2);
+    const s = plan.layout.stripes[0]!;
+    const short = bytes(3, 73);
+    const shortCid = await cidOf(short);
+    const stripe = { data: s.data, sizes: s.sizes, parity: [shortCid, s.parity[1]!] };
+    const store = new Map<string, Uint8Array>([...plan.parityBlocks]);
+    store.set(s.data[1]!, blocks[1]!); store.set(shortCid, short);
+    const rebuilt = await repairStripe(stripe, 2, async (cid) => {
+      if (cid === s.data[0]) return undefined;
+      if (cid === s.parity[1]) await new Promise((r) => setTimeout(r, 50)); // the real parity arrives late
+      return store.get(cid);
+    });
+    expect(same(rebuilt.get(s.data[0]!), blocks[0])).toBe(true);
   });
 
   it('rebuilds from the first k shards to arrive and does not wait for slow or hung holders', async () => {
