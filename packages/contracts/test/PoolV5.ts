@@ -48,4 +48,11 @@ describe('v5 pool launch maths', () => {
     const price = Number(p.sqrtPriceX96) ** 2 / 2 ** 192;
     assert.ok(Math.abs(price / 1.25e13 - 1) < 1e-9, String(price));
   });
+  it('the tick stays finite at extreme prices instead of returning Infinity', () => {
+    // A 1e400 price ratio is past the Number range: Number(n) / Number(d) was Infinity (and 0 the
+    // other way), so the tick was ±Infinity while sqrtPriceX96Of on the same inputs is exact.
+    assert.equal(tickOfPrice('1' + '0'.repeat(400), '1'), 9_210_800);
+    assert.equal(tickOfPrice('0.' + '0'.repeat(399) + '1', '1'), -9_210_801);
+    assert.equal(tickOfPrice('1' + '0'.repeat(400), '1', true), -9_210_801);
+  });
 });
