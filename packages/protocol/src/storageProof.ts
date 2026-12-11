@@ -192,7 +192,7 @@ export const DRAND_QUICKNET = Object.freeze({
  */
 export async function mixBeacon(blockHash: Uint8Array, drandSignature?: Uint8Array): Promise<Uint8Array> {
   if (blockHash.length !== 32) throw new RangeError('block hash must be 32 bytes');
-  if (!drandSignature || drandSignature.length === 0) return blockHash;
+  if (!drandSignature || drandSignature.length === 0) return blockHash.slice();
   return sha256(drandSignature);
 }
 
