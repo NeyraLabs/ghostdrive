@@ -28,7 +28,11 @@ export async function connectLocal(opts: LocalOptions = {}): Promise<Ghostdrive>
   try {
     [token, config] = await Promise.all([
       readFile(join(repo, 'api.token'), 'utf8').then((s) => s.trim()),
-      readFile(join(repo, 'config.json'), 'utf8').then((s) => JSON.parse(s) as { apiHost?: string; apiPort?: number }),
+      readFile(join(repo, 'config.json'), 'utf8').then((s) => {
+        const parsed = JSON.parse(s) as unknown;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('config.json is not an object');
+        return parsed as { apiHost?: string; apiPort?: number };
+      }),
     ]);
   } catch (err) {
     throw new GhostdriveError(`no Ghostdrive repository at ${repo}: run \`ghostdrive init\` (${err instanceof Error ? err.message : String(err)})`);
