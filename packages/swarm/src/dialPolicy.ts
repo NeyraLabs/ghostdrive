@@ -37,12 +37,18 @@ export function ip6Private(ip: string): boolean {
 /** True when the page may open this multiaddr (string form). */
 export function pageMayDial(addr: string): boolean {
   const parts = addr.split('/');
-  // the first WebSocket hop decides: /<proto>/<host>/tcp/<port>/(ws|wss|tls/ws)
-  const wsAt = parts.findIndex((p) => p === 'ws' || p === 'wss');
-  if (wsAt < 0) return true;
+  // the first WebSocket hop decides: /<proto>/<host>/tcp/<port>/(ws|wss|tls/ws). The transport is the
+  // component after the TCP port, never a host that happens to be named ws or wss.
+  let secure: boolean | null = null;
+  for (let i = 1; i + 2 < parts.length; i++) {
+    if (parts[i] !== 'tcp' || !/^\d+$/.test(parts[i + 1]!)) continue;
+    if (parts[i + 2] === 'ws' || parts[i + 2] === 'wss') secure = parts[i + 2] === 'wss';
+    else if (parts[i + 2] === 'tls' && parts[i + 3] === 'ws') secure = true;
+    if (secure !== null) break;
+  }
+  if (secure === null) return true;
   const proto = parts[1];
   const host = parts[2] ?? '';
-  const secure = parts[wsAt] === 'wss' || parts[wsAt - 1] === 'tls';
   if (!secure) {
     // the CSP lists ws://127.0.0.1:* and ws://localhost:* only
     return (proto === 'ip4' && host === '127.0.0.1') || ((proto === 'dns' || proto === 'dns4' || proto === 'dns6') && host === 'localhost');
