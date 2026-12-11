@@ -48,9 +48,15 @@ export function runway(balanceWei: bigint, gasPriceWei: bigint, commitments: rea
 export function gasRefusal(
   balanceWei: bigint, gasPriceWei: bigint, commitments: readonly ProofCommitment[], offer: ProofCommitment, minHours = 72,
 ): string | null {
+  const min = usableMinHours(minHours);
   const r = runway(balanceWei, gasPriceWei, [...commitments, offer]);
-  if (r.hoursLeft >= minHours) return null;
-  return `not enough gas: with this deal the wallet proves for ${r.hoursLeft.toFixed(1)} h, below ${minHours} h; top it up first`;
+  if (r.hoursLeft >= min) return null;
+  return `not enough gas: with this deal the wallet proves for ${r.hoursLeft.toFixed(1)} h, below ${min} h; top it up first`;
+}
+
+/** The minimum runway to insist on: a mistyped GHOSTDRIVE_PROVIDER_MIN_GAS_HOURS (NaN, or not positive) is the default, not a rule nothing can meet or everything passes. */
+function usableMinHours(minHours: number | undefined): number {
+  return minHours !== undefined && Number.isFinite(minHours) && minHours > 0 ? minHours : 72;
 }
 
 export interface GasStatus {
@@ -96,7 +102,7 @@ export class GasWatch {
 
   get last(): GasStatus | null { return this.status; }
 
-  private get minHours(): number { return this.o.minHours ?? 72; }
+  private get minHours(): number { return usableMinHours(this.o.minHours); }
   private now(): number { return (this.o.now ?? Date.now)(); }
 
   /** Why an offer is refused for gas, from the last check (no check yet: accepted, the deal intake re-checks next time). */
