@@ -28,4 +28,17 @@ describe('names that never take the place of a file', () => {
     expect(nested.startsWith('dir/')).toBe(true);
     expect(nested.split('/')[1]!.length).toBeLessThan(255);
   });
+
+  it('keeps a marked name under the folder-entry limit in bytes, not characters', () => {
+    const now = new Date('2026-11-12T14:05:00Z');
+    const bytes = (s: string): number => new TextEncoder().encode(s).length;
+    // 250 two-byte letters: under 255 characters once marked, twice the 255 bytes a folder entry allows
+    const accented = `${'é'.repeat(250)}.md`;
+    const put = freeFileName(accented, [accented], 'an agent', now);
+    expect(bytes(put)).toBeLessThan(255);
+    expect(put.endsWith('(added by an agent 2026-11-12 14:05).md')).toBe(true);
+    // a suffix that is no real extension cannot push the marked name over the limit either
+    const longSuffix = `a.${'x'.repeat(300)}`;
+    expect(bytes(freeFileName(longSuffix, [longSuffix], 'an agent', now))).toBeLessThan(255);
+  });
 });
