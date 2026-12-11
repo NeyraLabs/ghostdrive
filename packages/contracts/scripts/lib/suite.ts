@@ -45,6 +45,13 @@ export const ROLE = {
   canceller: keccak256(stringToHex('CANCELLER_ROLE')),
 };
 
+/** A recorded start of 0 (or a non-bigint from a hand-edited record) would run every schedule from 1970. */
+export function refuseBadStart(record: DeploymentRecord): void {
+  if (record.start !== undefined && (typeof record.start !== 'bigint' || record.start <= 0n)) {
+    throw new Error(`the deployment record start is ${String(record.start)}, not a positive timestamp; every schedule would run from 1970 — start a new record`);
+  }
+}
+
 export function newRecord(cfg: SuiteConfig, deployer: Address): DeploymentRecord {
   return { chainId: cfg.chainId, configHash: cfg.hash, profile: cfg.profile, timing: cfg.timingProfile, deployer, contracts: {}, steps: {} };
 }
@@ -58,6 +65,7 @@ export async function deploySuite(env: SuiteEnv, cfg: SuiteConfig, record: Deplo
   if (getAddress(record.deployer) !== me) throw new Error(`the record belongs to deployer ${record.deployer}, not ${me}`);
   const chainId = await publicClient.getChainId();
   if (chainId !== record.chainId) throw new Error(`connected to chain ${chainId}, record is for ${record.chainId}`);
+  refuseBadStart(record);
 
   const handles: Record<string, any> = {};
   const contract = async (key: string, name: string, args: () => unknown[]) => {
@@ -117,6 +125,7 @@ export async function deploySuite(env: SuiteEnv, cfg: SuiteConfig, record: Deplo
   if (record.start === undefined) {
     const block = await publicClient.getBlock();
     record.start = (BigInt(block.timestamp) / 60n) * 60n;
+    refuseBadStart(record);
     save(record);
   }
   const start = record.start;

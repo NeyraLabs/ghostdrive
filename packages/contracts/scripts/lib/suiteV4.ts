@@ -14,7 +14,7 @@ import { getAddress, type Address, type Hex, zeroAddress } from 'viem';
 import { emissionTable, firstYearTable } from '../../../protocol/src/emission.ts';
 import { SUPPLY } from './config.ts';
 import { genesisRowsV4, type SuiteConfigV4 } from './configV4.ts';
-import { ROLE, type Check, type DeploymentRecord, type SuiteEnv } from './suite.ts';
+import { ROLE, refuseBadStart, type Check, type DeploymentRecord, type SuiteEnv } from './suite.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -30,6 +30,7 @@ export async function deploySuiteV4(env: SuiteEnv, cfg: SuiteConfigV4, record: D
   if (record.configHash !== cfg.hash) throw new Error('the deployment record was made under another config; start a new record');
   if (getAddress(record.deployer) !== me) throw new Error(`the record belongs to deployer ${record.deployer}, not ${me}`);
   if ((await publicClient.getChainId()) !== record.chainId) throw new Error('wrong chain for this record');
+  refuseBadStart(record);
 
   const handles: Record<string, any> = {};
   const contract = async (key: string, name: string, args: () => unknown[]) => {
@@ -79,6 +80,7 @@ export async function deploySuiteV4(env: SuiteEnv, cfg: SuiteConfigV4, record: D
   if (record.start === undefined) {
     const block = await publicClient.getBlock();
     record.start = (BigInt(block.timestamp) / 60n) * 60n;
+    refuseBadStart(record);
     save(record);
   }
   const start = record.start;

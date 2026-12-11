@@ -17,7 +17,7 @@ import { encodeDeployData, getAddress, keccak256, parseAbi, type Address, type H
 import { emissionTable } from '../../../protocol/src/emission.ts';
 import { SUPPLY } from './config.ts';
 import { genesisRowsV5, type SuiteConfigV5 } from './configV5.ts';
-import { ROLE, type Check, type DeploymentRecord, type SuiteEnv } from './suite.ts';
+import { ROLE, refuseBadStart, type Check, type DeploymentRecord, type SuiteEnv } from './suite.ts';
 import { create2Address, effectiveSalt, matches, mineSalt, type VanityMode } from './vanity.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -43,6 +43,7 @@ export async function deploySuiteV5(env: SuiteEnv & { artifacts: { readArtifact(
   const factory = record.factory;
   const guardian = record.guardian;
   if (!factory || !guardian) throw new Error('the v5 record names no factory or guardian');
+  refuseBadStart(record);
   const chainId = record.chainId;
 
   const handles: Record<string, any> = {};
@@ -92,6 +93,7 @@ export async function deploySuiteV5(env: SuiteEnv & { artifacts: { readArtifact(
   if (record.start === undefined) {
     const block = await publicClient.getBlock();
     record.start = (BigInt(block.timestamp) / 60n) * 60n;
+    refuseBadStart(record);
     save(record);
   }
   const start = record.start;
