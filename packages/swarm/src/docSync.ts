@@ -390,7 +390,10 @@ export class DocSync {
     let met = 0;
     try {
       const addrs = this.node.getMultiaddrs().map((m) => m.toString()).slice(0, 8);
-      const servers = this.rendezvous.candidates().slice(0, this.opts.presenceServers ?? 3);
+      // A server count is a count: 0 (or less) asks nobody, a fraction rounds down, and NaN is no count given.
+      // Slicing by a negative count asked almost every candidate instead of nobody.
+      const cap = Number.isNaN(this.opts.presenceServers ?? 3) ? 3 : Math.max(0, Math.floor(this.opts.presenceServers ?? 3));
+      const servers = this.rendezvous.candidates().slice(0, cap);
       for (const ring of [...this.rings.values()]) {
         const [today, yesterday] = await Promise.all([this.rendezvousCid(0, ring), this.rendezvousCid(-1, ring)]);
         // read by every device of the ring, old builds too: padded only once padded writes are switched on
