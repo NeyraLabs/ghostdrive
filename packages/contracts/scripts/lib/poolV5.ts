@@ -43,8 +43,14 @@ export function sqrtPriceX96Of(priceUsd: string, ethUsd: string, inverted = fals
 /** The pool's tick at that price: the largest tick with 1.0001^tick ≤ price. */
 export function tickOfPrice(priceUsd: string, ethUsd: string, inverted = false, quoteDecimals = 18): number {
   const [n, d] = wethPerToken(priceUsd, ethUsd, quoteDecimals);
-  const p = inverted ? Number(d) / Number(n) : Number(n) / Number(d);
-  return Math.floor(Math.log(p) / Math.log(1.0001));
+  const [num, den] = inverted ? [d, n] : [n, d];
+  // ln(num / den) from the leading digits and the decimal exponent, not Number(num) / Number(den):
+  // past the Number range (~1e308) that ratio is Infinity or 0 and the tick came back ±Infinity,
+  // even though the exact fraction (and sqrtPriceX96Of on the same inputs) is perfectly finite.
+  const sn = num.toString(); const sd = den.toString();
+  const kn = Math.min(15, sn.length); const kd = Math.min(15, sd.length);
+  const ln = Math.log(Number(sn.slice(0, kn)) / Number(sd.slice(0, kd))) + ((sn.length - kn) - (sd.length - kd)) * Math.LN10;
+  return Math.floor(ln / Math.log(1.0001));
 }
 
 export interface LaunchInput { token: string; weth: string; priceUsd: string; ethUsd: string; fee: number; tickSpacing: number; tickUpper: number; amount: bigint; quoteDecimals?: number }
