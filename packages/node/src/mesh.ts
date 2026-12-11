@@ -65,7 +65,7 @@ export interface TunnelSpec {
  * the one named.
  */
 export function meshServicePort(port: string): number {
-  if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new MeshError('port must be 1\u201365535');
+  if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new MeshError('port must be 1–65535');
   return Number(port);
 }
 
