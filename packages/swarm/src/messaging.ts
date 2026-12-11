@@ -76,7 +76,11 @@ export class Messenger {
     await this.node.handle(IDENTITY_PROTOCOL, (stream) => { void this.serveIdentity(stream); }, { maxInboundStreams: 32, runOnLimitedConnection: true });
     await this.node.handle(MESSAGE_PROTOCOL, (stream, connection) => { void this.receive(stream, connection.remotePeer); }, { maxInboundStreams: 32, runOnLimitedConnection: true });
     void this.announce();
-    this.timer = setInterval(() => { void this.announce(); }, this.opts.announceEveryMs ?? 10 * 60_000);
+    // setInterval turns an unusable delay (0, negative, NaN) and one past 2^31-1 ms into 1 ms: either would
+    // re-provide the rendezvous to the DHT a thousand times a second instead of every ten minutes.
+    const every = this.opts.announceEveryMs ?? 10 * 60_000;
+    const interval = Number.isFinite(every) && every > 0 ? Math.min(every, 2_147_483_647) : 10 * 60_000;
+    this.timer = setInterval(() => { void this.announce(); }, interval);
     if (typeof this.timer === 'object' && 'unref' in this.timer) (this.timer as { unref(): void }).unref();
   }
 
