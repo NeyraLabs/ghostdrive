@@ -28,6 +28,9 @@ describe('access journal', () => {
     recordOpen(d, open('laptop', 4000));
     expect(alertsFor(opensOf(d), 'me', 4500).map((o) => o.deviceId)).toEqual(['thief']);
     expect(alertsFor(opensOf(d), 'me', 7000)).toEqual([]);
+    // a corrupt seen-at mark alerts on the other devices rather than silencing the journal
+    expect(alertsFor(opensOf(d), 'me', Number.NaN).map((o) => o.deviceId)).toEqual(['thief', 'laptop']);
+    expect(alertsFor(opensOf(d), 'me', Number.POSITIVE_INFINITY).map((o) => o.deviceId)).toEqual(['thief', 'laptop']);
   });
   it('drops malformed entries a damaged or hostile document could hold', () => {
     const d = doc() as Record<string, unknown>;
