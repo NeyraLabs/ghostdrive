@@ -5,7 +5,7 @@
  * The node can open the owner's mail (it has the vault root) but the API only ever hands out envelopes.
  */
 import { randomBytes } from 'node:crypto';
-import { link, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Envelope } from '@ghostdrive/protocol';
 import type { DeliveryResult, Messenger } from '@ghostdrive/swarm';
@@ -97,9 +97,15 @@ export class Inbox {
       if (!n.endsWith('.json')) continue;
       try {
         const raw = await readFile(join(this.dir, n), 'utf8');
-        const item = JSON.parse(raw) as InboxItem;
-        index.set(n.slice(0, -5), { from: (item.envelope?.from ?? '').toLowerCase(), bytes: Buffer.byteLength(raw) });
-      } catch { index.set(n.slice(0, -5), { from: '', bytes: 0 }); }
+        // a damaged item still occupies its bytes on disk: count them, or it bypasses the byte budget after a restart
+        let from = '';
+        try { from = ((JSON.parse(raw) as InboxItem).envelope?.from ?? '').toLowerCase(); } catch { /* damaged: no sender */ }
+        index.set(n.slice(0, -5), { from, bytes: Buffer.byteLength(raw) });
+      } catch {
+        let bytes = 0;
+        try { bytes = (await stat(join(this.dir, n))).size; } catch { /* raced with remove */ }
+        index.set(n.slice(0, -5), { from: '', bytes });
+      }
     }
     this.perSender = new Map();
     this.bytes = 0;
