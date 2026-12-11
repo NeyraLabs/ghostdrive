@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KeyRing, MemoryBlockstore } from '@ghostdrive/protocol';
 import { GhostNode, createApiServer } from '@ghostdrive/node';
-import { Ghostdrive, GhostdriveError, keywordScore, memoryMarkdown, slugify } from '../client.js';
+import { Files, Ghostdrive, GhostdriveError, keywordScore, memoryMarkdown, slugify } from '../client.js';
 import { connectLocal } from '../node.js';
 
 let node: GhostNode;
@@ -196,6 +196,17 @@ describe('@ghostdrive/sdk', () => {
       process.env.GHOSTDRIVE_SECRET_STORE = before.store;
       if (before.kek === undefined) delete process.env.GHOSTDRIVE_NODE_KEK; else process.env.GHOSTDRIVE_NODE_KEK = before.kek;
     }
+  });
+
+  it('Files refuses a client that is not a Ghostdrive instead of crashing in its methods', async () => {
+    for (const bad of [null, undefined, 'http://127.0.0.1:5369', 42, {}, { call: async () => new Response('[]') }]) {
+      expect(() => new Files(bad as never)).toThrow(GhostdriveError);
+      expect(() => new Files(bad as never)).toThrow(/Files needs a Ghostdrive client/);
+    }
+    expect(new Files(gd)).toBeInstanceOf(Files);
+    expect(gd.files).toBeInstanceOf(Files);
+    const double = { call: async () => new Response('[]'), json: async () => [] };
+    await expect(new Files(double as never).list()).resolves.toEqual([]);
   });
 
   it('helpers: slugs and keyword scores', () => {

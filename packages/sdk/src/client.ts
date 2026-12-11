@@ -247,7 +247,15 @@ export class Ghostdrive {
 }
 
 export class Files {
-  constructor(private readonly gd: Ghostdrive) {}
+  constructor(private readonly gd: Ghostdrive) {
+    // Files is exported, so a JavaScript caller can construct it directly: without a Ghostdrive client
+    // (null, a url string, a plain object) construction succeeded and every method then crashed on
+    // gd.call/gd.json as a bare TypeError naming neither Files nor what it needs. Refuse it here, by
+    // name; a client-shaped object with call/json (a test double) still counts.
+    if (!gd || typeof gd !== 'object' || Array.isArray(gd) || typeof gd.call !== 'function' || typeof gd.json !== 'function') {
+      throw new GhostdriveError('Files needs a Ghostdrive client, e.g. new Files(gd) or gd.files');
+    }
+  }
 
   /** Store a file (text or bytes); returns its read capability. Up to 1 GB in one call. */
   async add(name: string, content: string | Uint8Array, opts: { mime?: string; policy?: 'convergent' | 'random' } = {}): Promise<Kept> {
