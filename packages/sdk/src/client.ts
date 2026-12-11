@@ -251,6 +251,10 @@ export class Files {
 
   /** Store a file (text or bytes); returns its read capability. Up to 1 GB in one call. */
   async add(name: string, content: string | Uint8Array, opts: { mime?: string; policy?: 'convergent' | 'random' } = {}): Promise<Kept> {
+    // A name that is not a string (null from an unset field, a number, an object) used to be coerced by
+    // encodeURIComponent and stored under "null", "123" or "[object Object]", with the capability handed
+    // back as if that were the file the caller named. Refuse it here, before anything is sent.
+    if (typeof name !== 'string') throw new GhostdriveError('a file name string is required, e.g. files.add("notes/lease.md", text)');
     const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
     const mime = opts.mime ?? (typeof content === 'string' ? 'text/plain' : 'application/octet-stream');
     const q = `name=${encodeURIComponent(name)}&mime=${encodeURIComponent(mime)}${opts.policy ? `&policy=${opts.policy}` : ''}`;

@@ -198,6 +198,17 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('files.add refuses a name that is not a string instead of storing the file under its coercion', async () => {
+    const sent: string[] = [];
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async (input: RequestInfo | URL) => { sent.push(String(input)); return new Response('{"cap":"cap","cid":"cid","size":1}'); }) as typeof fetch });
+    for (const bad of [null, undefined, 123, true, {}, []]) {
+      await expect(remote.files.add(bad as unknown as string, 'x')).rejects.toThrow(/file name string/);
+    }
+    expect(sent).toEqual([]);
+    await expect(remote.files.add('notes/lease.md', 'x')).resolves.toMatchObject({ name: 'notes/lease.md', cap: 'cap' });
+    expect(sent).toHaveLength(1);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
