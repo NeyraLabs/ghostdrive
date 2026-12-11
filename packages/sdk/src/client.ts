@@ -261,7 +261,11 @@ export class Files {
   /** The bytes of a file, by capability, with the MIME type the manifest records. */
   async read(cap: string): Promise<{ bytes: Uint8Array; mime: string }> {
     const res = await this.gd.call('POST', '/v1/cat', { cap });
-    return { bytes: new Uint8Array(await res.arrayBuffer()), mime: res.headers.get('content-type') ?? 'application/octet-stream' };
+    // A body that breaks mid-download (the node dies, the connection resets) used to escape as the raw
+    // error fetch rejects with, against the documented GhostdriveError surface. Name it, with the status.
+    let bytes: Uint8Array;
+    try { bytes = new Uint8Array(await res.arrayBuffer()); } catch { throw new GhostdriveError('the Ghostdrive node answered POST /v1/cat with a file body that could not be read in full', res.status); }
+    return { bytes, mime: res.headers.get('content-type') ?? 'application/octet-stream' };
   }
 
   async readText(cap: string): Promise<string> {
