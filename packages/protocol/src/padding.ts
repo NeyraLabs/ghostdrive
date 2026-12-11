@@ -60,11 +60,11 @@ export function isPadded(plain: Uint8Array): boolean {
 
 /** The payload of an opened plaintext: unpadded when padded, as it is when it was sealed before padding existed. */
 export function unpadPayload(plain: Uint8Array): Uint8Array {
-  if (!isPadded(plain)) return plain;
+  if (!isPadded(plain)) return plain.slice();
   let i = plain.length - 1;
   while (i >= PAD_MAGIC.length && plain[i] === 0) i--;
   if (i < PAD_MAGIC.length || plain[i] !== 0x80) throw new PaddedFormatError('bad padding');
-  return plain.subarray(PAD_MAGIC.length, i);
+  return plain.slice(PAD_MAGIC.length, i);
 }
 
 /**
