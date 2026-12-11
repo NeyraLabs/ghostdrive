@@ -242,13 +242,26 @@ export async function checkSuiteV4(env: SuiteEnv, cfg: SuiteConfigV4, s: SuiteV4
   }
   for (const [i, r] of cfg.earlyContributors.entries()) check(`vesting${i}.owner = beneficiary`, await s.vesting[i].read.owner(), r.beneficiary);
 
-  // Nobody but the governor proposes; the deployer keeps nothing.
-  for (const [name, c] of [['timelock', s.timelock], ['timelockHigh', s.timelockHigh]] as const) {
-    check(`${name}: deployer is not admin`, await c.read.hasRole([ROLE.admin, me]), false);
-    check(`${name}: deployer does not propose`, await c.read.hasRole([ROLE.proposer, me]), false);
+  // Governance: who may propose, execute, cancel; nobody else may, and the deployer kept no privilege.
+  const tl = s.timelock; const hi = s.timelockHigh;
+  check('timelock.minDelay', await tl.read.getMinDelay(), BigInt(b.t.timelockDelay));
+  check('timelockHigh.minDelay', await hi.read.getMinDelay(), BigInt(b.t.highRiskExtraDelay));
+  check('timelock: governor proposes', await tl.read.hasRole([ROLE.proposer, s.governor.address]), true);
+  check('timelock: governor cancels', await tl.read.hasRole([ROLE.canceller, s.governor.address]), true);
+  check('timelock: anyone executes', await tl.read.hasRole([ROLE.executor, zeroAddress]), true);
+  check('timelockHigh: standard timelock proposes', await hi.read.hasRole([ROLE.proposer, tl.address]), true);
+  check('timelockHigh: guardian cancels', await hi.read.hasRole([ROLE.canceller, b.guardian]), true);
+  check('timelockHigh: anyone executes', await hi.read.hasRole([ROLE.executor, zeroAddress]), true);
+  for (const [name, c] of [['timelock', tl], ['timelockHigh', hi]] as const) {
+    for (const [who, a] of [['deployer', me], ['guardian', b.guardian]] as const) {
+      check(`${name}: ${who} is not admin`, await c.read.hasRole([ROLE.admin, a]), false);
+      check(`${name}: ${who} does not propose`, await c.read.hasRole([ROLE.proposer, a]), false);
+    }
+    check(`${name}: governor is not admin`, await c.read.hasRole([ROLE.admin, s.governor.address]), false);
+    check(`${name}: deployer cannot cancel`, await c.read.hasRole([ROLE.canceller, me]), false);
   }
-  check('timelock: governor proposes', await s.timelock.read.hasRole([ROLE.proposer, s.governor.address]), true);
-  check('timelockHigh: standard timelock proposes', await s.timelockHigh.read.hasRole([ROLE.proposer, s.timelock.address]), true);
+  check('timelockHigh: governor does not propose directly', await hi.read.hasRole([ROLE.proposer, s.governor.address]), false);
+  check('timelock: guardian cannot cancel directly (it cancels through the governor)', await tl.read.hasRole([ROLE.canceller, b.guardian]), false);
   check('registry.ESCROW', await s.registry.read.ESCROW(), s.escrow.address);
   return out;
 }
