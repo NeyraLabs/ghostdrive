@@ -93,6 +93,14 @@ describe('repair order and states', () => {
     expect(custodyOf({ exited: true, expiresAt: later, anyShardFailed: true, ownerLate: true })).toBe('exited');
     expect(custodyOf({ exited: false, expiresAt: 1, anyShardFailed: true, ownerLate: true })).toBe('expired');
   });
+
+  it('reads an unusable expiry or clock as expired, not healthy or owner-away', () => {
+    for (const expiresAt of [NaN, Infinity, -Infinity]) {
+      expect(custodyOf({ exited: false, expiresAt, anyShardFailed: false, ownerLate: false })).toBe('expired');
+      expect(custodyOf({ exited: false, expiresAt, anyShardFailed: true, ownerLate: true })).toBe('expired');
+    }
+    expect(custodyOf({ exited: false, expiresAt: 1, anyShardFailed: false, ownerLate: false }, NaN)).toBe('expired');
+  });
 });
 
 describe('unique-replica tags', () => {
