@@ -430,11 +430,13 @@ contract MiningVault is EIP712 {
         emit Paused(true);
     }
 
-    /// @notice Resumes; a pending root's challenge window is extended by the time spent paused.
+    /// @notice Resumes; a pending root's challenge window is extended by the time spent paused, but only
+    ///         if the window was still open when the pause began: pausing after it elapsed must not
+    ///         resurrect a veto the guardian had already let pass.
     function unpause() external onlyAdmin {
         if (!paused) return;
         paused = false;
-        if (pending.finalAt != 0) pending.finalAt += uint64(block.timestamp) - pausedAt;
+        if (pending.finalAt > pausedAt) pending.finalAt += uint64(block.timestamp) - pausedAt;
         pausedAt = 0;
         emit Paused(false);
     }
