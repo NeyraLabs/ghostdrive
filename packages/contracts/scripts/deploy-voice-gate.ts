@@ -15,6 +15,24 @@ import { parse, stringify } from './lib/config.ts';
 import type { DeploymentRecord } from './lib/suite.ts';
 import { voiceGateProposal } from './lib/voiceGate.ts';
 
+// The env terms are checked before anything deploys: Number('') read a blank VOICE_MIN_UNLOCK_DELAY as 0
+// (not the board's voting period), '0x10' as 16 and '1.5' as a fractional uint32, and a zero VOICE_MIN_STAKE
+// or a delay past 365 days only reverted in the VoiceStake constructor — after the local mocks, or in a
+// paid deploy transaction. Refuse terms nobody named, and the ones the contract would reject, up front.
+const driveEnv = (k: string): bigint => {
+  const v = (process.env[k] ?? '369').trim();
+  const value = /^\d+(\.\d{1,18})?$/.test(v) ? parseEther(v) : 0n;
+  if (value === 0n || value > (1n << 256n) - 1n) { console.error(`${k} must be a positive decimal amount of DRIVE`); process.exit(2); }
+  return value;
+};
+const minStake = driveEnv('VOICE_MIN_STAKE');
+const drip = driveEnv('FAUCET_DRIP');
+const unlockEnv = process.env.VOICE_MIN_UNLOCK_DELAY;
+if (unlockEnv !== undefined && (!/^\d+$/.test(unlockEnv.trim()) || Number(unlockEnv) > 365 * 86_400)) {
+  console.error('VOICE_MIN_UNLOCK_DELAY must be decimal seconds, at most 365 days'); process.exit(2);
+}
+const unlockOverride = unlockEnv === undefined ? undefined : Number(unlockEnv.trim());
+
 const { viem, networkName } = await network.create();
 const [deployer] = await viem.getWalletClients();
 if (!deployer) { console.error('no deployer account: set BASE_DEPLOYER_KEY'); process.exit(2); }
@@ -39,9 +57,7 @@ if (local) {
 }
 const boardC = await viem.getContractAt('KernelBoard', board);
 const [votingPeriod, cooldown, minVoices] = await Promise.all([boardC.read.votingPeriod(), boardC.read.cooldown(), boardC.read.minVoices()]);
-const minStake = parseEther(process.env.VOICE_MIN_STAKE ?? '369');
-const minUnlock = Number(process.env.VOICE_MIN_UNLOCK_DELAY ?? votingPeriod);
-const drip = parseEther(process.env.FAUCET_DRIP ?? '369');
+const minUnlock = unlockOverride ?? Number(votingPeriod);
 
 console.log(`network ${networkName} (chain ${chainId})${local ? ' — LOCAL REHEARSAL' : ''}, deployer ${deployer.account.address}`);
 console.log(`token ${token}, board ${board}, governance ${governance}`);
