@@ -141,6 +141,8 @@ export function loadSuiteConfig(overrides: {
     fixture: net.registry.fixture,
   } : undefined;
   if (registry && (registry.publisherThreshold < 1n || registry.publisherThreshold > BigInt(registry.publishers.length))) throw new Error('bad publisher threshold');
+  // The fixture names the checkpoints anchored first; an empty one loads here and only fails mid-deploy, reading a directory.
+  if (registry && (typeof registry.fixture !== 'string' || !registry.fixture.trim())) throw new Error('registry fixture must be a non-empty path');
   const cfg: Omit<SuiteConfig, 'hash'> = {
     ...(registry ? { registry } : {}),
     chainId: overrides.chainId ?? net.chainId,
