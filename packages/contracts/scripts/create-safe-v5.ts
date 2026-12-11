@@ -6,7 +6,7 @@
  *   SAFE_OWNERS=0xOwner,0xNode1,0xNode2,0xNode3,0xNode4 BASE_DEPLOYER_KEY=… BASE_SEPOLIA_RPC_URL=… \
  *     npx hardhat run scripts/create-safe-v5.ts --network baseSepolia
  *
- * DRY_RUN=1 mines and simulates only (no transaction). Each signer key is made on its signer's own machine and never leaves it; only
+ * DRY_RUN=1 (or true/yes) mines and simulates only: no transaction, and the deployment record is not written. Each signer key is made on its signer's own machine and never leaves it; only
  * the addresses come here.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -26,6 +26,12 @@ const FACTORY_ABI = parseAbi([
   'function proxyCreationCode() view returns (bytes)',
   'function createProxyWithNonce(address _singleton, bytes initializer, uint256 saltNonce) returns (address proxy)',
 ]);
+
+// Parse DRY_RUN before anything can send: only an explicit off value runs live, so a spelling
+// like DRY_RUN=true (or a typo) can never fall through to creating the Safe for real.
+const dryRunRaw = (process.env.DRY_RUN ?? '').trim().toLowerCase();
+if (!['', '0', 'false', 'no', '1', 'true', 'yes'].includes(dryRunRaw)) { console.error('DRY_RUN must be 1/true/yes for a dry run, or 0/false/no (or unset) to create the Safe'); process.exit(2); }
+const dryRun = ['1', 'true', 'yes'].includes(dryRunRaw);
 
 const { viem } = await network.create();
 const publicClient = await viem.getPublicClient();
@@ -75,7 +81,7 @@ if (existing && existing !== '0x') {
   const { result } = await publicClient.simulateContract({ address: cfg.safe.proxyFactory, abi: FACTORY_ABI, functionName: 'createProxyWithNonce', args: [cfg.safe.singletonL2, initializer, saltNonce], account: deployer.account });
   if (getAddress(result) !== address) throw new Error(`the factory would create ${result}, not ${address}`);
   console.log(`simulated: the factory creates ${result}`);
-  if (process.env.DRY_RUN === '1') process.exit(0);
+  if (dryRun) { console.log('dry run: nothing sent, deployment record not written'); process.exit(0); }
   const hash = await deployer.writeContract({ address: cfg.safe.proxyFactory, abi: FACTORY_ABI, functionName: 'createProxyWithNonce', args: [cfg.safe.singletonL2, initializer, saltNonce], account: deployer.account, chain: deployer.chain });
   const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
   if (receipt.status !== 'success') throw new Error('Safe creation reverted');
@@ -90,6 +96,8 @@ const got = new Set(gotOwners.map((o) => o.toLowerCase()));
 const ok = gotThreshold === BigInt(cfg.safe.threshold) && gotOwners.length === ownerList.length && ownerList.every((o) => got.has(o.toLowerCase()));
 console.log(`Safe ${version} at ${address}: threshold ${gotThreshold}, owners ${gotOwners.join(', ')} — ${ok ? 'ok' : 'MISMATCH'}`);
 if (!ok) process.exit(1);
+// An existing Safe reaches here even on a dry run; verifying it must not rewrite the record.
+if (dryRun) { console.log('dry run: Safe verified, deployment record not written'); process.exit(0); }
 
 const file = recFile;
 mkdirSync(new URL('../deployments/', import.meta.url), { recursive: true });
