@@ -149,6 +149,8 @@ export class Inbox {
 export class Outbox {
   private timer: NodeJS.Timeout | undefined;
   private inflight: Promise<Record<string, DeliveryResult>> | null = null;
+  /** Cancelled while a pass is running: the pass works from a snapshot, so it must be told not to send (or re-queue) these. */
+  private readonly cancelled = new Set<string>();
 
   constructor(private readonly dir: string, private readonly messenger: Messenger) {}
 
@@ -169,13 +171,14 @@ export class Outbox {
 
   async cancel(id: string): Promise<boolean> {
     if (!SAFE.test(id)) return false;
+    if (this.inflight) this.cancelled.add(id);
     try { await rm(join(this.dir, `${id}.json`)); return true; } catch { return false; }
   }
 
   /** Tries every due item once. Returns the delivery results by id; a concurrent call shares the running pass. */
   tick(): Promise<Record<string, DeliveryResult>> {
     if (this.inflight) return this.inflight;
-    this.inflight = this.pass().finally(() => { this.inflight = null; });
+    this.inflight = this.pass().finally(() => { this.inflight = null; this.cancelled.clear(); });
     return this.inflight;
   }
 
@@ -190,6 +193,7 @@ export class Outbox {
     {
       const now = Date.now();
       for (const [id, item] of await readAll<OutboxItem>(this.dir)) {
+        if (this.cancelled.has(id)) continue;
         if (item.nextTry > now || (held && item.byAgent)) continue;
         if (now - item.createdAt > OUTBOX_TTL_MS) { await rm(join(this.dir, `${id}.json`)).catch(() => undefined); continue; }
         const r = await this.messenger.deliver(item.envelope);
@@ -198,7 +202,11 @@ export class Outbox {
         const attempts = item.attempts + 1;
         const wait = BACKOFF_MS[Math.min(attempts, BACKOFF_MS.length) - 1] ?? 3600_000;
         const next: OutboxItem = { ...item, attempts, nextTry: Date.now() + wait, ...(r.detail ? { lastError: r.detail } : {}) };
-        await writeAtomic(join(this.dir, `${id}.json`), JSON.stringify(next));
+        if (!this.cancelled.has(id)) {
+          await writeAtomic(join(this.dir, `${id}.json`), JSON.stringify(next));
+          // cancelled while the retry was being written: the rename landed after cancel's rm, so remove it again
+          if (this.cancelled.has(id)) await rm(join(this.dir, `${id}.json`)).catch(() => undefined);
+        }
       }
     }
     return results;
