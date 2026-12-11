@@ -124,6 +124,8 @@ function canonical(d: Omit<DeviceRecord, 'sig'>): Uint8Array {
  * through `verifyTagged`'s legacy path (their JSON shapes are distinct); everything signed now carries the tag.
  */
 export function taggedBytes(type: string, payload: Uint8Array): Uint8Array {
+  // The tag ends at the NUL, so a type containing one would let two (type, payload) pairs spell the same bytes.
+  if (!/^[a-z][a-z0-9-]*$/.test(type)) throw new IdentityError('signed-object type must be lowercase letters, digits and hyphens');
   const tag = te.encode(`drive369/v3/signed/${type}\0`);
   const out = new Uint8Array(tag.length + payload.length);
   out.set(tag); out.set(payload, tag.length);
@@ -132,7 +134,9 @@ export function taggedBytes(type: string, payload: Uint8Array): Uint8Array {
 
 /** Verifies a tagged signature, then the untagged legacy form of the same payload. */
 export async function verifyTagged(publicKey: Uint8Array, type: string, payload: Uint8Array, sig: Uint8Array): Promise<boolean> {
-  if (await verifySignature(publicKey, taggedBytes(type, payload), sig)) return true;
+  let tagged: Uint8Array;
+  try { tagged = taggedBytes(type, payload); } catch { return false; }
+  if (await verifySignature(publicKey, tagged, sig)) return true;
   return verifySignature(publicKey, payload, sig);
 }
 

@@ -26,4 +26,13 @@ describe('signed objects carry a domain tag', () => {
     expect(await verifyTagged(id.publicKey, 'device', payload, sig)).toBe(true);
     expect(await verifyTagged(id.publicKey, 'ghost-receipt', payload, sig)).toBe(false);
   });
+
+  it('a type containing the tag terminator cannot spell another type and payload', async () => {
+    const id = await generateIdentity();
+    const payload = new TextEncoder().encode('payload');
+    expect(() => taggedBytes('device\0x', payload)).toThrow(/signed-object type/);
+    // taggedBytes('device\0x', 'payload') used to equal taggedBytes('device', 'xpayload').
+    const sig = await id.sign(taggedBytes('device', new TextEncoder().encode('xpayload')));
+    expect(await verifyTagged(id.publicKey, 'device\0x', payload, sig)).toBe(false);
+  });
 });
