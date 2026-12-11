@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { loadSuiteConfig, SUPPLY, type TestnetFile } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
@@ -43,5 +44,19 @@ describe('suite v5 on the deploy script', () => {
     assert.equal(await s.token.read.balanceOf([addr(bob)]), parseEther('36.9'));
     await assert.rejects(s.faucet.write.drip(as(bob)), /TooSoon/);
     assert.equal(await s.token.read.balanceOf([s.faucet.address]), parseEther('3690000') - parseEther('36.9'));
+  });
+});
+
+describe('suite config market token', () => {
+  it('refuses a market token that is neither usdc nor drive instead of silently settling in DRIVE', () => {
+    const net = JSON.parse(readFileSync(new URL('../config/testnet.json', import.meta.url), 'utf8')) as TestnetFile;
+    // suite.ts deploys TestUSDC only for exactly 'usdc' and treats everything else as DRIVE, with minStake
+    // scaled 1e18 instead of 1e6, so each of these typos used to load as a DRIVE market.
+    for (const token of ['usdc ', 'USD', 'foo']) {
+      const testnet = structuredClone(net);
+      testnet.market.token = token as TestnetFile['market']['token'];
+      assert.throws(() => loadSuiteConfig({ testnet }), /market token must be "usdc" or "drive"/);
+    }
+    assert.equal(loadSuiteConfig({ testnet: structuredClone(net) }).market.token, 'usdc');
   });
 });

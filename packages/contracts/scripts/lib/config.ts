@@ -141,6 +141,11 @@ export function loadSuiteConfig(overrides: {
     fixture: net.registry.fixture,
   } : undefined;
   if (registry && (registry.publisherThreshold < 1n || registry.publisherThreshold > BigInt(registry.publishers.length))) throw new Error('bad publisher threshold');
+  // The suite treats anything that is not 'usdc' as 'drive' (suite.ts deploys TestUSDC only for 'usdc'), and
+  // minStake below is scaled by that same test, so a typo like "usdc " would silently settle deals in DRIVE
+  // with a stake a trillion times the intended USDC amount. Refuse a token name the suite cannot deploy.
+  if (net.market.token !== 'usdc' && net.market.token !== 'drive')
+    throw new Error(`market token must be "usdc" or "drive", got ${JSON.stringify(net.market.token)}`);
   const cfg: Omit<SuiteConfig, 'hash'> = {
     ...(registry ? { registry } : {}),
     chainId: overrides.chainId ?? net.chainId,
