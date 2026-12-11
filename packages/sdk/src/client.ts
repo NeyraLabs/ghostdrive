@@ -174,6 +174,17 @@ export class Ghostdrive {
 
   /** Low level: one API call. Throws GhostdriveError with the node's message. */
   async call(method: string, path: string, body?: unknown, raw?: Uint8Array): Promise<Response> {
+    // Raw is bytes: anything else a JavaScript caller passes (an object, a string, a number) used to be
+    // handed to fetch as the body and sent as its coercion ("[object Object]"), under the token, as if
+    // those were the bytes meant. Refuse it here, before proving or dialling; an ArrayBuffer or another
+    // view is bytes, as fetch already took it, and null still means no raw body.
+    const given: unknown = raw;
+    const rawBytes = given == null ? undefined
+      : given instanceof Uint8Array ? given
+      : given instanceof ArrayBuffer ? new Uint8Array(given)
+      : ArrayBuffer.isView(given) ? new Uint8Array(given.buffer, given.byteOffset, given.byteLength)
+      : null;
+    if (rawBytes === null) throw new GhostdriveError('call raw body must be bytes (Uint8Array), e.g. call("POST", "/v1/add", undefined, bytes)');
     if (this.proving) {
       const proof = await proveNode(this.base, this.opts.token, this.fetchImpl, this.opts.local === true);
       if (proof === 'down') throw new GhostdriveError(`cannot reach the Ghostdrive node at ${this.base}; start it with \`ghostdrive daemon\``);
@@ -184,7 +195,7 @@ export class Ghostdrive {
       res = await this.fetchImpl(`${this.base}${path}`, {
         method,
         headers: { Authorization: `Bearer ${this.opts.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-        body: raw !== undefined ? (raw as unknown as BodyInit) : body !== undefined ? JSON.stringify(body) : null,
+        body: rawBytes !== undefined ? (rawBytes as unknown as BodyInit) : body !== undefined ? JSON.stringify(body) : null,
       });
     } catch (err) {
       throw new GhostdriveError(`cannot reach the Ghostdrive node at ${this.base}; start it with \`ghostdrive daemon\` (${err instanceof Error ? err.message : String(err)})`);

@@ -198,6 +198,21 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('call refuses a raw body that is not bytes instead of sending its coercion', async () => {
+    const sent: unknown[] = [];
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => { sent.push(init?.body); return new Response('{}'); }) as typeof fetch });
+    for (const bad of ['abc', 123, true, {}, [1, 2, 3]]) {
+      await expect(remote.call('POST', '/v1/add', undefined, bad as unknown as Uint8Array)).rejects.toThrow(/raw body must be bytes/);
+    }
+    expect(sent).toEqual([]);
+    await remote.call('POST', '/v1/add', undefined, new Uint8Array([1, 2]));
+    await remote.call('POST', '/v1/add', undefined, new Uint16Array([3]) as unknown as Uint8Array);
+    await remote.call('POST', '/v1/add', undefined, null as unknown as Uint8Array);
+    expect(sent).toHaveLength(3);
+    expect([...(sent[0] as Uint8Array)]).toEqual([1, 2]);
+    expect(sent[2]).toBeNull();
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
