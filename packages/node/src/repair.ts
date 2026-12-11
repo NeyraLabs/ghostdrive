@@ -163,6 +163,11 @@ export async function shardRoots(publicClient: PublicClient, escrow: Address, se
 
 /** Funds the vault budget and writes the ticket's body; the daemon signs it and hands it to the delegates. */
 export async function openRepair(o: OpenRepairOptions): Promise<SetRepair> {
+  // Refuse an unusable expiry/grace before anything is sent: BigInt(NaN) would only throw while
+  // building the vault `open` call, after the token approve had already landed, and a NaN grace
+  // would fund a budget whose ticket verifyRepairTicket then refuses as malformed.
+  if (o.expiresAt !== undefined && !(Number.isSafeInteger(o.expiresAt) && o.expiresAt > 0)) throw new Error('repair expiresAt must be a positive integer (unix seconds)');
+  if (o.graceMs !== undefined && !(Number.isSafeInteger(o.graceMs) && o.graceMs >= 0)) throw new Error('repair graceMs must be a non-negative integer');
   const { publicClient, walletClient, set } = o;
   const shards = await shardRoots(publicClient, o.escrow, set);
   const rootsHash = await repairRootsHash(shards);
