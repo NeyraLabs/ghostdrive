@@ -22,6 +22,13 @@ export interface LocalOptions {
 }
 
 export async function connectLocal(opts: LocalOptions = {}): Promise<Ghostdrive> {
+  // withoutKeys is a boolean, not a truthiness test: the string "false" (as a config file or environment
+  // variable hands over) is truthy, so it skipped the vault keys the caller meant to load, while "true"
+  // and 1 worked only by accident and 0/null silently opened the node's secret. Refuse anything that is
+  // not true or false, before reading the repository or its key.
+  if (opts.withoutKeys !== undefined && typeof opts.withoutKeys !== 'boolean') {
+    throw new GhostdriveError('connectLocal withoutKeys must be true or false, e.g. connectLocal({ withoutKeys: true })');
+  }
   const repo = opts.repo ?? process.env.GHOSTDRIVE_REPO ?? join(homedir(), '.ghostdrive');
   let token: string;
   let config: { apiHost?: string; apiPort?: number };
