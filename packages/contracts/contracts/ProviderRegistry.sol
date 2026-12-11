@@ -82,6 +82,10 @@ contract ProviderRegistry is ReentrancyGuard {
 
     constructor(IERC20 token, uint128 minStake, uint64 unbondingSeconds, IStorageEscrowDeals escrow, uint16 slashBps) {
         if (address(token) == address(0) || minStake == 0 || address(escrow) == address(0)) revert BadParams();
+        // Itself as token: register's transferFrom calls a contract with no ERC20 surface, so nobody can
+        // list. Itself as escrow: withdraw/slash read deals from a contract without those getters, so a
+        // posted bond could never be released. Both are immutable, so refuse them at deploy.
+        if (address(token) == address(this) || address(escrow) == address(this)) revert BadParams();
         if (slashBps == 0 || slashBps > 10_000) revert BadParams();
         TOKEN = token;
         MIN_STAKE = minStake;
