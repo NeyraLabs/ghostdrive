@@ -55,7 +55,13 @@ if (chainId === 1 || chainId === 8453) { console.error('refusing: testnet only')
 const suite = process.env.SUITE === 'v6' ? 'v6' : 'v5';
 const cfg = suite === 'v6' ? loadSuiteConfigV6() : loadSuiteConfigV5();
 const recordName = process.env.DEPLOYMENT_NAME ?? `${chainId}-${suite}`;
-const record = parse<{ contracts: Record<string, { address: Address }>; guardian: Address }>(readFileSync(new URL(`../deployments/${recordName}.json`, import.meta.url), 'utf8'));
+const record = parse<{ chainId?: number; profile?: string; contracts: Record<string, { address: Address }>; guardian: Address }>(readFileSync(new URL(`../deployments/${recordName}.json`, import.meta.url), 'utf8'));
+// The record names the token and the Safe this seeds from: a record from another chain, or the other suite
+// (SUITE=v6 with a v5 record would seed the v5 token into the v6 USDC pool), must stop here, not in a Safe tx.
+if (record.chainId !== chainId || record.profile !== suite) {
+  console.error(`record ${recordName} is chain ${record.chainId} profile ${record.profile}, not chain ${chainId} suite ${suite}; refusing to seed from it`);
+  process.exit(2);
+}
 const token = record.contracts.token?.address;
 const safe = record.guardian;
 if (!token || !safe) { console.error(`the ${suite} record has no token or guardian`); process.exit(2); }
