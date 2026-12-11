@@ -21,7 +21,8 @@ export interface LocalOptions {
   readonly withoutKeys?: boolean;
 }
 
-export async function connectLocal(opts: LocalOptions = {}): Promise<Ghostdrive> {
+export async function connectLocal(opts: LocalOptions | null = {}): Promise<Ghostdrive> {
+  opts ??= {};
   const repo = opts.repo ?? process.env.GHOSTDRIVE_REPO ?? join(homedir(), '.ghostdrive');
   let token: string;
   let config: { apiHost?: string; apiPort?: number };

@@ -198,6 +198,42 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('a null options argument means no options, not a TypeError', async () => {
+    const seen: string[] = [];
+    const fakeFetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      seen.push(url.pathname);
+      if (url.pathname === '/v1/search') return new Response('{"hits":[]}');
+      if (url.pathname === '/v1/ls') return new Response('[]');
+      if (url.pathname === '/v1/lookup') return new Response(JSON.stringify({ record: { boxKey: (await gd.identity()).boxKey } }));
+      if (url.pathname === '/v1/send') return new Response('{"ok":true,"id":"m1","state":"pending"}');
+      return new Response('{"cap":"c","cid":"i","size":2}');
+    }) as typeof fetch;
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, keys: await KeyRing.fromRootMaterial(vaultRoot), fetch: fakeFetch });
+    await fake.remember('Lease', 'The lease runs until 2027.', null);
+    expect((await fake.recall('lease', null)).hits).toEqual([]);
+    await fake.files.add('a.txt', 'hi', null);
+    expect(await fake.files.list(null)).toEqual([]);
+    expect((await fake.messages.send((await gd.identity()).ghostId, 'hi', null)).id).toBe('m1');
+    const repo = join(dir, 'null-opts-repo');
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(repo, { recursive: true });
+    const secret = new Uint8Array(64);
+    secret.set(randomBytes(32), 0);
+    secret.set(vaultRoot, 32);
+    await writeFile(join(repo, 'secret.key'), secret);
+    await writeFile(join(repo, 'api.token'), `${TOKEN}\n`);
+    await writeFile(join(repo, 'config.json'), JSON.stringify({ apiHost: '127.0.0.1', apiPort: port }));
+    const before = process.env.GHOSTDRIVE_REPO;
+    process.env.GHOSTDRIVE_REPO = repo;
+    try {
+      expect((await (await connectLocal(null)).status()).peerId).toBe(node.peerId);
+    } finally {
+      if (before === undefined) delete process.env.GHOSTDRIVE_REPO; else process.env.GHOSTDRIVE_REPO = before;
+    }
+    expect(seen).toContain('/v1/send');
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
