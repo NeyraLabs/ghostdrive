@@ -61,6 +61,12 @@ const file = new URL(`../deployments/${recordName}.json`, import.meta.url);
 const write = !local || process.env.DEPLOY_WRITE === '1';
 let record: DeploymentRecordV5 = write && existsSync(file) ? parse<DeploymentRecordV5>(readFileSync(file, 'utf8')) : newRecordV5(cfg, me, factory, guardian);
 if (write && existsSync(file)) console.log(`resuming deployments/${recordName}.json`);
+// The record's guardian is the one the suite deploys with (liquidity, governance), while GUARDIAN_SAFE is only
+// checked and logged above: a re-run naming a different Safe must stop, not silently keep the recorded one.
+if (!record.guardian || !isAddress(record.guardian) || getAddress(record.guardian) !== guardian) {
+  console.error(`deployments/${recordName}.json belongs to guardian ${record.guardian}, not GUARDIAN_SAFE ${guardian}; start a new record for a new Safe`);
+  process.exit(2);
+}
 const save = (r: DeploymentRecordV5): void => {
   record = r;
   if (!write) return;
