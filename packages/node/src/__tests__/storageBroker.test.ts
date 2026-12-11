@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -360,6 +360,25 @@ describe('storage broker: unlinkable credits', () => {
     const ghost = await Identity.fromSeed(new Uint8Array(32).fill(7));
     expect((await s.put(ghost, await blocks(10, 1, 1000))).status).toBe(402);
     expect((await s.issue(ghost, 3)).r.status).toBe(200); // tokens still come
+    await s.b.stop();
+  });
+});
+
+describe('storage broker: a damaged hot copy', () => {
+  it('is not served: the checked Filecoin copy answers instead', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'broker-'));
+    dirs.push(dir);
+    const cold = memoryCold();
+    const me = await Identity.fromSeed(new Uint8Array(32).fill(11));
+    const s = await start(dir, cold);
+    const mine = await blocks(4, 1, 2000);
+    expect((await s.put(me, mine)).status).toBe(200);
+    await s.b.flushCold(true);
+    const cid = mine[0]!.cid;
+    await writeFile(join(dir, 'hot', cid.slice(-3, -1), cid), new Uint8Array(2000).fill(0xee));
+    const back = await s.get(cid);
+    expect(back.status).toBe(200);
+    expect(new Uint8Array(await back.arrayBuffer())).toEqual(mine[0]!.bytes);
     await s.b.stop();
   });
 });
