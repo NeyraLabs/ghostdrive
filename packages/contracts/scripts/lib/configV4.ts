@@ -68,6 +68,11 @@ export function loadSuiteConfigV4(overrides: Parameters<typeof loadSuiteConfig>[
   const thr = v4.liquidityThresholds[timing]; const spacing = v4.liquiditySpacing[timing];
   const delay = v4.staking.unstakeDelay[timing]; const baseline = v4.growthGate.baselineBytes[timing];
   if (!thr || thr.length !== 4 || spacing === undefined || delay === undefined || baseline === undefined) throw new Error(`v4: no ${timing} values`);
+  const baselineBytes = BigInt(baseline);
+  // MiningVaultV4 refuses a baseline0 past uint128 (BadBaseline), and a negative one cannot encode as the
+  // uint256 its constructor takes; refuse both here, before any of the suite is deployed. Zero is allowed:
+  // it switches the growth gate off, as the knowledge vault does.
+  if (baselineBytes < 0n || baselineBytes > (1n << 128n) - 1n) throw new Error('v4: baselineBytes must be 0..2^128-1');
   const fs = v4.feeSplitBps;
   if (fs.treasury + fs.stakers + fs.liquidity !== 10_000) throw new Error('v4: fee split must sum to 10,000 bps');
   const us = v4.utilitySplitBps;
@@ -88,7 +93,7 @@ export function loadSuiteConfigV4(overrides: Parameters<typeof loadSuiteConfig>[
       unstakeDelay: BigInt(delay),
       bounds: [BigInt(b.minDelay), BigInt(b.maxDelay), BigInt(b.minBondDrive) * WEI, BigInt(b.maxBondDrive) * WEI],
     },
-    baselineBytes: BigInt(baseline),
+    baselineBytes,
     feeSplit: [BigInt(fs.treasury), BigInt(fs.stakers), BigInt(fs.liquidity)],
     utilitySplitBps: us,
   };
