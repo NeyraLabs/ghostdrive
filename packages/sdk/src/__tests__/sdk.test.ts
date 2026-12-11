@@ -159,6 +159,20 @@ describe('@ghostdrive/sdk', () => {
     await new Promise<void>((r) => squat.close(() => r()));
   });
 
+  it('messages.remove attempts every id even when one is already gone', async () => {
+    const seen: string[] = [];
+    const fake = (async (input: RequestInfo | URL) => {
+      const path = new URL(String(input)).pathname;
+      seen.push(path);
+      return path.endsWith('/gone')
+        ? new Response(JSON.stringify({ error: 'gone' }), { status: 404, headers: { 'content-type': 'application/json' } })
+        : new Response('{}', { headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    const remote = new Ghostdrive({ url: 'http://node.example', token: TOKEN, fetch: fake });
+    await expect(remote.messages.remove(['gone', 'b', 'c'])).rejects.toThrow(/gone/);
+    expect(seen).toEqual(['/v1/inbox/gone', '/v1/inbox/b', '/v1/inbox/c']);
+  });
+
   it('connectLocal reads a repository: token, port and keys', async () => {
     const repo = join(dir, 'repo');
     await rm(repo, { recursive: true, force: true });
