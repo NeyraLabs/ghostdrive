@@ -17,6 +17,7 @@ import { parse, stringify } from './lib/config.ts';
 import { loadSuiteConfigV5 } from './lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5, type DeploymentRecordV5 } from './lib/suiteV5.ts';
 import { matches } from './lib/vanity.ts';
+import { envFlag } from './lib/env.ts';
 
 const { viem, networkName } = await network.create();
 const publicClient = await viem.getPublicClient();
@@ -26,7 +27,9 @@ if (!deployer) { console.error('no deployer account'); process.exit(2); }
 const chainId = await publicClient.getChainId();
 if (chainId === 1 || chainId === 8453) { console.error('refusing: this is the TESTNET suite (Test DRIVE); it never deploys to a mainnet'); process.exit(2); }
 
-const local = process.env.DEPLOY_LOCAL === '1';
+const local = envFlag('DEPLOY_LOCAL');
+const deployWrite = envFlag('DEPLOY_WRITE');
+const anyDeployer = envFlag('DEPLOY_ANY_DEPLOYER');
 const me = getAddress(deployer.account.address);
 const roles = local
   ? { guardian: getAddress(wallets[1]!.account.address), communityPublisher: getAddress(wallets[1]!.account.address), evaluators: wallets.slice(2, 5).map((w) => getAddress(w.account.address)), threshold: 2 }
@@ -34,7 +37,7 @@ const roles = local
 const loaded = loadSuiteConfigV5(local ? { chainId, roles, registry: null, earlyContributors: [{ beneficiary: getAddress(wallets[5]!.account.address), parts: 1 }] } : {});
 const cfg = local ? { ...loaded, vanity: { prefix: '369', suffix: '' } } : loaded;
 if (!local && chainId !== cfg.base.chainId) { console.error(`connected to chain ${chainId}; config is for ${cfg.base.chainId}`); process.exit(2); }
-if (!local && cfg.base.expectedDeployer && me !== cfg.base.expectedDeployer && process.env.DEPLOY_ANY_DEPLOYER !== '1') {
+if (!local && cfg.base.expectedDeployer && me !== cfg.base.expectedDeployer && !anyDeployer) {
   console.error(`deployer ${me} is not the expected testnet deployer ${cfg.base.expectedDeployer}`);
   process.exit(2);
 }
@@ -58,7 +61,7 @@ const factory = local
 const recordName = process.env.DEPLOYMENT_NAME ?? `${chainId}-v5`;
 if (!/^\d+-v5[\w-]*$/.test(recordName)) { console.error(`refusing record name "${recordName}": v5 writes only <chainId>-v5… records`); process.exit(2); }
 const file = new URL(`../deployments/${recordName}.json`, import.meta.url);
-const write = !local || process.env.DEPLOY_WRITE === '1';
+const write = !local || deployWrite;
 let record: DeploymentRecordV5 = write && existsSync(file) ? parse<DeploymentRecordV5>(readFileSync(file, 'utf8')) : newRecordV5(cfg, me, factory, guardian);
 if (write && existsSync(file)) console.log(`resuming deployments/${recordName}.json`);
 const save = (r: DeploymentRecordV5): void => {
