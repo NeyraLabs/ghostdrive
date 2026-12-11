@@ -510,7 +510,7 @@ export class NetworkBlockstore implements Blockstore {
       const providers: PeerId[] = [];
       const signal = AbortSignal.timeout(Math.max(1000, w.deadline - Date.now()));
       for await (const prov of this.node.contentRouting.findProviders(CID.parse(w.cid), { signal })) {
-        if (prov.id.equals(this.node.peerId) || w.tried.has(prov.id.toString())) continue;
+        if (prov.id.equals(this.node.peerId) || w.tried.has(prov.id.toString()) || this.isBanned(prov.id.toString(), Date.now())) continue;
         if (prov.multiaddrs.length > 0) await this.node.peerStore.merge(prov.id, { multiaddrs: prov.multiaddrs }).catch(() => undefined);
         providers.push(prov.id);
         if (providers.length >= this.fanout) break;

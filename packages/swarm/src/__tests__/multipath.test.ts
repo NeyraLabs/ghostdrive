@@ -31,6 +31,33 @@ describe('multipath retrieval', () => {
     expect((sim.asked.get('peer-1') ?? []).length).toBeLessThanOrEqual(8);
   });
 
+  it('does not ask a banned source again when the DHT offers it as a provider', async () => {
+    const liar = { toString: () => 'liar', equals: (o: { toString(): string }) => o.toString() === 'liar' };
+    let asked = 0;
+    let lied = true;
+    const exchange = {
+      fetchManyFrom: async () => { asked += 1; return new Map(); },
+      takeTransportFailure: () => false,
+      takeRejected: () => { const n = lied ? 1 : 0; lied = false; return n; },
+    };
+    const node = {
+      peerId: { toString: () => 'self', equals: (o: { toString(): string }) => o.toString() === 'self' },
+      getPeers: () => [liar],
+      contentRouting: {
+        provide: async () => undefined,
+        findProviders: async function* () { yield { id: liar, multiaddrs: [] }; },
+      },
+      peerStore: { merge: async () => undefined },
+    };
+    const net = new NetworkBlockstore(node as never, new MemStore(), exchange as never, { provide: false, timeoutMs: 5000 });
+    const cid = 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku';
+    expect(await net.get(cid)).toBeUndefined();
+    expect(asked).toBe(1);
+    expect(net.sources().find((s) => s.peer === 'liar')?.banned).toBe(true);
+    expect(await net.get(cid)).toBeUndefined();
+    expect(asked).toBe(1); // the ban holds on the DHT path too, not only for connected peers
+  });
+
   it('cancels the dead source and hedges its blocks to a live one', async () => {
     const { got, sim, net } = await read([fast, fast, { ...fast, dead: true }]);
     expect(got.every(Boolean)).toBe(true);
