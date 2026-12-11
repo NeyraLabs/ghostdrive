@@ -445,6 +445,7 @@ export class NetworkBlockstore implements Blockstore {
       if (lied > 0) {
         s.rejected += lied;
         this.banned.set(key, now);
+        if (this.banned.size > 1024) this.forgetOldHints(now);
         this.holders.delete(key);
         this.multipath.banned += 1;
       } else if (got.size > 0 || delivered > 0) { this.holders.set(key, now); this.misses.delete(key); }
@@ -502,6 +503,9 @@ export class NetworkBlockstore implements Blockstore {
   private forgetOldHints(now: number): void {
     for (const [k, t] of this.holders) if (now - t >= HOLDER_TTL_MS) this.holders.delete(k);
     for (const [k, t] of this.misses) if (now - t >= MISS_COOLDOWN_MS) this.misses.delete(k);
+    // A banned peer that never comes back is never checked again (isBanned only runs for connected
+    // peers), so without this its entry stays for the life of the store: one per lying peer id.
+    for (const [k, t] of this.banned) if (now - t >= BAN_MS) this.banned.delete(k);
   }
 
   /** Last resort for one block: providers from the DHT, striped like connected peers. */
