@@ -39,6 +39,7 @@ export function matches(address: string, t: VanityTarget): boolean {
 /** Searches salts on every core until one gives a matching address; returns the salt to send and the address. */
 export async function mineSalt(o: { mode: VanityMode; factory: Address; sender: Address; chainId: number; initCodeHash: Hex; initializerHash?: Hex; target: VanityTarget; workers?: number }): Promise<{ salt: Hex; address: Address }> {
   const n = o.workers ?? Math.max(1, availableParallelism() - 1);
+  if (!Number.isInteger(n) || n < 1) throw new Error('workers must be a positive integer');
   const pool: Worker[] = [];
   try {
     const found = await new Promise<{ salt: Hex; address: string }>((resolve, reject) => {
