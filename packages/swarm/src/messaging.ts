@@ -131,6 +131,9 @@ export class Messenger {
 
   /** Peers currently providing a Ghost ID's rendezvous, nearest first as the DHT returns them. */
   async providers(ghostId: string, limit = 8): Promise<PeerId[]> {
+    // A limit is a count: 0 (or less) asks nobody, a fraction rounds down, and NaN is no limit given.
+    const cap = Number.isNaN(limit) ? 8 : Math.max(0, Math.floor(limit));
+    if (cap === 0) return [];
     const cid = CID.parse(await identityCid(ghostId));
     const out = new Map<string, PeerId>();
     try {
@@ -138,7 +141,7 @@ export class Messenger {
         if (prov.id.equals(this.node.peerId)) continue;
         if (prov.multiaddrs.length > 0) await this.node.peerStore.merge(prov.id, { multiaddrs: prov.multiaddrs }).catch(() => undefined);
         out.set(prov.id.toString(), prov.id);
-        if (out.size >= limit) break;
+        if (out.size >= cap) break;
       }
     } catch { /* lookups time out on small networks */ }
     return [...out.values()];
