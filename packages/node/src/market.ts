@@ -163,7 +163,9 @@ const ESCROW_EVENTS_ABI = [
 ] as const;
 
 function regionText(b: `0x${string}`): string {
-  const s = String.fromCharCode(parseInt(b.slice(2, 4), 16), parseInt(b.slice(4, 6), 16));
+  // the registry takes any bytes2 a provider registers with, so a lowercase "de" is the same region as "DE";
+  // reading it as unstated would collapse every lowercase provider into one "ZZ" region for diversity
+  const s = String.fromCharCode(parseInt(b.slice(2, 4), 16), parseInt(b.slice(4, 6), 16)).toUpperCase();
   return /^[A-Z]{2}$/.test(s) ? s : 'ZZ';
 }
 
