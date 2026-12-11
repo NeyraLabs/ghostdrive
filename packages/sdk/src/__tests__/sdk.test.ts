@@ -178,6 +178,22 @@ describe('@ghostdrive/sdk', () => {
     await expect(connectLocal({ repo: join(dir, 'nowhere') })).rejects.toThrow(/ghostdrive init/);
   });
 
+  it('connectLocal refuses a withoutKeys that is not a boolean, instead of reading "false" as true', async () => {
+    const repo = join(dir, 'withoutkeys-repo');
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(repo, { recursive: true });
+    await writeFile(join(repo, 'api.token'), `${TOKEN}\n`);
+    await writeFile(join(repo, 'config.json'), JSON.stringify({ apiHost: '127.0.0.1', apiPort: port }));
+    for (const bad of ['false', 'true', 1, 0, null, {}, []]) {
+      await expect(connectLocal({ repo, withoutKeys: bad as unknown as boolean })).rejects.toThrow(/withoutKeys/);
+    }
+    // refused before the repository is even read, so a bad flag is not reported as a missing repository
+    await expect(connectLocal({ repo: join(dir, 'nowhere'), withoutKeys: 'false' as unknown as boolean })).rejects.toThrow(/withoutKeys/);
+    const noKeys = await connectLocal({ repo, withoutKeys: true });
+    expect((await noKeys.status()).peerId).toBe(node.peerId);
+    await expect(noKeys.messages.inbox()).rejects.toThrow(/vault keys/);
+  });
+
   it('connectLocal opens a node whose key is sealed', async () => {
     const repo = join(dir, 'sealed');
     await rm(repo, { recursive: true, force: true });
