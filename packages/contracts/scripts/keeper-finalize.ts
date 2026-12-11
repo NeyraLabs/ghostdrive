@@ -28,6 +28,7 @@ const record = parse<DeploymentRecord>(readFileSync(recordFile, 'utf8'));
 const submit = process.env.SUBMIT === '1';
 const now = BigInt((await publicClient.getBlock()).timestamp);
 let due = 0;
+let failures = 0;
 
 for (const key of VAULTS) {
   const entry = record.contracts[key];
@@ -42,6 +43,10 @@ for (const key of VAULTS) {
   due++;
   if (!submit) { console.log(`${label}: epoch ${epoch} is due; dry run (SUBMIT=1 sends finalize())`); continue; }
   const hash = await vault.write.finalize();
-  await publicClient.waitForTransactionReceipt({ hash });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash });
+  // A mined transaction is not a finalized root: finalize() can revert between the check above and the
+  // transaction landing (paused, or the pending root replaced), and the keeper must not report success.
+  if (receipt.status !== 'success') { failures++; console.error(`${label}: epoch ${epoch} finalize reverted in ${hash}`); continue; }
   console.log(`${label}: epoch ${epoch} finalized in ${hash}`);
 }
+if (failures > 0) process.exit(1);
