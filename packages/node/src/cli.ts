@@ -457,6 +457,9 @@ program.command('add <file>').description('encrypt and store a file (any size; a
     const repo = await openRepo(repoPath());
     const path = resolve(file);
     const st = await fstat(path);
+    // A directory's size is not a file's: it opened an upload session for that many bytes, then the read failed
+    // EISDIR and left the session and its resume record behind; a FIFO would block on open. Refuse both up front.
+    if (!st.isFile()) throw new Error(`add: ${file} is not a regular file`);
     // One upload session per (file, size, mtime): running the same add again continues where it stopped.
     const recordDir = join(repo.path, 'uploads-cli');
     const record = join(recordDir, `${createHash('sha256').update(`${path}\0${st.size}\0${st.mtimeMs}`).digest('hex').slice(0, 32)}.json`);
