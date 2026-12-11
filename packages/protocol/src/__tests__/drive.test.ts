@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Drive, readFile, verifyFile, blocksOf, randomOrder } from '../drive.js';
+import { Drive, readFile, readFileStream, verifyFile, blocksOf, randomOrder } from '../drive.js';
 import { KeyRing, randomBytes } from '../crypto.js';
 import { MemoryBlockstore, VerifyingBlockstore, TieredBlockstore, BlockVerificationError } from '../blockstore.js';
 import { formatCap, parseCap } from '../manifest.js';
@@ -92,6 +92,25 @@ describe('Drive end-to-end', () => {
     const v = await verifyFile(store, res.cap);
     expect(v.ok).toBe(false);
     expect(v.corrupt).toEqual([victim]);
+  });
+
+  it('a substituted chunk is refused before any of it is streamed', async () => {
+    const { drive, inner } = await setup();
+    const res = await drive.putFile(randomBytes(300_000));
+    const [first, second] = res.manifest.chunks.map((c) => c.cid) as [string, string];
+    // a plain store that answers the first chunk with the second chunk's block: same key, valid ciphertext, wrong CID
+    const substituting = {
+      put: (cid: string, bytes: Uint8Array) => inner.put(cid, bytes),
+      get: (cid: string) => inner.get(cid === first ? second : cid),
+      has: (cid: string) => inner.has(cid),
+      delete: (cid: string) => inner.delete(cid),
+      keys: () => inner.keys(),
+    };
+    const yielded: Uint8Array[] = [];
+    await expect(async () => { for await (const piece of readFileStream(substituting, res.cap)) yielded.push(piece); })
+      .rejects.toThrow(/does not match its CID/);
+    expect(yielded).toEqual([]);
+    await expect(readFile(substituting, res.cap)).rejects.toThrow(/does not match its CID/);
   });
 
   it('reports missing blocks and enumerates blocks', async () => {

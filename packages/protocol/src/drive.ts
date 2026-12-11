@@ -3,7 +3,7 @@
  * Everything that touches the network is a `Blockstore`; everything that touches keys is a `KeyRing`.
  */
 
-import { cidOf, createSha256, sha256, toHex, fromHex, bytesEqual } from './cid.js';
+import { cidOf, createSha256, sha256, toHex, fromHex, bytesEqual, verifyBlock } from './cid.js';
 import { chunk, chunkStream, DEFAULT_CHUNKING, CHUNKING_ALGO, MAX_PLAINTEXT_CHUNK, type ChunkingParams } from './chunker.js';
 import type { KeyRing} from './crypto.js';
 import { ContentCipher, base64urlDecode, base64urlEncode, type KeyPolicy } from './crypto.js';
@@ -110,14 +110,21 @@ async function mapLimitStream<T, R>(items: AsyncIterable<T>, limit: number, fn: 
   return out;
 }
 
+/** One block from `store`, checked against its CID: a plain store (or a peer behind one) cannot substitute another block. */
+async function getBlock(store: Blockstore, cid: string, what: string): Promise<Uint8Array> {
+  const block = await store.get(cid);
+  if (block === undefined) throw new DriveError(`${what} ${cid} not found`);
+  if (!(await verifyBlock(block, cid))) throw new DriveError(`${what} ${cid} does not match its CID`);
+  return block;
+}
+
 /** Resolve a manifest's chunk refs, loading chunk-list blocks when the file is large. */
 async function resolveChunks(
   store: Blockstore, cipher: ContentCipher, manifest: FileManifest,
 ): Promise<{ refs: ChunkRef[]; listCids: string[] }> {
   if (manifest.lists === undefined) return { refs: [...manifest.chunks], listCids: [] };
   const lists = await mapLimit(manifest.lists, 16, async (l: ListRef) => {
-    const block = await store.get(l.cid);
-    if (block === undefined) throw new DriveError(`chunk list block ${l.cid} not found`);
+    const block = await getBlock(store, l.cid, 'chunk list block');
     const refs = decodeChunkList(await cipher.decryptList(block));
     if (refs.length !== l.count) throw new DriveError(`chunk list ${l.cid} has ${refs.length} refs, manifest says ${l.count}`);
     return refs;
@@ -134,14 +141,12 @@ export interface ReadOptions {
 export async function readFile(store: Blockstore, cap: ReadCap | string, options: ReadOptions = {}): Promise<GetResult> {
   const c = typeof cap === 'string' ? parseCap(cap) : cap;
   const cipher = await ContentCipher.fromKey(c.key);
-  const manifestBlock = await store.get(c.cid);
-  if (manifestBlock === undefined) throw new DriveError(`manifest block ${c.cid} not found`);
+  const manifestBlock = await getBlock(store, c.cid, 'manifest block');
   const manifest = decodeManifest(await cipher.decryptManifest(manifestBlock));
   const { refs } = await resolveChunks(store, cipher, manifest);
 
   const parts = await mapLimit(refs, options.concurrency ?? 32, async (ref) => {
-    const block = await store.get(ref.cid);
-    if (block === undefined) throw new DriveError(`chunk block ${ref.cid} not found`);
+    const block = await getBlock(store, ref.cid, 'chunk block');
     return ref.k ? (await ContentCipher.fromKey(base64urlDecode(ref.k))).decryptChunk(block) : cipher.decryptChunk(block);
   }, randomOrder(refs.length));
 
@@ -172,14 +177,12 @@ export interface StreamOptions {
 export async function* readFileStream(store: Blockstore, cap: ReadCap | string, options: StreamOptions = {}): AsyncGenerator<Uint8Array, FileManifest> {
   const c = typeof cap === 'string' ? parseCap(cap) : cap;
   const cipher = await ContentCipher.fromKey(c.key);
-  const manifestBlock = await store.get(c.cid);
-  if (manifestBlock === undefined) throw new DriveError(`manifest block ${c.cid} not found`);
+  const manifestBlock = await getBlock(store, c.cid, 'manifest block');
   const manifest = decodeManifest(await cipher.decryptManifest(manifestBlock));
   const { refs } = await resolveChunks(store, cipher, manifest);
   const ahead = Math.max(1, options.readAhead ?? 32);
   const fetchPiece = async (ref: ChunkRef): Promise<Uint8Array> => {
-    const block = await store.get(ref.cid);
-    if (block === undefined) throw new DriveError(`chunk block ${ref.cid} not found`);
+    const block = await getBlock(store, ref.cid, 'chunk block');
     return ref.k ? (await ContentCipher.fromKey(base64urlDecode(ref.k))).decryptChunk(block) : cipher.decryptChunk(block);
   };
   const hash = createSha256();
@@ -211,8 +214,7 @@ export async function* readFileStream(store: Blockstore, cap: ReadCap | string, 
 export async function readManifest(store: Blockstore, cap: ReadCap | string): Promise<FileManifest> {
   const c = typeof cap === 'string' ? parseCap(cap) : cap;
   const cipher = await ContentCipher.fromKey(c.key);
-  const block = await store.get(c.cid);
-  if (block === undefined) throw new DriveError(`manifest block ${c.cid} not found`);
+  const block = await getBlock(store, c.cid, 'manifest block');
   return decodeManifest(await cipher.decryptManifest(block));
 }
 
