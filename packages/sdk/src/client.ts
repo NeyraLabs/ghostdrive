@@ -291,6 +291,8 @@ export class Messages {
 
   /** Seal a text (and optionally a file capability) to a Ghost ID and hand it to the node for delivery. */
   async send(to: string, text: string, opts: { boxKey?: string; cap?: string } = {}): Promise<{ id: string; state: string; detail?: string }> {
+    if (!to.trim()) throw new GhostdriveError('a recipient Ghost ID is required');
+    if (!text.trim()) throw new GhostdriveError('nothing to send: the text is empty');
     const keys = this.need();
     const [identity, mailbox] = await Promise.all([keys.identity(), keys.mailbox()]);
     let boxKey = opts.boxKey;
