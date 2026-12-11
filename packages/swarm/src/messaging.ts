@@ -119,9 +119,13 @@ export class Messenger {
       const accepted = await this.opts.onMessage(env, from).catch(() => false);
       // A full inbox is not a verdict on the sender: say so, or the sender's outbox drops the message for good.
       if (accepted === true) this.stats.received += 1; else if (accepted === 'full') this.stats.full += 1; else this.stats.refused += 1;
-      // a verdict is signed so the sender can trust it; 'full' is not a verdict and stays unsigned
+      // a verdict is signed so the sender can trust it; 'full' is not a verdict and stays unsigned. A signer that
+      // fails (key locked, device busy) must not turn a stored message into an aborted stream: the sender would
+      // retry a delivery that already landed. Answer unsigned instead, as a receiver without a signer does.
       const sign = this.opts.sign;
-      const receipt = sign && accepted !== 'full' ? await signDeliveryReceipt(sign, accepted === true ? 'ok' : 'refused', env) : undefined;
+      const receipt = sign && accepted !== 'full'
+        ? await signDeliveryReceipt(sign, accepted === true ? 'ok' : 'refused', env).catch(() => undefined)
+        : undefined;
       await reply(accepted === true ? { ok: true, ...(receipt ? { receipt } : {}) } : { ok: false, error: accepted === 'full' ? 'full' : 'refused', ...(receipt ? { receipt } : {}) }, signal);
       await stream.close();
     } catch (err) {
