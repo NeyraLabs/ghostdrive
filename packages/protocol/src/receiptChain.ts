@@ -118,7 +118,8 @@ export async function verifyReceiptChain(receipts: readonly EvidenceReceipt[], s
     const at = `receipt ${i}`;
     let good = true;
     const fail = (m: string): void => { problems.push(`${at}: ${m}`); good = false; };
-    if (r.signer !== signer) fail('signed by someone else');
+    if (r.kind !== 'receipt_v1') fail('not a receipt_v1 object');
+    else if (r.signer !== signer) fail('signed by someone else');
     else if (!(await verifyObject(r))) fail('bad signature');
     if (r.body.seq !== i) fail(`sequence ${r.body.seq}, expected ${i} (omitted or reordered)`);
     if (r.body.prev !== prev) fail('does not link to the previous receipt');
