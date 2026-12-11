@@ -111,7 +111,7 @@ export class MemoryIndex {
       scores[i] = s;
     }
     const order = Array.from({ length: n }, (_, i) => i).filter((i) => (scores[i] as number) >= minScore && (scores[i] as number) > -2).sort((a, b) => (scores[b] as number) - (scores[a] as number));
-    return order.slice(0, k).map((i) => ({ chunk: this.chunks[i] as MemoryChunk, score: scores[i] as number }));
+    return order.slice(0, Math.max(0, k)).map((i) => ({ chunk: this.chunks[i] as MemoryChunk, score: scores[i] as number }));
   }
 
   /** One buffer: magic, header length, JSON header, then the vector matrix. */
