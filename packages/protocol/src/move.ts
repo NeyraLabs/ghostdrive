@@ -139,10 +139,12 @@ export async function moveVault(opts: MoveOptions): Promise<MoveReport> {
 
   const done = await opts.docs.to.get<MoveDoc>(MOVE_DOC);
   const last = done.history?.at(-1);
-  const succession = last && last.from === fromId.ghostId && last.to === toId.ghostId ? last : await signSuccession(fromId, toId, now());
+  const succession = last && last.from === fromId.ghostId && last.to === toId.ghostId && await verifySuccession(last) ? last : await signSuccession(fromId, toId, now());
   await opts.docs.to.change<MoveDoc>(MOVE_DOC, (d) => {
     d.history ??= [];
-    if (!d.history.some((s) => s.from === succession.from && s.to === succession.to)) d.history.push(JSON.parse(JSON.stringify(succession)) as Succession);
+    const at = d.history.findIndex((s) => s.from === succession.from && s.to === succession.to);
+    if (at < 0) d.history.push(JSON.parse(JSON.stringify(succession)) as Succession);
+    else d.history[at] = JSON.parse(JSON.stringify(succession)) as Succession;
     d.state = 'done'; d.finished ??= now();
   });
   // the commit point: from here on the old words lead to "moved", not to a live vault
