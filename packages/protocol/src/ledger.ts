@@ -240,7 +240,14 @@ export class RewardLedger {
   private readonly scores = new Map<string, Score>();
   private readonly paid = new Set<string>();
   private readonly claimed = new Set<string>();
-  readonly disputes: Dispute[] = [];
+  private readonly disputeList: Dispute[] = [];
+  /** Handed-out dispute copies → the ledger's own dispute, so `resolve` can find it without sharing it. */
+  private readonly disputeCopies = new WeakMap<Dispute, Dispute>();
+
+  /** The disputes so far: copies, so mutating one cannot quarantine a contribution or lift a quarantine. */
+  get disputes(): readonly Dispute[] {
+    return this.disputeList.map((d) => { const copy = { ...d }; this.disputeCopies.set(copy, d); return copy; });
+  }
   /** Jobs that used a contribution after its grant was revoked: evidence against the operator, never a reward. */
   readonly consentViolations: { commitment: string; operator: string; job: string; startedAt: number; revokedAt: number }[] = [];
   readonly batches = new Map<number, RewardBatch>();
@@ -324,7 +331,7 @@ export class RewardLedger {
   }
 
   private quarantined(commitment: string): boolean {
-    return this.disputes.some((d) => d.commitment === commitment && d.resolved !== 'rejected');
+    return this.disputeList.some((d) => d.commitment === commitment && d.resolved !== 'rejected');
   }
 
   private weightOf(commitment: string): bigint {
@@ -398,12 +405,17 @@ export class RewardLedger {
   dispute(commitment: string, reason: string, now: number): Dispute {
     if (!this.used.has(commitment)) throw new LedgerError('unknown contribution');
     const d: Dispute = { commitment, reason, at: now, resolved: 'open' };
-    this.disputes.push(d);
-    return d;
+    this.disputeList.push(d);
+    const copy = { ...d };
+    this.disputeCopies.set(copy, d);
+    return copy;
   }
 
   resolve(d: Dispute, outcome: 'upheld' | 'rejected'): void {
-    if (d.resolved !== 'open') throw new LedgerError('dispute is already resolved');
+    const own = this.disputeCopies.get(d);
+    if (!own) throw new LedgerError('unknown dispute');
+    if (own.resolved !== 'open') throw new LedgerError('dispute is already resolved');
+    own.resolved = outcome;
     d.resolved = outcome;
   }
 
