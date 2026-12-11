@@ -141,13 +141,14 @@ export class NodeMemory {
     } catch (err) { this.dirty = true; this.stats.error = `could not save the memory index: ${err instanceof Error ? err.message : String(err)}`; }
   }
 
-  private async fileText(f: VaultEntry): Promise<string> {
+  /** The file's text, '' when it holds none to index, or null when it could not be read this pass (retried next pass). */
+  private async fileText(f: VaultEntry): Promise<string | null> {
     if (!(TEXT_MIME.test(f.mime) || TEXT_EXT.test(f.name))) return '';
     try {
       const { bytes } = await readFile(this.opts.reader, f.capString);
       if (bytes.subarray(0, 4096).includes(0)) return '';
       return new TextDecoder().decode(bytes).slice(0, MAX_TEXT_CHARS);
-    } catch { return ''; }
+    } catch { return null; }
   }
 
   /** Embeds what changed since the last pass and drops what is gone. Serialised; a call during a pass queues one more. */
@@ -158,12 +159,12 @@ export class NodeMemory {
 
   private async pass(): Promise<void> {
     const { docs, embedder } = this.opts;
-    const [notes, chat, files] = await Promise.all([docs.get<NotesDocLike>(NOTES_DOC), docs.get<ChatDocLike>(CHAT_DOC), this.opts.listFiles().catch((): VaultEntry[] => [])]);
-    const sources: SourceDoc[] = [...noteSources(notes), ...threadSources(chat), ...(await this.opts.extraSources?.().catch((): SourceDoc[] => []) ?? [])];
+    const [notes, chat, files] = await Promise.all([docs.get<NotesDocLike>(NOTES_DOC), docs.get<ChatDocLike>(CHAT_DOC), this.opts.listFiles()]);
+    const sources: SourceDoc[] = [...noteSources(notes), ...threadSources(chat), ...(await this.opts.extraSources?.() ?? [])];
     const readable = files.filter(isIndexableFile);
     const groupFiles: { group: MemoryGroup; entry: VaultEntry }[] = [];
     for (const g of this.opts.groups?.() ?? []) {
-      const [gNotes, gFiles] = await Promise.all([g.docs.get<NotesDocLike>(NOTES_DOC), g.files().catch((): readonly VaultEntry[] => [])]);
+      const [gNotes, gFiles] = await Promise.all([g.docs.get<NotesDocLike>(NOTES_DOC), g.files()]);
       sources.push(...groupNoteSources(g.group, gNotes));
       for (const entry of gFiles) if (isIndexableFile(entry)) groupFiles.push({ group: g.group, entry });
     }
@@ -186,9 +187,20 @@ export class NodeMemory {
         this.count();
       };
       for (const d of changed) await embedSource(d, fingerprintOf(d));
-      for (const f of newFiles) await embedSource(fileSource(f, await this.fileText(f)), f.cid);
-      for (const f of newGroupFiles) await embedSource(groupFileSource(f.group, f.entry, await this.fileText(f.entry)), f.entry.cid);
-      this.stats.error = null;
+      // A file that could not be read is left unindexed (its fingerprint unset), so the next pass tries again
+      // instead of remembering it as unreadable for good.
+      let failedReads = 0;
+      for (const f of newFiles) {
+        const text = await this.fileText(f);
+        if (text === null) { failedReads++; this.stats.pending = Math.max(0, this.stats.pending - 1); continue; }
+        await embedSource(fileSource(f, text), f.cid);
+      }
+      for (const f of newGroupFiles) {
+        const text = await this.fileText(f.entry);
+        if (text === null) { failedReads++; this.stats.pending = Math.max(0, this.stats.pending - 1); continue; }
+        await embedSource(groupFileSource(f.group, f.entry, text), f.entry.cid);
+      }
+      this.stats.error = failedReads ? `could not read ${failedReads} file(s) for the memory index; retried on the next pass` : null;
       this.stats.lastIndexed = Date.now();
       this.log(`memory: ${this.index.size} passages from ${this.index.sources} sources`);
     } finally {
