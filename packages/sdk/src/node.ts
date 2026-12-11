@@ -22,7 +22,10 @@ export interface LocalOptions {
 }
 
 export async function connectLocal(opts: LocalOptions = {}): Promise<Ghostdrive> {
-  const repo = opts.repo ?? process.env.GHOSTDRIVE_REPO ?? join(homedir(), '.ghostdrive');
+  // A blank repo (an empty GHOSTDRIVE_REPO is common in service units) is no repo given, not the
+  // working directory: join('', 'api.token') would open whatever repository-shaped files sit in cwd.
+  const named = opts.repo?.trim() || process.env.GHOSTDRIVE_REPO?.trim() || '';
+  const repo = named || join(homedir(), '.ghostdrive');
   let token: string;
   let config: { apiHost?: string; apiPort?: number };
   try {
