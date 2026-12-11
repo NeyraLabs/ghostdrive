@@ -47,7 +47,10 @@ contract FeeVault is ReentrancyGuard {
     error AboveHeld(uint256 held);
 
     constructor(address controller_, address treasury_, IStakingRewards staking_, uint256[3] memory split) {
+        // itself in any role bricks or traps the split: it can never call setSplit/withdrawLiquidity as its own
+        // controller, its treasury share would be redistributed for ever, and it has no isRewardToken/notifyReward
         if (controller_ == address(0) || treasury_ == address(0) || address(staking_) == address(0)) revert ZeroAddress();
+        if (controller_ == address(this) || treasury_ == address(this) || address(staking_) == address(this)) revert ZeroAddress();
         controller = controller_;
         treasury = treasury_;
         staking = staking_;
