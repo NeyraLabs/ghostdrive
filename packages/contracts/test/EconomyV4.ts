@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import {
@@ -171,3 +172,14 @@ describe('suite v4 end to end on the deploy script', () => {
 void getAddress; void deployer;
 
 void parseSignature; void emissionTable; void firstYearTable; void rng; void stakingUnit; void record; void BOUNDS;
+
+describe('v4 config keys', () => {
+  it('refuses an unknown top-level or nested key instead of silently ignoring it', () => {
+    const v4 = JSON.parse(readFileSync(new URL('../config/v4.json', import.meta.url), 'utf8'));
+    const nested = structuredClone(v4); nested.feeSplitBps.burn = 1000;
+    assert.throws(() => loadSuiteConfigV4({ v4: nested }), /v4 feeSplitBps: unknown config key "burn"/);
+    const top = structuredClone(v4); top.stakng = top.staking;
+    assert.throws(() => loadSuiteConfigV4({ v4: top }), /v4: unknown config key "stakng"/);
+    assert.ok(loadSuiteConfigV4({ v4: structuredClone(v4) }).hash);
+  });
+});
