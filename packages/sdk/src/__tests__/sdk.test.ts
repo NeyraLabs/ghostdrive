@@ -198,6 +198,29 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('messages.send refuses a malformed lookup response instead of reporting nobody receiving or sealing to the wrong key', async () => {
+    const her = await gd.identity();
+    const bodies = ['null', '[]', '{}', '{"record":null}', '{"record":{}}',
+      `{"record":{"ghostId":"${her.ghostId}","boxKey":123}}`,
+      `{"record":{"ghostId":"${her.ghostId}","boxKey":"  "}}`,
+      `{"record":{"ghostId":"someone-else","boxKey":"${her.boxKey}"}}`];
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, keys: await KeyRing.fromRootMaterial(vaultRoot),
+      fetch: (async (input: RequestInfo | URL) => String(input).includes('/v1/lookup')
+        ? new Response(bodies.shift())
+        : new Response('{"ok":true,"id":"m1","state":"pending"}')) as typeof fetch });
+    for (let i = 0; i < 8; i++) await expect(remote.messages.send(her.ghostId, 'hi')).rejects.toThrow(/malformed lookup response/);
+    // a lookup that fails (nobody receiving: the node answers 404) keeps its existing message
+    const nobody = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, keys: await KeyRing.fromRootMaterial(vaultRoot),
+      fetch: (async () => new Response('{"ok":false,"error":"nobody is receiving for this Ghost ID right now"}', { status: 404 })) as typeof fetch });
+    await expect(nobody.messages.send(her.ghostId, 'hi')).rejects.toThrow(/nobody is receiving/);
+    // and a well-formed record for that Ghost ID still sends
+    const okRemote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, keys: await KeyRing.fromRootMaterial(vaultRoot),
+      fetch: (async (input: RequestInfo | URL) => String(input).includes('/v1/lookup')
+        ? new Response(JSON.stringify({ ok: true, record: { ghostId: her.ghostId, boxKey: her.boxKey } }))
+        : new Response('{"ok":true,"id":"m1","state":"pending"}')) as typeof fetch });
+    expect((await okRemote.messages.send(her.ghostId, 'hi')).id).toBe('m1');
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
