@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
@@ -43,5 +44,21 @@ describe('suite v5 on the deploy script', () => {
     assert.equal(await s.token.read.balanceOf([addr(bob)]), parseEther('36.9'));
     await assert.rejects(s.faucet.write.drip(as(bob)), /TooSoon/);
     assert.equal(await s.token.read.balanceOf([s.faucet.address]), parseEther('3690000') - parseEther('36.9'));
+  });
+});
+
+describe('v5 pool price validation', () => {
+  const v5File = () => JSON.parse(readFileSync(new URL('../config/v5.json', import.meta.url), 'utf8'));
+  it('refuses a priceUsd or ethUsd that is not a positive decimal string', () => {
+    for (const [key, value] of [['priceUsd', '0'], ['priceUsd', '-0.08'], ['priceUsd', 'abc'], ['priceUsd', 0.08], ['ethUsd', '0.00'], ['ethUsd', '']] as const) {
+      const v5 = v5File();
+      v5.pool[key] = value;
+      assert.throws(() => loadSuiteConfigV5({ v5 }), new RegExp(`pool ${key} must be a positive decimal`));
+    }
+  });
+  it('still loads the shipped prices', () => {
+    const cfg = loadSuiteConfigV5();
+    assert.equal(cfg.pool.priceUsd, '0.08');
+    assert.equal(cfg.pool.ethUsd, '2116.53');
   });
 });
