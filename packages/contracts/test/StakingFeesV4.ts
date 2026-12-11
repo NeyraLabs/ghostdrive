@@ -324,6 +324,7 @@ describe('LiquidityManager: tranches by performance', () => {
     await assert.rejects(viem.deployContract('LiquidityManager', [drive.address, addr(controller), addr(treasury), 0n, a, [1n, 2n, 3n, 4n], [c.address]]), /BadParams/);
     await assert.rejects(viem.deployContract('LiquidityManager', [drive.address, addr(controller), addr(treasury), 0n, a, [0n, 3n, 2n, 4n], [c.address]]), /BadParams/);
     await assert.rejects(viem.deployContract('LiquidityManager', [drive.address, addr(controller), addr(treasury), 0n, a, [0n, 1n, 2n, 3n], []]), /BadParams/);
+    await assert.rejects(viem.deployContract('LiquidityManager', [drive.address, addr(controller), addr(treasury), 0n, a, [0n, 1n, 2n, 3n], [c.address, c.address]]), /BadParams/);
     await assert.rejects(viem.deployContract('LiquidityManager', [drive.address, addr(controller), addr(treasury), 0n, [0n, 1n, 1n, 1n] as const, [0n, 1n, 2n, 3n], [c.address]]), /BadParams/);
     const lm = await viem.deployContract('LiquidityManager', [drive.address, addr(controller), addr(treasury), 0n, a, [0n, 1n, 2n, 3n], [c.address]]);
     await assert.rejects(lm.write.release(as(controller)), /Underfunded/);
