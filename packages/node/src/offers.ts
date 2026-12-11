@@ -460,14 +460,26 @@ export class DealIntake {
     if (pricePerEpoch < floor) return { accepted: false, reason: `price ${pricePerEpoch} below ${floor} per epoch` };
 
     const before = shardCids ? new Set(await asyncFilter(shardCids, (cid) => service.local.has(cid))) : null;
+    // What prepare fetched into the local store. A shard deal's blocks are known up front (shardCids); a cap
+    // deal's are only known from its manifest, so prepare names what it brought in — on success and, when a
+    // fetch fails part-way, on the error. Without this a refused cap offer kept every block it downloaded.
+    let fetched: readonly string[] = [];
     const refuse = async (reason: string, retryAfterMs?: number, code?: TemporaryCode): Promise<OfferReply> => {
       // Keep nothing a refused offer brought in (only blocks that were not here before are removed).
-      if (shardCids && before) for (const cid of shardCids) if (!before.has(cid)) await service.local.delete(cid).catch(() => undefined);
+      const drop = new Set(fetched);
+      if (shardCids && before) for (const cid of shardCids) if (!before.has(cid)) drop.add(cid);
+      for (const cid of drop) await service.local.delete(cid).catch(() => undefined);
       return { accepted: false, reason: reason.slice(0, 500), ...(retryAfterMs ? { retryAfterMs, ...(code ? { code } : {}) } : {}) };
     };
-    let c: { root: string; segmentCount: number; bytes: number };
+    let c: { root: string; segmentCount: number; bytes: number; fetched?: string[] };
     // a fetch that failed (a peer unreachable, a timeout) may pass on the next try
-    try { c = await service.prepare(deal); } catch (err) { return refuse(err instanceof Error ? err.message : String(err), this.retryMs(), 'fetch'); }
+    try {
+      c = await service.prepare(deal);
+      fetched = c.fetched ?? [];
+    } catch (err) {
+      fetched = (err as { fetched?: readonly string[] } | null)?.fetched ?? [];
+      return refuse(err instanceof Error ? err.message : String(err), this.retryMs(), 'fetch');
+    }
     if (`0x${c.root}`.toLowerCase() !== root.toLowerCase() || BigInt(c.segmentCount) !== segmentCount) {
       return refuse('blocks do not match the deal root');
     }
