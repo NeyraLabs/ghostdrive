@@ -86,7 +86,8 @@ export class StorageTree {
     return new StorageTree(levels, segments);
   }
 
-  get root(): Uint8Array { return (this.levels[this.levels.length - 1] as Uint8Array[])[0] as Uint8Array; }
+  /** A copy, so a caller cannot rewrite the tree's own commitment by writing into the handed-out hash. */
+  get root(): Uint8Array { return ((this.levels[this.levels.length - 1] as Uint8Array[])[0] as Uint8Array).slice(); }
   get segmentCount(): number { return (this.levels[0] as Uint8Array[]).length; }
 
   /** Public commitment a deal stores: hex root + segment count. */
