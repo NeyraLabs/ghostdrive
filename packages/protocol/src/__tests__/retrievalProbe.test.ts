@@ -107,6 +107,17 @@ describe('reports', () => {
     expect(JSON.stringify(r)).not.toMatch(/bafk|set|cid|bytes/i);
   });
 
+  it('merge a provider tallied twice instead of keeping only the last row', async () => {
+    const id = await Identity.fromSeed(new Uint8Array(32).fill(11));
+    const p = wallet(12);
+    const r = await signProbeReport(id, day, [
+      { p: p.toUpperCase().replace('0X', '0x'), ok: 3, fail: 1, lat: 1 },
+      { p, ok: 2, fail: 4, lat: 3 },
+    ]);
+    expect(r.body.results).toEqual([{ p, ok: 5, fail: 5, lat: 2 }]);
+    expect(await verifyProbeReport(r)).toBe(true);
+  });
+
   it('are refused when tampered, stale, from the future or malformed', async () => {
     const id = await Identity.fromSeed(new Uint8Array(32).fill(8));
     const r = await signProbeReport(id, day, [{ p: wallet(2), ok: 1, fail: 0, lat: 0 }]);

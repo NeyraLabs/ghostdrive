@@ -204,7 +204,16 @@ export async function epochSigner(id: Signer, day: number): Promise<Signer> {
 
 export async function signProbeReport(id: Signer, day: number, results: readonly ProbeTally[]): Promise<SignedProbeReport> {
   const merged = new Map<string, ProbeTally>();
-  for (const r of results) merged.set(r.p.toLowerCase(), { p: r.p.toLowerCase(), ok: r.ok, fail: r.fail, lat: r.lat });
+  for (const r of results) {
+    const p = r.p.toLowerCase();
+    const prev = merged.get(p);
+    if (!prev) { merged.set(p, { p, ok: r.ok, fail: r.fail, lat: r.lat }); continue; }
+    // The same provider twice (e.g. tallied per shard, or once in each case) is one tally with
+    // both counts, not whichever row came last: overwriting silently dropped probes from the
+    // signed report. The latency bucket is the pass-weighted mean of the two.
+    const ok = prev.ok + r.ok;
+    merged.set(p, { p, ok, fail: prev.fail + r.fail, lat: ok > 0 ? Math.round((prev.lat * prev.ok + r.lat * r.ok) / ok) : LATENCY_BUCKETS.length });
+  }
   const list = [...merged.values()].sort((a, b) => a.p.localeCompare(b.p)).slice(0, MAX_REPORT_PROVIDERS);
   return await signObject(id, 'probe_report', { v: 1, day, results: list as unknown as Json }) as unknown as SignedProbeReport;
 }
