@@ -64,4 +64,11 @@ describe('extensions: providers', () => {
     expect(keyPolicyFor('doc:1')?.maxBlobChars).toBe(7);
     expect(keyPolicyFor('plain')).toBeUndefined();
   });
+
+  it('one memory source provider throwing does not hide the other providers', async () => {
+    registerMemorySources({ name: 't-bad-source', groups: () => { throw new Error('bad groups'); }, extra: async () => { throw new Error('bad extra'); } });
+    registerMemorySources({ name: 't-good-source', groups: () => [{ group: { id: 'good-group' } } as never], extra: async () => [{ ref: 'good-ref' } as never] });
+    expect(memoryGroupsOf(node).map((g) => g.group.id)).toContain('good-group');
+    expect((await memoryExtraSourcesOf(node)).map((s) => s.ref)).toContain('good-ref');
+  });
 });

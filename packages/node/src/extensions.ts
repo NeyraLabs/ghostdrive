@@ -174,11 +174,12 @@ export interface MemorySourceProvider extends Named {
 }
 const memorySourceProviders: MemorySourceProvider[] = [];
 export function registerMemorySources(p: MemorySourceProvider): void { addOnce(memorySourceProviders, p); }
+// One provider failing must not hide every other provider's sources (or, through NodeMemory's catch, the owner's own).
 export function memoryGroupsOf(node: GhostNode): readonly GroupSource[] {
-  return memorySourceProviders.flatMap((p) => p.groups?.(node) ?? []);
+  return memorySourceProviders.flatMap((p) => { try { return p.groups?.(node) ?? []; } catch { return []; } });
 }
 export async function memoryExtraSourcesOf(node: GhostNode): Promise<readonly SourceDoc[]> {
-  return (await Promise.all(memorySourceProviders.map((p) => p.extra?.(node) ?? []))).flat();
+  return (await Promise.all(memorySourceProviders.map(async (p) => { try { return await p.extra?.(node) ?? []; } catch { return []; } }))).flat();
 }
 
 // ── Rendezvous keys ─────────────────────────────────────────────────────────────────────────────────────────────
