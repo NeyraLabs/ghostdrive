@@ -88,6 +88,8 @@ export interface ProberOptions {
 export class RetrievalProber {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private loops: ReturnType<typeof setInterval>[] = [];
+  /** Bumped by stop(): work that began before a stop must not commit after it. */
+  private stopCount = 0;
   private state: ProbeState | null = null;
   private readonly budget: ProbeBudget;
   readonly stats = { probes: 0, passed: 0, failed: 0, skipped: 0, repairs: 0, published: 0, collected: 0 };
@@ -123,6 +125,7 @@ export class RetrievalProber {
   }
 
   stop(): void {
+    this.stopCount += 1;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     for (const t of this.loops) clearInterval(t);
@@ -131,6 +134,7 @@ export class RetrievalProber {
 
   /** One probe now, if the budget and the host allow it. */
   async probeOnce(): Promise<'probed' | 'nothing' | string> {
+    const stopCount = this.stopCount;
     const plan = planProbe(this.o.targets(), () => this.rand());
     if (!plan) return 'nothing';
     const t0 = this.now();
@@ -149,14 +153,17 @@ export class RetrievalProber {
     const ok = cids.every((c) => got.has(c));
     const bytes = [...got.values()].reduce((n, b) => n + b.length, 0);
     this.budget.spend(bytes, t0);
-    await this.record(target, { at: t0, ok, ms });
+    // Stopped while the fetch was in flight: the bytes were spent, but nothing is recorded and the
+    // shard is not handed to the keeper after the stop (a restarted prober's state must not be overwritten).
+    if (stopCount !== this.stopCount) return 'stopped';
+    await this.record(target, { at: t0, ok, ms }, stopCount);
     this.stats.probes += 1;
     this.stats[ok ? 'passed' : 'failed'] += 1;
     this.o.log?.(`probe: ${target.provider.slice(0, 10)}… ${ok ? 'ok' : 'FAILED'} (${cids.length} block(s), ${ms} ms)`);
     return 'probed';
   }
 
-  private async record(target: ProbeTarget, outcome: ProbeOutcome): Promise<void> {
+  private async record(target: ProbeTarget, outcome: ProbeOutcome, stopCount = this.stopCount): Promise<void> {
     const s = await this.load();
     const key = `${target.setId}:${target.index}`;
     const prev = s.shards[key];
@@ -172,7 +179,7 @@ export class RetrievalProber {
     s.seen[target.provider] ??= outcome.at;
     for (const d of Object.keys(s.tallies)) if (Number(d) < probeDay(outcome.at) - SCORE_WINDOW_DAYS) delete s.tallies[d];
     await this.save();
-    if (shouldRepair(entry.history)) {
+    if (shouldRepair(entry.history) && stopCount === this.stopCount) {
       this.stats.repairs += 1;
       entry.history = [];
       await this.save();

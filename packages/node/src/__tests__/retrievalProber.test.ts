@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Identity, MemoryBlockstore, ProbeBudget, planErasure, probeDay, shardBlocks, type ErasureLayout, type ProbeTarget } from '@ghostdrive/protocol';
@@ -143,6 +143,39 @@ describe('retrieval prober', () => {
     expect(scores[0]).toMatchObject({ provider: target.provider, owners: 3, availability: 1, sufficient: true });
     // the proposed hot rating waits for the minimum age; nothing here changes the hot list
     expect(ratings[0]!.qualifies).toBe(false);
+  });
+});
+
+describe('retrieval prober lifecycle', () => {
+  it('does not record a probe that finishes after stop(), or hand its shard to the keeper', async () => {
+    const owner = await node();
+    const repo = await dir();
+    const provider = `0x${'a'.repeat(40)}`;
+    const t = Date.UTC(2026, 10, 8, 12);
+    // two earlier failures: this third one, spanning two hours, would hand the shard to the keeper
+    await writeFile(join(repo, 'probes.json'), JSON.stringify({
+      v: 1, tallies: {}, seen: {}, reports: [],
+      shards: { 'abcd1234abcd1234:0': { provider, history: [{ at: t - 7_200_000, ok: false, ms: 1 }, { at: t - 3_600_000, ok: false, ms: 1 }] } },
+    }));
+    let release!: () => void; let entered!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const fetching = new Promise<void>((r) => { entered = r; });
+    const repairs: [string, number][] = [];
+    const prober = new RetrievalProber({
+      libp2p: owner.libp2p, identity: owner.identity, repoPath: repo, now: () => t, rand: () => 0,
+      targets: () => [{ setId: 'abcd1234abcd1234', index: 0, provider, layout: {} as never, cids: ['bafkrei-probe'],
+        endpoint: owner.addresses.find((a) => a.includes('/tcp/'))! }],
+      fetchManyFrom: async () => { entered(); await gate; return new Map(); },
+      onRepair: (setId, index) => repairs.push([setId, index]),
+    });
+    const probing = prober.probeOnce();
+    await fetching;
+    prober.stop();
+    release();
+    expect(await probing).toBe('stopped');
+    expect(repairs).toEqual([]);
+    expect(prober.stats.probes).toBe(0);
+    expect((await readProbeState(repo)).shards['abcd1234abcd1234:0']!.history).toHaveLength(2);
   });
 });
 
