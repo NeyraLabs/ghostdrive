@@ -198,6 +198,17 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+
+  it('status refuses a malformed success response instead of returning undefined fields', async () => {
+    const bodies = ['{}', 'null', '{"peerId":"p","addresses":"/ip4/127.0.0.1","peers":1,"keyId":"k","exchange":{}}',
+      '{"peerId":"p","addresses":[],"peers":-1,"keyId":"k","exchange":{}}',
+      '{"peerId":"p","addresses":[],"peers":1,"keyId":"k","exchange":{"sent":"many"}}',
+      '{"peerId":"p","addresses":["/ip4/127.0.0.1"],"peers":1,"keyId":"k","exchange":{"sent":2}}'];
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => new Response(bodies.shift())) as typeof fetch });
+    for (let i = 0; i < 5; i++) await expect(remote.status()).rejects.toThrow(/malformed status/);
+    await expect(remote.status()).resolves.toMatchObject({ peerId: 'p', peers: 1 });
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
