@@ -89,8 +89,9 @@ contract LiquidityManager {
         if (next >= TRANCHES) return (false, wallets(), 0, 0);
         walletCount = wallets();
         threshold = _thresholds[next];
-        opensAt = next == 0 ? 0 : uint64(lastReleaseAt + spacing);
-        ok = walletCount >= threshold && block.timestamp >= opensAt && drive.balanceOf(address(this)) >= _amounts[next];
+        uint256 opens = next == 0 ? 0 : uint256(lastReleaseAt) + spacing;
+        opensAt = opens > type(uint64).max ? type(uint64).max : uint64(opens);
+        ok = walletCount >= threshold && block.timestamp >= opens && drive.balanceOf(address(this)) >= _amounts[next];
     }
 
     function release() external {
@@ -99,8 +100,8 @@ contract LiquidityManager {
         if (i >= TRANCHES) revert AllReleased();
         uint256 count = wallets();
         if (i > 0) {
-            uint64 opensAt = uint64(lastReleaseAt + spacing);
-            if (block.timestamp < opensAt) revert TooSoon(opensAt);
+            uint256 opens = uint256(lastReleaseAt) + spacing;
+            if (block.timestamp < opens) revert TooSoon(opens > type(uint64).max ? type(uint64).max : uint64(opens));
             if (count < _thresholds[i]) revert BelowThreshold(count, _thresholds[i]);
         }
         uint256 amount = _amounts[i];
