@@ -146,10 +146,10 @@ export class Messenger {
 
   /** Asks one peer who it receives for. Null when it does not answer or the record does not verify. */
   async identityFrom(peerOrId: PeerId | string): Promise<IdentityRecord | null> {
-    const peer = typeof peerOrId === 'string' ? peerIdFromString(peerOrId) : peerOrId;
     const signal = AbortSignal.timeout(10_000);
     let stream: Stream | undefined;
     try {
+      const peer = typeof peerOrId === 'string' ? peerIdFromString(peerOrId) : peerOrId;
       stream = await openStream(this.node, peer, IDENTITY_PROTOCOL, { signal });
       const lp = lpStream(stream, { maxDataLength: MAX_FRAME });
       await lp.write(new Uint8Array(0), { signal });
@@ -173,7 +173,13 @@ export class Messenger {
 
   /** Hands the envelope to one peer. */
   async deliverTo(peerOrId: PeerId | string, env: Envelope): Promise<DeliveryResult> {
-    const peer = typeof peerOrId === 'string' ? peerIdFromString(peerOrId) : peerOrId;
+    let peer: PeerId;
+    try {
+      peer = typeof peerOrId === 'string' ? peerIdFromString(peerOrId) : peerOrId;
+    } catch (err) {
+      // A malformed peer id names nobody reachable; it is not a reason to throw at the caller.
+      return { ok: false, reason: 'unreachable', detail: err instanceof Error ? err.message : String(err) };
+    }
     const signal = AbortSignal.timeout(15_000);
     let stream: Stream | undefined;
     try {
