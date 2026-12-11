@@ -114,7 +114,10 @@ function nextCut(data: Uint8Array, start: number, n: number, params: ChunkingPar
  * An empty stream yields one empty chunk, like chunk() of an empty array. Yielded arrays are fresh copies.
  */
 export async function* chunkStream(source: AsyncIterable<Uint8Array>, params: ChunkingParams = DEFAULT_CHUNKING): AsyncGenerator<Uint8Array> {
-  validateChunking(params);
+  // Snapshot the parameters: the stream holds them across awaits, so a caller mutating its object
+  // mid-stream must not change the cuts (or wedge the loop below with a max of 0).
+  const p: ChunkingParams = { min: params.min, avg: params.avg, max: params.max };
+  validateChunking(p);
   let buf = new Uint8Array(0);
   let emitted = false;
   const take = (cut: number): Uint8Array => {
@@ -130,9 +133,9 @@ export async function* chunkStream(source: AsyncIterable<Uint8Array>, params: Ch
     next.set(piece, buf.length);
     buf = next;
     // With at least `max` bytes buffered, the cut is the same whatever follows (nextCut reads < max bytes ahead).
-    while (buf.length >= params.max) yield take(nextCut(buf, 0, buf.length > params.max ? Infinity : buf.length, params));
+    while (buf.length >= p.max) yield take(nextCut(buf, 0, buf.length > p.max ? Infinity : buf.length, p));
   }
-  while (buf.length > 0) yield take(nextCut(buf, 0, buf.length, params));
+  while (buf.length > 0) yield take(nextCut(buf, 0, buf.length, p));
   if (!emitted) yield new Uint8Array(0);
 }
 
