@@ -215,6 +215,13 @@ export class Ghostdrive {
    */
   async recall(query: string, opts: { k?: number; minScore?: number } = {}): Promise<RecallResult> {
     if (!query.trim()) throw new GhostdriveError('a query is required');
+    // A score is 0..1 (Recalled.score), so a minScore outside it is a caller error, not a threshold: Infinity
+    // reached the node as null (JSON has no Infinity), where it read as no minScore given and the node's
+    // default applied, while the keyword fallback matched nothing; -Infinity did the opposite in each.
+    // Refuse it by name, before any call.
+    if (opts.minScore !== undefined && opts.minScore !== null && typeof opts.minScore === 'number' && !Number.isNaN(opts.minScore) && (opts.minScore < 0 || opts.minScore > 1)) {
+      throw new GhostdriveError('recall minScore must be between 0 and 1, e.g. recall(query, { minScore: 0.5 })');
+    }
     const k = Math.min(50, Math.max(1, opts.k ?? 8));
     try {
       const r = await this.json<{ hits: { score: number; kind: string; ref: string; title: string; text: string; updated?: number; group?: { id: string; name: string } }[] }>(

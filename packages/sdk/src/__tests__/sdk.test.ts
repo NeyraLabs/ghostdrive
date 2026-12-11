@@ -198,6 +198,17 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('recall refuses a minScore outside 0..1 instead of sending null to the node or matching everything or nothing', async () => {
+    const sent: { minScore?: number }[] = [];
+    const semantic = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async (_i: RequestInfo | URL, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body)) as { minScore?: number }); return new Response('{"hits":[]}'); }) as typeof fetch });
+    for (const bad of [Infinity, -Infinity, 2, -0.1]) {
+      await expect(semantic.recall('lease', { minScore: bad })).rejects.toThrow(/minScore must be between 0 and 1/);
+    }
+    expect(sent).toEqual([]);
+    for (const ok of [0, 0.5, 1]) await semantic.recall('lease', { minScore: ok });
+    expect(sent.map((s) => s.minScore)).toEqual([0, 0.5, 1]);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
