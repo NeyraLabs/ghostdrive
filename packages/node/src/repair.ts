@@ -297,17 +297,20 @@ export async function acceptTicket(repoPath: string, x: unknown, delegate: strin
 }
 
 /** Serves /ghostdrive/repair-ticket/1.0.0: a delegate takes the tickets that name its wallet. */
-export async function serveRepairTickets(node: Libp2p, repoPath: string, delegate: string, onTicket?: () => void): Promise<void> {
+export async function serveRepairTickets(node: Libp2p, repoPath: string, delegate: string, onTicket?: () => void, timeoutMs = 30_000): Promise<void> {
   await node.handle(REPAIR_TICKET_PROTOCOL, (stream: Stream) => {
     void (async () => {
       const lp = lpStream(stream, { maxDataLength: MAX_FRAME });
+      // Only 4 inbound streams: a peer that opens them and sends nothing would hold every slot for good and no
+      // owner's ticket could ever arrive. The sender gives up after 30 s, so a ticket gets the same here.
+      const signal = AbortSignal.timeout(timeoutMs);
       try {
-        const x = JSON.parse(new TextDecoder().decode((await lp.read()).subarray())) as unknown;
+        const x = JSON.parse(new TextDecoder().decode((await lp.read({ signal })).subarray())) as unknown;
         const reply = await acceptTicket(repoPath, x, delegate);
-        await lp.write(new TextEncoder().encode(JSON.stringify(reply)));
+        await lp.write(new TextEncoder().encode(JSON.stringify(reply)), { signal });
         if (reply.accepted) onTicket?.();
       } catch {
-        await lp.write(new TextEncoder().encode(JSON.stringify({ accepted: false, reason: 'bad request' }))).catch(() => undefined);
+        await lp.write(new TextEncoder().encode(JSON.stringify({ accepted: false, reason: 'bad request' })), { signal }).catch(() => undefined);
       } finally {
         await stream.close().catch(() => undefined);
       }
