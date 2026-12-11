@@ -180,6 +180,20 @@ export async function readListings(client: PublicClient, registry: Address, page
   }
 }
 
+/** StorageEscrow's public `deals` getter, for naming the provider of a deal created before the scan window. */
+const ESCROW_DEALS_ABI = [
+  {
+    type: 'function', name: 'deals', stateMutability: 'view', inputs: [{ name: '', type: 'uint256' }],
+    outputs: [
+      { name: 'owner', type: 'address' }, { name: 'provider', type: 'address' }, { name: 'token', type: 'address' },
+      { name: 'root', type: 'bytes32' }, { name: 'segmentCount', type: 'uint64' }, { name: 'epochs', type: 'uint64' },
+      { name: 'epochBlocks', type: 'uint64' }, { name: 'startBlock', type: 'uint64' }, { name: 'pricePerEpoch', type: 'uint128' },
+      { name: 'stake', type: 'uint128' }, { name: 'settled', type: 'uint64' }, { name: 'provenCount', type: 'uint64' },
+      { name: 'consecutiveMisses', type: 'uint8' }, { name: 'status', type: 'uint8' }, { name: 'challenges', type: 'uint8' },
+    ],
+  },
+] as const;
+
 /** How far back reputation looks when no start block is given: ~4.6 days on Base (2 s blocks). */
 export const REPUTATION_WINDOW_BLOCKS = 200_000n;
 
@@ -205,18 +219,36 @@ export async function readReputation(client: PublicClient, escrow: Address, from
     }
   }
   const providerOf = new Map<bigint, string>();
-  const rep = new Map<string, { proven: number; failed: number }>();
+  const perDeal = new Map<bigint, { proven: number; failed: number }>();
   const bump = (id: bigint, key: 'proven' | 'failed') => {
-    const p = providerOf.get(id);
-    if (!p) return;
-    const r = rep.get(p) ?? { proven: 0, failed: 0 };
+    const r = perDeal.get(id) ?? { proven: 0, failed: 0 };
     r[key] += 1;
-    rep.set(p, r);
+    perDeal.set(id, r);
   };
   for (const log of logs) {
     if (log.eventName === 'DealCreated') providerOf.set(log.args.id!, log.args.provider!.toLowerCase());
     else if (log.eventName === 'EpochProven') bump(log.args.id!, 'proven');
     else if (log.eventName === 'DealFailed') bump(log.args.id!, 'failed');
+  }
+  // A deal older than the window still proves epochs and can fail inside it, but its DealCreated is outside the
+  // scan: name its provider from the escrow record, or that recent behaviour counts for nobody — established
+  // providers look new and a fresh failure is invisible.
+  const unknown = [...perDeal.keys()].filter((id) => !providerOf.has(id));
+  for (let i = 0; i < unknown.length; i += 20) {
+    await Promise.all(unknown.slice(i, i + 20).map(async (id) => {
+      const deal = await client.readContract({ address: escrow, abi: ESCROW_DEALS_ABI, functionName: 'deals', args: [id] });
+      const provider = deal[1].toLowerCase();
+      if (!/^0x0+$/.test(provider)) providerOf.set(id, provider);
+    }));
+  }
+  const rep = new Map<string, { proven: number; failed: number }>();
+  for (const [id, counts] of perDeal) {
+    const p = providerOf.get(id);
+    if (!p) continue;
+    const r = rep.get(p) ?? { proven: 0, failed: 0 };
+    r.proven += counts.proven;
+    r.failed += counts.failed;
+    rep.set(p, r);
   }
   return rep;
 }
