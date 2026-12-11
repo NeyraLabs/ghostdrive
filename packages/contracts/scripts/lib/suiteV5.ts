@@ -214,7 +214,6 @@ export async function checkSuiteV5(env: SuiteEnv, cfg: SuiteConfigV5, s: SuiteV5
   check('governor.proposalThreshold', await s.governor.read.proposalThreshold(), cfg.proposalThreshold);
   if (cfg.stakingContract === 'LockStaking') {
     check('staking: exit fee 3.69%', await s.staking.read.EXIT_FEE_BPS(), 369n);
-    check('staking: USDC and DRIVE are reward tokens', [await s.staking.read.isRewardToken([s.usdc.address]), await s.staking.read.isRewardToken([s.token.address])].join('/'), 'true/true');
   }
   check(`feeVault split ${cfg.feeSplit.map((x) => Number(x) / 100).join('/')} (treasury/stakers/liquidity)`, [await s.feeVault.read.treasuryBps(), await s.feeVault.read.stakersBps(), await s.feeVault.read.liquidityBps()].join('/'), cfg.feeSplit.join('/'));
   for (const [k, v, reserve, baseline] of [['utilityMining', s.utilityMining, cfg.amounts.utilityMining, cfg.baselineBytes], ['knowledgeMining', s.knowledgeMining, cfg.amounts.knowledgeMining, 0n]] as const) {
@@ -234,7 +233,23 @@ export async function checkSuiteV5(env: SuiteEnv, cfg: SuiteConfigV5, s: SuiteV5
     check(`${name}: deployer does not propose`, await c.read.hasRole([ROLE.proposer, me]), false);
   }
   check('timelockHigh: Safe cancels', await s.timelockHigh.read.hasRole([ROLE.canceller, s.guardian]), true);
+  // Fees and market, read back as checkSuiteV4 does: a miswired escrow would divert every protocol
+  // fee, and a registry with the wrong token, stake, slash or unbonding would govern the market wrong.
+  check('feeRouter.feeVault', await s.feeRouter.read.feeVault(), s.feeVault.address);
+  check('feeRouter.FEE_BPS', await s.feeRouter.read.FEE_BPS(), 369n);
+  check('escrow.FEE_VAULT', await s.escrow.read.FEE_VAULT(), s.feeVault.address);
+  check('escrow.BLOCK_SECONDS', await s.escrow.read.BLOCK_SECONDS(), b.market.drandBlockSeconds);
+  check('escrow.DRAND', await s.escrow.read.DRAND(), s.drand ? s.drand.address : zeroAddress);
+  check('registry.TOKEN', await s.registry.read.TOKEN(), s.usdc.address);
   check('registry.ESCROW', await s.registry.read.ESCROW(), s.escrow.address);
-  void b;
+  check('registry.MIN_STAKE', await s.registry.read.MIN_STAKE(), b.market.minStake);
+  check('registry.SLASH_BPS', await s.registry.read.SLASH_BPS(), b.market.slashBps);
+  check('registry.UNBONDING_SECONDS', await s.registry.read.UNBONDING_SECONDS(), BigInt(b.t.unbondingSeconds));
+  check('staking.drive', await s.staking.read.drive(), s.token.address);
+  check('staking.treasury = timelock', await s.staking.read.treasury(), s.timelock.address);
+  check('staking.nodeBond', await s.staking.read.nodeBond(), cfg.staking.nodeBond);
+  check('staking.evaluatorBond', await s.staking.read.evaluatorBond(), cfg.staking.evaluatorBond);
+  check('staking.unstakeDelay', await s.staking.read.unstakeDelay(), cfg.staking.unstakeDelay);
+  check('staking: USDC and DRIVE are reward tokens', [await s.staking.read.isRewardToken([s.usdc.address]), await s.staking.read.isRewardToken([s.token.address])].join('/'), 'true/true');
   return out;
 }
