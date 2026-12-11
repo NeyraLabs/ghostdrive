@@ -67,13 +67,15 @@ export function cliPoint(at: CliPoint, parent: Command, ctx: CliContext): void {
 /** Registers the product commands and moves each group to its mark. Later marks first, so earlier indexes stay valid. */
 export function applyCliPoints(): void {
   for (const m of [...cliMarks].reverse()) {
+    // A mark is spent before it is applied: if a registration throws, a retry applies the marks not yet reached
+    // instead of registering the same commands again.
+    cliMarks.splice(cliMarks.indexOf(m), 1);
     const list = m.parent.commands as Command[];
     const before = list.length;
     for (const r of cliRegistrationsAt(m.at)) r.register(m.parent, m.ctx);
     const added = list.splice(before);
     list.splice(m.index, 0, ...added);
   }
-  cliMarks.length = 0;
 }
 
 // ── Daemon steps ────────────────────────────────────────────────────────────────────────────────────────────────

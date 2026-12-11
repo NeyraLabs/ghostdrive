@@ -33,6 +33,22 @@ describe('extensions: commands', () => {
     expect(program.commands.map((c) => c.name())).toEqual(['a', 'gossip', 'b', 'ai', 'contribute', 'c', 'late', 'd']);
     expect(ai.commands.map((c) => c.name())).toEqual(['set', 'weights', 'gateway', 'status']);
   });
+  it('a registration that throws does not register the same commands again on a retry', () => {
+    const program = new Command();
+    program.command('a2');
+    cliPoint('after-pulse', program, ctx);
+    program.command('b2');
+    cliPoint('after-faucet', program, ctx);
+    registerCli({ name: 't-good', at: 'after-pulse', register: (p) => { p.command('good-cmd'); } });
+    registerCli({ name: 't-bad', at: 'after-faucet', register: (p) => { p.command('bad-cmd'); throw new Error('boom'); } });
+    // Later marks apply first, so the throwing mark is reached before the good one.
+    expect(() => applyCliPoints()).toThrow('boom');
+    expect(program.commands.map((c) => c.name())).toEqual(['a2', 'b2', 'bad-cmd']);
+    applyCliPoints();
+    expect(program.commands.map((c) => c.name())).toEqual(['a2', 'good-cmd', 'b2', 'bad-cmd']);
+    applyCliPoints();
+    expect(program.commands.map((c) => c.name())).toEqual(['a2', 'good-cmd', 'b2', 'bad-cmd']);
+  });
 });
 
 describe('extensions: daemon steps', () => {
