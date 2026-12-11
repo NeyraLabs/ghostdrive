@@ -49,6 +49,13 @@ export function pageMayDial(addr: string): boolean {
   }
   if (proto === 'ip4') return !ip4Private(host);
   if (proto === 'ip6') return !ip6Private(host);
-  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') {
+    // .loki and .snode are Lokinet overlay names (SNApps and service nodes), not DNS
+    // delegations: a page resolves names through ordinary DNS, where no public relay
+    // answers under them and no certificate covers them, trailing dot or not, like
+    // .onion and the other alternative names.
+    return !/(^|\.)(local|lan|internal|localhost)$/i.test(host)
+      && !/(^|\.)(loki|snode)\.?$/i.test(host);
+  }
   return false;
 }
