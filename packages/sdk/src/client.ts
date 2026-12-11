@@ -224,7 +224,9 @@ export class Ghostdrive {
     } catch (err) {
       if (!(err instanceof GhostdriveError) || err.status !== 503) throw err;
     }
-    const recent = (await this.files.list({ query: MEMORY_DIR, limit: KEYWORD_SCAN_LIMIT })).filter((f) => f.name.startsWith(MEMORY_DIR));
+    // `list`'s query is a substring, so `archive/memory/…` would eat the scan budget: take the whole index
+    // (already fetched in one call) and keep the newest files actually under `memory/`.
+    const recent = (await this.files.list({ limit: Number.POSITIVE_INFINITY })).filter((f) => f.name.startsWith(MEMORY_DIR)).slice(0, KEYWORD_SCAN_LIMIT);
     const minScore = opts.minScore ?? 0.34;
     const scored: Recalled[] = [];
     for (const f of recent) {

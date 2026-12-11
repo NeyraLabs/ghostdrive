@@ -198,6 +198,25 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  // `list`'s query is a substring: files with `memory/` mid-name ate the whole keyword scan budget,
+  // so a real memory older than 200 of them was never read and recall came back empty.
+  it('keyword recall scans the newest memory files, not files with memory/ anywhere in the name', async () => {
+    const decoys = Array.from({ length: 200 }, (_, i) => ({ name: `archive/memory/decoy-${i}.md`, capString: `decoy-${i}`, cid: 'c', mime: 'text/markdown', size: 1, created: 2000 - i }));
+    const real = { name: 'memory/lease-abc.md', capString: 'real-cap', cid: 'c', mime: 'text/markdown', size: 1, created: 1000 };
+    const fake = (async (input: RequestInfo | URL) => {
+      const u = String(input);
+      if (u.endsWith('/v1/search')) return new Response(JSON.stringify({ error: 'memory is off' }), { status: 503, headers: { 'content-type': 'application/json' } });
+      if (u.endsWith('/v1/ls')) return new Response(JSON.stringify([...decoys, real]), { headers: { 'content-type': 'application/json' } });
+      if (u.endsWith('/v1/cat')) return new Response('# Lease\n\nThe lease ends in June 2027.', { headers: { 'content-type': 'text/markdown' } });
+      throw new Error(`unexpected ${u}`);
+    }) as typeof fetch;
+    const client = new Ghostdrive({ url: 'http://127.0.0.1:5369', token: TOKEN, prove: false, fetch: fake });
+    const r = await client.recall('when does the lease end');
+    expect(r.source).toBe('keyword');
+    expect(r.hits).toHaveLength(1);
+    expect(r.hits[0]?.title).toBe('Lease');
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
