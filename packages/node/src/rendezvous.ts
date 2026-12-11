@@ -209,10 +209,13 @@ export class RendezvousServer {
     const out: RendezvousEntry[] = [];
     let chars = 0;
     for (const e of live) {
-      const cost = e.blob.length + e.id.length + e.addrs.reduce((n, a) => n + a.length + 3, 0) + 32;
+      const entry = { id: e.id, addrs: e.addrs, blob: e.blob };
+      // Counted as it will be written: JSON escaping can double a blob or address full of quotes or
+      // backslashes, and the frame cap is on the written reply, not on the raw strings.
+      const cost = JSON.stringify(entry).length + 1;
       if (chars + cost > MAX_REPLY_CHARS) continue;
       chars += cost;
-      out.push({ id: e.id, addrs: e.addrs, blob: e.blob });
+      out.push(entry);
     }
     if (out.length < live.length) this.stats.trimmedReplies += 1;
     return out;
