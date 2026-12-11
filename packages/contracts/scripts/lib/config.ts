@@ -141,6 +141,11 @@ export function loadSuiteConfig(overrides: {
     fixture: net.registry.fixture,
   } : undefined;
   if (registry && (registry.publisherThreshold < 1n || registry.publisherThreshold > BigInt(registry.publishers.length))) throw new Error('bad publisher threshold');
+  // Zero disables the drand verifier (suite.ts only deploys it above zero); a negative value cannot encode as
+  // StorageEscrow's uint BLOCK_SECONDS and a fractional one only throws a bare BigInt error, both mid-deploy.
+  const drandBlockSeconds = overrides.drandBlockSeconds ?? net.market.drandBlockSeconds;
+  if (!Number.isSafeInteger(drandBlockSeconds) || drandBlockSeconds < 0)
+    throw new Error('market drandBlockSeconds must be a non-negative integer number of seconds');
   const cfg: Omit<SuiteConfig, 'hash'> = {
     ...(registry ? { registry } : {}),
     chainId: overrides.chainId ?? net.chainId,
@@ -162,7 +167,7 @@ export function loadSuiteConfig(overrides: {
       token: net.market.token,
       minStake: BigInt(net.market.minStake) * (net.market.token === 'usdc' ? 10n ** 6n : WEI),
       slashBps: net.market.slashBps,
-      drandBlockSeconds: BigInt(overrides.drandBlockSeconds ?? net.market.drandBlockSeconds),
+      drandBlockSeconds: BigInt(drandBlockSeconds),
     },
   };
   return { ...cfg, hash: keccak256(stringToHex(stringify(cfg))) };
