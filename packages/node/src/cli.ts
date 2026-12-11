@@ -482,6 +482,8 @@ program.command('add <file>').description('encrypt and store a file (any size; a
     try {
       while (offset < st.size) {
         const { bytesRead } = await fh.read(buf, 0, Math.min(PIECE, st.size - offset), offset);
+        // the file shrank under the upload: an empty piece would succeed with the same offset and loop forever
+        if (bytesRead === 0) throw new Error(`${file} changed while uploading; run the same add again for the file as it now is`);
         try {
           const r = await api(repo, 'PATCH', `/v1/uploads/${id}`, undefined, buf.subarray(0, bytesRead), { 'Upload-Offset': String(offset) });
           offset = ((await r.json()) as { offset: number }).offset;
@@ -498,6 +500,9 @@ program.command('add <file>').description('encrypt and store a file (any size; a
       await fh.close();
     }
     if (process.stderr.isTTY) process.stderr.write('\r');
+    // the file grew or was replaced under the upload: finishing would store a truncated or mixed copy as if whole
+    const now = await fstat(path);
+    if (now.size !== st.size || now.mtimeMs !== st.mtimeMs) throw new Error(`${file} changed while uploading; run the same add again for the file as it now is`);
     // Idempotent: if an earlier run completed but died before printing, this returns the same capability.
     const out = (await (await api(repo, 'POST', `/v1/uploads/${id}/complete`)).json()) as { cap: string; chunks: number; bytesDeduped: number; inVault?: boolean };
     await api(repo, 'DELETE', `/v1/uploads/${id}`).catch(() => undefined);
