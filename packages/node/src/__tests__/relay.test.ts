@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { MemoryBlockstore } from '@ghostdrive/protocol';
 import { GhostNode } from '../host.js';
 import { RELAY_HOP_PROTOCOL, formatProbe, probePeer } from '../probe.js';
-import { initRepo, publicAnnounce } from '../repo.js';
+import { initRepo, parseConfig, publicAnnounce } from '../repo.js';
 
 const nodes: GhostNode[] = [];
 const dirs: string[] = [];
@@ -81,5 +81,14 @@ describe('public relay', () => {
     expect(written.announce).toEqual(announce);
     expect(written.mdns).toBe(false);
     expect(repo.config.announce).toEqual(announce);
+  });
+
+  it('config refuses an address whose port is not a real port, and keeps the ephemeral 0', () => {
+    for (const bad of ['/ip4/0.0.0.0/tcp/NaN', '/ip4/0.0.0.0/tcp/65536/ws', '/ip4/0.0.0.0/tcp/-1', '/ip4/0.0.0.0/tcp/1.5']) {
+      expect(() => parseConfig({ listen: [bad] }), bad).toThrow(/port/);
+      expect(() => parseConfig({ announce: [bad] }), bad).toThrow(/port/);
+      expect(() => parseConfig({ bootstrap: [`${bad}/p2p/12D3KooWR3hZkfKBkVMG1gH5jJ4zdAhGoc63uEs2JfWzyuEe2hTQ`] }), bad).toThrow(/port/);
+    }
+    expect(parseConfig({ listen: ['/ip4/127.0.0.1/tcp/0', '/ip4/127.0.0.1/tcp/65535/ws'] }).listen).toHaveLength(2);
   });
 });

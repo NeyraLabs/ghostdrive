@@ -20,18 +20,28 @@ import { hasSecret, readSecret, writeSecret, type StoreKind } from './secretStor
 
 export const DEFAULT_REPO = process.env.GHOSTDRIVE_REPO ?? join(homedir(), '.ghostdrive');
 
+/**
+ * A list of multiaddrs whose tcp/udp ports, where named, are real ports (0 = ephemeral, as the tests listen).
+ * Without this `init --port abc` wrote listen addresses ending /tcp/NaN (and --port 65535 a WebSocket port of
+ * 65536) into config.json, and the daemon only failed on them later, with the repository already created.
+ */
+const addressList = z.array(z.string().refine((a) => {
+  for (const m of a.matchAll(/\/(?:tcp|udp)\/([^/]+)/g)) if (!/^\d+$/.test(m[1]!) || Number(m[1]) > 65_535) return false;
+  return true;
+}, 'an address port must be a whole number in 0-65535'));
+
 const coreConfigSchema = z.object({
   // TCP for nodes, WebSockets for browsers (they cannot open raw TCP).
-  listen: z.array(z.string()).default(['/ip4/0.0.0.0/tcp/4369', '/ip4/0.0.0.0/tcp/4370/ws']),
+  listen: addressList.default(['/ip4/0.0.0.0/tcp/4369', '/ip4/0.0.0.0/tcp/4370/ws']),
   apiHost: z.string().default('127.0.0.1'),
   apiPort: z.number().int().min(0).max(65535).default(5369),
-  bootstrap: z.array(z.string()).default([]),
+  bootstrap: addressList.default([]),
   /**
    * Public addresses other peers can reach this node at, added to what libp2p detects (e.g. a relay behind a TLS
    * proxy: `/dns4/relay.example.com/tcp/443/tls/ws`). Browsers get these in their relay reservation, so the
    * addresses they advertise for WebRTC signalling are dialable. Set by `ghostdrive init --public <host>`.
    */
-  announce: z.array(z.string()).default([]),
+  announce: addressList.default([]),
   mdns: z.boolean().default(true),
   /**
    * A public relay behind a local cloudflared: WebSocket clients are counted by the
