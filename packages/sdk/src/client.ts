@@ -323,6 +323,12 @@ export class Messages {
 
   /** Delete handled messages from the node's inbox. */
   async remove(ids: readonly string[]): Promise<void> {
+    // Validate every id before deleting any: a JavaScript caller passing null, a number or a blank string
+    // had it coerced into a real DELETE (/v1/inbox/null, /v1/inbox/123, or the inbox collection itself for
+    // ''), and a bad id late in the list still deleted the good ones before it.
+    for (const id of ids) {
+      if (typeof id !== 'string' || !id.trim()) throw new GhostdriveError('message ids must be non-empty strings, e.g. messages.remove([id])');
+    }
     for (const id of ids) await this.gd.call('DELETE', `/v1/inbox/${encodeURIComponent(id)}`);
   }
 }
