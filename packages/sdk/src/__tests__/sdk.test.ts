@@ -198,6 +198,16 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('the constructor refuses keys that are not a KeyRing instead of crashing in messages', async () => {
+    for (const bad of [{}, 'root-material', 42, true, { identity: async () => ({}) }, { identity: 1, mailbox: async () => ({}) }]) {
+      expect(() => new Ghostdrive({ url: 'https://node.example', token: TOKEN, keys: bad as unknown as KeyRing })).toThrow(/keys must be a KeyRing/);
+    }
+    // null still means no keys, and messages then explain what is missing
+    const noKeys = new Ghostdrive({ url: 'https://node.example', token: TOKEN, keys: null as unknown as KeyRing });
+    await expect(noKeys.messages.inbox()).rejects.toThrow(/vault keys/);
+    expect(new Ghostdrive({ url: 'https://node.example', token: TOKEN, keys: await KeyRing.fromRootMaterial(vaultRoot) })).toBeInstanceOf(Ghostdrive);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

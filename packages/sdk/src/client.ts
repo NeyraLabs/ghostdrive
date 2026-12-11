@@ -163,6 +163,10 @@ export class Ghostdrive {
   readonly messages: Messages;
 
   constructor(private readonly opts: GhostdriveOptions) {
+    // Keys that are not a KeyRing (a root-material string, a plain object) used to pass the truthiness check
+    // in Messages.need and crash on keys.identity as a bare TypeError when a message was sent or read.
+    // Refuse them here, by name; null still means no keys, and messages then explain what is missing.
+    if (opts.keys !== undefined && opts.keys !== null && (typeof opts.keys !== 'object' || typeof opts.keys.identity !== 'function' || typeof opts.keys.mailbox !== 'function')) throw new GhostdriveError('Ghostdrive keys must be a KeyRing, e.g. KeyRing.fromRootMaterial(root) or connectLocal() in Node');
     const here = loopbackTarget(opts.url) ?? (opts.local ? localTargetOf(opts.url) : null);
     this.proving = opts.prove ?? (here !== null || opts.local === true);
     // a node on this computer is always dialled at the one address its proof names (localhost as 127.0.0.1)
