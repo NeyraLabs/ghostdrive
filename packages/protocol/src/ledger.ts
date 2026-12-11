@@ -454,6 +454,7 @@ export async function verifyBatch(b: RewardBatch, weights: ReadonlyMap<string, b
   const ids = b.allocations.map((a) => a.commitment);
   if (new Set(ids).size !== ids.length) throw new LedgerError('duplicate commitment in batch');
   if (b.allocations.some((a) => a.amount < 0n)) throw new LedgerError('negative allocation');
+  if (b.allocations.some((a) => a.weight < 0n || a.weight !== (weights.get(a.commitment) ?? 0n))) throw new LedgerError('allocation weight differs from the recomputation');
   const sum = b.allocations.reduce((a, x) => a + x.amount, 0n);
   if (sum !== b.sumAllocations) throw new LedgerError('declared sum does not match allocations');
   if (b.allocations.length > 0 && sum !== b.budget) throw new LedgerError('budget is not conserved');
