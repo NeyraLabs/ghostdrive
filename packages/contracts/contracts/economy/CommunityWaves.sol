@@ -93,6 +93,7 @@ contract CommunityWaves {
             revert ZeroAddress();
         }
         if (reserve_ == 0 || waveLength_ == 0 || reserve_ > type(uint128).max) revert BadParams();
+        if ((reserve_ * WAVE_CAP_BPS) / 10_000 == 0) revert BadParams();
         token = token_;
         reserve = reserve_;
         waveCap = (reserve_ * WAVE_CAP_BPS) / 10_000;

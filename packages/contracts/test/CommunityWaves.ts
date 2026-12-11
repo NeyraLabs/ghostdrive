@@ -13,6 +13,15 @@ async function waves() {
   ]);
 }
 
+describe('CommunityWaves reserve', () => {
+  it('refuses a reserve so small the wave cap rounds to zero', async () => {
+    const token = await viem.deployContract('MockToken');
+    await assert.rejects(viem.deployContract('CommunityWaves', [
+      token.address, 27n, 0n, 86_400n, 3_600n, admin!.account.address, publisher!.account.address, guardian!.account.address,
+    ]), /BadParams/);
+  });
+});
+
 describe('CommunityWaves admin handover', () => {
   it('is two-step: nothing changes until the named admin accepts', async () => {
     const w = await waves();
