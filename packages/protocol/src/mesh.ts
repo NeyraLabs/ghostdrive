@@ -96,6 +96,12 @@ function message(role: 'init' | 'resp', prover: string, verifier: string, epoch:
 /** The proof `prover` sends to `verifier` (peer ids as strings) with the epoch's mesh key. */
 export async function meshProof(key: CryptoKey, role: 'init' | 'resp', prover: string, verifier: string, epoch: number, nonceI: Uint8Array, nonceR: Uint8Array): Promise<Uint8Array> {
   if (nonceI.length !== MESH_NONCE_BYTES || nonceR.length !== MESH_NONCE_BYTES) throw new Error('mesh nonces must be 32 bytes');
+  // The proof message is newline-joined, so a peer id carrying a newline could spell another
+  // (prover, verifier) pair and a proof for one pair would verify for the other. Real peer ids
+  // never contain one; refuse rather than sign an ambiguous message. Same for an epoch JSON
+  // cannot spell as the integer the other side reads.
+  if (!prover || !verifier || /[\n\r\0]/.test(prover) || /[\n\r\0]/.test(verifier)) throw new Error('mesh peer ids must be non-empty and carry no newline');
+  if (!Number.isSafeInteger(epoch) || epoch < 0) throw new Error('mesh epoch must be a non-negative integer');
   return new Uint8Array(await crypto.subtle.sign('HMAC', key, message(role, prover, verifier, epoch, nonceI, nonceR) as BufferSource));
 }
 
