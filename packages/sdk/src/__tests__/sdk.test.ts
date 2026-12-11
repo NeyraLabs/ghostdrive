@@ -159,6 +159,27 @@ describe('@ghostdrive/sdk', () => {
     await new Promise<void>((r) => squat.close(() => r()));
   });
 
+  it('messages.send refuses a blank or non-string boxKey or cap before sealing anything', async () => {
+    const seen: string[] = [];
+    const fakeFetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      seen.push(url.pathname);
+      if (url.pathname === '/v1/lookup') return new Response(JSON.stringify({ record: { boxKey: (await gd.identity()).boxKey } }));
+      return new Response('{"ok":true,"id":"m1","state":"pending"}');
+    }) as typeof fetch;
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, keys: await KeyRing.fromRootMaterial(vaultRoot), fetch: fakeFetch });
+    const her = await gd.identity();
+    for (const bad of [123, {}, [], true, 0, '   ']) {
+      await expect(fake.messages.send(her.ghostId, 'hi', { boxKey: bad as unknown as string })).rejects.toThrow(/boxKey/);
+      await expect(fake.messages.send(her.ghostId, 'hi', { boxKey: her.boxKey, cap: bad as unknown as string })).rejects.toThrow(/cap/);
+    }
+    expect(seen).toEqual([]);
+    // a padded real boxKey and cap still send (trimmed), and null still means "not given": lookup, no cap
+    expect((await fake.messages.send(her.ghostId, 'hi', { boxKey: ` ${her.boxKey} `, cap: ' cap-1 ' })).id).toBe('m1');
+    expect((await fake.messages.send(her.ghostId, 'hi', { boxKey: null, cap: null } as unknown as { boxKey?: string; cap?: string })).id).toBe('m1');
+    expect(seen).toEqual(['/v1/send', '/v1/lookup', '/v1/send']);
+  });
+
   it('connectLocal reads a repository: token, port and keys', async () => {
     const repo = join(dir, 'repo');
     await rm(repo, { recursive: true, force: true });
