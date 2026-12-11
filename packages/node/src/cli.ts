@@ -752,13 +752,15 @@ providerCmd.command('restake')
   .description('top this provider\'s bond up to the registry minimum plus a margin, when it is one slash from unlisting or unlisted (uses GHOSTDRIVE_PROVIDER_KEY)')
   .option('--margin <percent>', 'margin above the minimum, in percent', '25')
   .action(async (o: { margin: string }) => {
+    // Decimal text only: Number() read `0x64` and `1e2` as a 100% margin, `0b101` as 5%, and an empty
+    // --margin as 0%, so the bond was topped up to a margin nobody named.
+    const pct = /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(o.margin) ? Number(o.margin) : NaN;
+    if (!Number.isFinite(pct) || pct > 1000) throw new Error('--margin is a decimal percent from 0 to 1000');
     const repo = await openRepo(repoPath());
     const cfg = await readProviderConfig(repo);
     if (!cfg?.registry) throw new Error('run `ghostdrive provider setup --registry <address>` first');
     const key = process.env.GHOSTDRIVE_PROVIDER_KEY;
     if (!key) throw new Error('set GHOSTDRIVE_PROVIDER_KEY');
-    const pct = Number(o.margin);
-    if (!Number.isFinite(pct) || pct < 0 || pct > 1000) throw new Error('--margin is a percent from 0 to 1000');
     const { restakeTo } = await import('./providerStake.js');
     const { publicClient, walletClient } = await chainClients(cfg.rpcUrl, key);
     const r = await restakeTo({
