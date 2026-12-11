@@ -211,7 +211,10 @@ export class FaucetRelay {
     const b = body as { wallet?: unknown; deadline?: unknown; sig?: unknown; request?: unknown; turnstile?: unknown } | null;
     if (!b || typeof b.wallet !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(b.wallet)) return { status: 'invalid', error: 'wallet must be an address' };
     if (typeof b.sig !== 'string' || !/^0x[0-9a-fA-F]{130,}$/.test(b.sig)) return { status: 'invalid', error: 'sig must be the wallet’s signature' };
-    const deadline = typeof b.deadline === 'number' || typeof b.deadline === 'string' ? BigInt(b.deadline) : -1n;
+    // a deadline that is not a whole number of seconds (1.5, "soon") is an invalid claim, not a throw:
+    // BigInt() on either raises, and the claim would reject instead of answering "invalid"
+    const deadline = typeof b.deadline === 'number' && Number.isSafeInteger(b.deadline) ? BigInt(b.deadline)
+      : typeof b.deadline === 'string' && /^[0-9]+$/.test(b.deadline) ? BigInt(b.deadline) : -1n;
     const t = this.now();
     const nowS = BigInt(Math.floor(t / 1000));
     if (deadline < nowS || deadline > nowS + BigInt(FAUCET_REQUEST_TTL + 60)) return { status: 'invalid', error: 'the claim has expired; try again' };

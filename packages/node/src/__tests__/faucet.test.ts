@@ -155,6 +155,9 @@ describe('the one-click faucet relay', () => {
     expect(await r.claim({ ...anna.body, request: ben.body.request }, '1.1.1.1')).toMatchObject({ status: 'invalid' });
     expect(await r.claim({ wallet: 'nope' }, '1.1.1.1')).toMatchObject({ status: 'invalid' });
     expect(await r.claim(null, '1.1.1.1')).toMatchObject({ status: 'invalid' });
+    // a deadline that is not a whole number of seconds answers "invalid", it does not throw
+    expect(await r.claim({ ...anna.body, deadline: 1.5 }, '1.1.1.1')).toMatchObject({ status: 'invalid' });
+    expect(await r.claim({ ...anna.body, deadline: 'soon' }, '1.1.1.1')).toMatchObject({ status: 'invalid' });
     tick(20 * 60_000);
     expect(await r.claim(anna.body, '1.1.1.1')).toMatchObject({ status: 'invalid' });
     expect(fake.sent).toEqual([]);
