@@ -4,6 +4,14 @@
  */
 import { concat, encodeAbiParameters, getAddress, keccak256, type Address, type Hex } from 'viem';
 
+/** The WAVE a community-wave run builds, as decimal text: BigInt() alone read `0x10` as wave 16 (a tree and
+ * proofs file for a wave nobody named) and threw a bare SyntaxError on `1e1`. */
+export function waveNumber(value: string | undefined): bigint {
+  const v = (value ?? '').trim();
+  if (!/^\d+$/.test(v) || BigInt(v) < 1n) throw new Error('WAVE must be a positive decimal wave number (1-based)');
+  return BigInt(v);
+}
+
 export const waveLeaf = (wave: bigint, account: string, amount: bigint): Hex =>
   keccak256(keccak256(encodeAbiParameters([{ type: 'uint256' }, { type: 'address' }, { type: 'uint256' }], [wave, getAddress(account), amount])));
 
