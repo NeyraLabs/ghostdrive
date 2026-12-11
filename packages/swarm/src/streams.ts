@@ -39,17 +39,24 @@ export function upgradeDirect(node: Libp2p, peer: PeerId, now = Date.now()): boo
 }
 
 export async function openStream(node: Libp2p, peer: PeerId, protocol: string, options: OpenStreamOptions = {}): Promise<Stream> {
-  const open = node.getConnections(peer).filter((c) => c.status === 'open');
-  const conn = open.find((c) => c.limits == null) ?? open[0];
-  if (conn && conn.limits != null) upgradeDirect(node, peer);
-  if (conn) {
+  const open = node.getConnections(peer).filter((c) => c.status === 'open')
+    .sort((a, b) => Number(a.limits != null) - Number(b.limits != null)); // direct first
+  let lastError: unknown;
+  let died = false;
+  for (const conn of open) {
+    if (conn.limits != null) upgradeDirect(node, peer);
     try {
       return await conn.newStream(protocol, { ...options, runOnLimitedConnection: true });
     } catch (err) {
-      // The connection died under us: dial again. Anything else (protocol not supported, aborted) is the answer.
-      if (conn.status === 'open' || options.signal?.aborted) throw err;
+      // An abort, or the peer not speaking the protocol, is the answer on every connection. Anything else
+      // (a stream limit, a relayed circuit refusing) may be this connection only: try the next open one.
+      if (options.signal?.aborted || (err as Error).name === 'UnsupportedProtocolError') throw err;
+      lastError = err;
+      if (conn.status !== 'open') died = true;
     }
   }
+  // Every open connection refused and none died under us: dialling again would reuse one of them.
+  if (open.length > 0 && !died) throw lastError;
   const stream = await node.dialProtocol(peer, protocol, { ...options, runOnLimitedConnection: true });
   if (node.getConnections(peer).every((c) => c.limits != null)) upgradeDirect(node, peer);
   return stream;
