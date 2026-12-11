@@ -27,6 +27,9 @@ describe('ghost id', () => {
     expect(publicKeyOf(a.ghostId)).toEqual(a.publicKey);
     expect(ghostIdOf(a.publicKey)).toBe(a.ghostId);
     expect(formatGhostId(a.ghostId).split(' ')).toHaveLength(13);
+    // The grouped form is for typing back in, so the parser must accept its own output.
+    expect(publicKeyOf(formatGhostId(a.ghostId))).toEqual(a.publicKey);
+    expect(publicKeyOf(formatGhostId(a.ghostId).toUpperCase())).toEqual(a.publicKey);
   });
 
   it('signs and verifies; a different key or message fails', async () => {
