@@ -25,6 +25,10 @@ const local = process.env.DEPLOY_LOCAL === '1';
 const file = new URL(`../deployments/${process.env.DEPLOYMENT_NAME ?? chainId}.json`, import.meta.url);
 const record = local ? null : parse<DeploymentRecord>(readFileSync(file, 'utf8'));
 const contracts = (record?.contracts ?? {}) as Record<string, { address: `0x${string}` } | undefined>;
+if (!local && record!.chainId !== chainId) {
+  console.error(`connected to chain ${chainId}; the deployment record is for chain ${record!.chainId} — refusing to deploy or fund a faucet from another chain's record`);
+  process.exit(2);
+}
 if (!local && !contracts.token) { console.error('no token in the deployment record'); process.exit(2); }
 
 const token = local ? (await viem.deployContract('MockToken')).address : contracts.token!.address;
