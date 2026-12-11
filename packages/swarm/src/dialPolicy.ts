@@ -34,6 +34,19 @@ export function ip6Private(ip: string): boolean {
   return /^f[cd][0-9a-f]{0,2}:/.test(l) || /^fe[89ab][0-9a-f]?:/.test(l);
 }
 
+
+/** A DNS host a certificate could cover: labels of 1-63 chars, no empty label, no leading or
+ * trailing hyphen, no underscore, at most 253 chars, and a final label that is not all digits
+ * (a top-level domain never is). A single trailing dot (the root) is allowed. */
+function dnsNameWellFormed(host: string): boolean {
+  const name = host.endsWith('.') ? host.slice(0, -1) : host;
+  if (!name || name.length > 253) return false;
+  const labels = name.split('.');
+  if (/^\d+$/.test(labels[labels.length - 1]!)) return false;
+  return labels.every((label) => label.length >= 1 && label.length <= 63
+    && !label.startsWith('-') && !label.endsWith('-') && !label.includes('_'));
+}
+
 /** True when the page may open this multiaddr (string form). */
 export function pageMayDial(addr: string): boolean {
   const parts = addr.split('/');
@@ -49,6 +62,8 @@ export function pageMayDial(addr: string): boolean {
   }
   if (proto === 'ip4') return !ip4Private(host);
   if (proto === 'ip6') return !ip6Private(host);
-  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') {
+    return dnsNameWellFormed(host) && !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  }
   return false;
 }
