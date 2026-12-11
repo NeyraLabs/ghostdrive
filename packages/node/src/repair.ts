@@ -459,6 +459,8 @@ export class RepairWatcher {
   /** The vault each running keeper pays from (a budget id is only meaningful inside its vault). */
   private readonly vaults = new Map<string, string>();
   private timer: ReturnType<typeof setInterval> | null = null;
+  private refreshing: Promise<void> = Promise.resolve();
+  private stopped = false;
 
   constructor(private readonly o: RepairWatcherOptions) {}
 
@@ -471,8 +473,18 @@ export class RepairWatcher {
     return hash;
   };
 
-  /** Starts keepers for tickets not yet kept; stops and forgets the ones whose budget the owner exited. */
-  async refresh(): Promise<void> {
+  /**
+   * Starts keepers for tickets not yet kept; stops and forgets the ones whose budget the owner exited.
+   * One pass at a time: the timer and a ticket arriving over libp2p can both ask at once, and two passes
+   * would both pass the keepers check before either records its keeper, leaving one keeper running untracked.
+   */
+  refresh(): Promise<void> {
+    const run = this.refreshing.then(() => this.refreshOnce(), () => this.refreshOnce());
+    this.refreshing = run.catch(() => undefined);
+    return run;
+  }
+
+  private async refreshOnce(): Promise<void> {
     const me = lower(this.o.walletClient.account.address);
     const held = await readTickets(this.o.repoPath);
     for (const h of held) {
@@ -526,6 +538,7 @@ export class RepairWatcher {
         if (strip(String(b[2])) !== strip(t.rootsHash)) throw new Error('the budget on chain covers other shards than the ticket');
         this.checked.add(t.budgetId);
       }
+      if (this.stopped) return; // stopped while this ticket was being checked: no keeper past stop
       const set = ticketSet(h);
       const keeper = new ShardKeeper({
         publicClient: this.o.publicClient, walletClient: this.o.walletClient, escrow: t.escrow as Address, registry: t.registry as Address,
@@ -554,13 +567,16 @@ export class RepairWatcher {
   }
 
   start(): void {
+    if (this.timer) return; // a second timer would outlive stop(), which only clears the latest
+    this.stopped = false;
     void this.refresh();
     this.timer = setInterval(() => void this.refresh(), 10 * 60_000);
     this.timer.unref?.();
   }
 
   stop(): void {
-    if (this.timer) clearInterval(this.timer);
+    this.stopped = true;
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
     for (const k of this.keepers.values()) k.stop();
     this.keepers.clear();
     this.vaults.clear();
