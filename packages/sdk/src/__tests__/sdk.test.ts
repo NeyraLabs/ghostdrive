@@ -198,6 +198,24 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('the exported helpers and proveNode refuse non-string arguments instead of crashing, coercing or reporting the node down', async () => {
+    const { proveNode } = await import('../client.js');
+    expect(() => slugify(123 as unknown as string)).toThrow(/slugify needs a string/);
+    expect(() => slugify(null as unknown as string)).toThrow(GhostdriveError);
+    expect(() => memoryMarkdown(null as unknown as string, 'text')).toThrow(/title string/);
+    expect(() => memoryMarkdown('Title', 42 as unknown as string)).toThrow(/text string/);
+    expect(() => memoryMarkdown('Title', 'text', 'home' as unknown as string[])).toThrow(/tags must be an array/);
+    expect(() => memoryMarkdown('Title', 'text', [123] as unknown as string[])).toThrow(/tags must be an array/);
+    expect(() => keywordScore(123 as unknown as string, 'lease')).toThrow(/query string/);
+    expect(() => keywordScore('lease', null as unknown as string)).toThrow(/text string/);
+    const fake = (async () => new Response('{"proof":"nope"}')) as typeof fetch;
+    await expect(proveNode(123 as unknown as string, TOKEN, fake)).rejects.toThrow(/base url as a string/);
+    await expect(proveNode('https://node.example', 123 as unknown as string, fake)).rejects.toThrow(/token as a string/);
+    await expect(proveNode('https://node.example', '  ', fake)).rejects.toThrow(/token as a string/);
+    await expect(proveNode('https://node.example', TOKEN, 'nope' as unknown as typeof fetch)).rejects.toThrow(/fetch function/);
+    await expect(proveNode('https://node.example', TOKEN, fake)).resolves.toBe('mismatch');
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
