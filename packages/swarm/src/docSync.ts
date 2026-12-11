@@ -153,11 +153,16 @@ export class DocSync {
       void this.serve(stream, connection.remotePeer);
     }, { maxInboundStreams: 32, runOnLimitedConnection: true });
     void this.discover();
-    this.timer = setInterval(() => { void this.discover(); }, this.opts.discoverEveryMs ?? 60_000);
+    // setInterval turns an unusable delay (0, negative, NaN) and one past 2^31-1 ms into 1 ms: either would
+    // walk the DHT a thousand times a second instead of every minute. Presence keeps 0 as its documented
+    // off switch; only a delay past the timer limit is clamped there.
+    const discoverEvery = this.opts.discoverEveryMs ?? 60_000;
+    const discoverInterval = Number.isFinite(discoverEvery) && discoverEvery > 0 ? Math.min(discoverEvery, 2_147_483_647) : 60_000;
+    this.timer = setInterval(() => { void this.discover(); }, discoverInterval);
     const every = this.opts.presenceEveryMs ?? 5_000;
     if (every > 0) {
       void this.presence();
-      this.presenceTimer = setInterval(() => { void this.presence(); }, every);
+      this.presenceTimer = setInterval(() => { void this.presence(); }, Math.min(every, 2_147_483_647));
     }
   }
 
