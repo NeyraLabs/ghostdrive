@@ -3,7 +3,7 @@ import * as Automerge from '@automerge/automerge';
 import { KeyRing, base64urlEncode } from '../crypto.js';
 import { MemoryBlockstore } from '../blockstore.js';
 import { MemorySnapshotStore } from '../localIndex.js';
-import { DocStore, type DocHead } from '../docstore.js';
+import { DocStore, INLINE_MAX_BYTES, type DocHead } from '../docstore.js';
 
 interface Note { title: string; body: string }
 type Notes = Record<string, Note>;
@@ -140,6 +140,23 @@ describe('DocStore', () => {
     expect(Object.keys(head.inline ?? {})).toContain(head.changes[head.changes.length - 1]);
     expect(await b.store.importRemote(head, new MemoryBlockstore())).toBe(true); // nothing to fetch from
     expect((await b.store.get<Notes>('notes:v1')).n1?.body).toBe('one more');
+  });
+
+  it('does not use an inline block past the inline size cap; it fetches it instead', async () => {
+    const a = await device(10); const b = await device(10);
+    let seed = 123456789;
+    const body = Array.from({ length: 30_000 }, () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return 'abcdefghijklmnopqrstuvwxyz0123456789'[seed % 36];
+    }).join('');
+    await a.store.change<Notes>('notes:v1', (d) => { d.n1 = { title: 'big', body }; });
+    const head = await a.store.head('notes:v1', { inline: false });
+    const cid = head.changes[0] as string;
+    const real = (await a.blocks.get(cid))!;
+    expect(real.length).toBeGreaterThan(INLINE_MAX_BYTES);
+    const inlined = { ...head, inline: { [cid]: base64urlEncode(real) } };
+    await expect(b.store.importRemote(inlined, new MemoryBlockstore())).rejects.toThrow(/could not fetch/);
+    expect(await b.store.importRemote(inlined, a.blocks)).toBe(true);
   });
 
   it('refuses bad document ids and oversized remote heads', async () => {
