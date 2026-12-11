@@ -60,7 +60,16 @@ export function loadSuiteConfigV4(overrides: Parameters<typeof loadSuiteConfig>[
   }
   if (Object.keys(v4.pools).some((k) => !(POOL_KEYS_V4 as readonly string[]).includes(k))) throw new Error('v4: unknown pool');
   if (pcm !== PCM) throw new Error(`v4: pools sum to ${pcm} pcm, not ${PCM}`);
-  const table = Object.entries(v4.tablePools).filter(([k]) => !k.startsWith('$')).reduce((s, [, v]) => s + BigInt(v), 0n);
+  // The table is the allocation cross-check: a negative row offset by a larger positive one still sums to
+  // 100,000 pcm, so the check would bless an allocation no pool table can mean. Refuse non-integer or
+  // negative rows before summing (a fractional row otherwise throws a bare BigInt error).
+  let table = 0n;
+  for (const [k, v] of Object.entries(v4.tablePools)) {
+    if (k.startsWith('$')) continue;
+    if (typeof v === 'string' ? !/^\d+$/.test(v) : !Number.isSafeInteger(v) || v < 0)
+      throw new Error(`v4: table pool "${k}" must be a non-negative integer pcm`);
+    table += BigInt(v);
+  }
   if (table !== PCM) throw new Error(`v4: the allocation sums to ${table} pcm`);
   const tranches = v4.liquidityTranchesPcm.map(pcmToWei);
   if (tranches.length !== 4 || tranches.reduce((a, b) => a + b, 0n) !== amounts.liquidity) throw new Error('v4: tranches must sum to the liquidity pool');

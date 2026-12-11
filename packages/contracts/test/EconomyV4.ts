@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import {
@@ -7,7 +8,7 @@ import {
 } from 'viem';
 import { emissionTable, firstYearTable } from '../../protocol/src/emission.ts';
 import { SUPPLY } from '../scripts/lib/config.ts';
-import { loadSuiteConfigV4 } from '../scripts/lib/configV4.ts';
+import { loadSuiteConfigV4, type V4File } from '../scripts/lib/configV4.ts';
 import { checkSuiteV4, deploySuiteV4, newRecordV4 } from '../scripts/lib/suiteV4.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -171,3 +172,13 @@ describe('suite v4 end to end on the deploy script', () => {
 void getAddress; void deployer;
 
 void parseSignature; void emissionTable; void firstYearTable; void rng; void stakingUnit; void record; void BOUNDS;
+
+describe('v4 suite config table pools', () => {
+  it('refuses a negative table row offset by a larger positive one', () => {
+    const v4 = JSON.parse(readFileSync(new URL('../config/v4.json', import.meta.url), 'utf8')) as V4File;
+    // -3,690 + 17,380 in place of 3,690 + 10,000 still sums to 100,000 pcm, so the old sum-only check loaded it.
+    const tablePools = { ...v4.tablePools, 'Application rewards': -3690, 'Development and infrastructure': 17380 };
+    assert.throws(() => loadSuiteConfigV4({ v4: { ...v4, tablePools } }), /table pool "Application rewards" must be a non-negative integer pcm/);
+    assert.ok(loadSuiteConfigV4({ v4: structuredClone(v4) }).hash);
+  });
+});
