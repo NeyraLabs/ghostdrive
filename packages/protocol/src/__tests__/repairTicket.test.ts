@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   Identity, REPAIR_GRACE_MS, REPAIR_STAGGER_MS, custodyOf, repairLeaf, repairProof, repairRank, repairRootsHash, repairWaitMs,
-  bucketSegments, repairBudgetId, signRepairTicket, ticketPadsShards, toHex, verifyRepairProof, verifyRepairTicket, type RepairTicketBody,
+  bucketSegments, repairBudgetId, segmentTag, signRepairTicket, ticketPadsShards, toHex, verifyRepairProof, verifyRepairTicket, type RepairTicketBody,
 } from '../index.js';
 
 const root = (n: number): string => toHex(new Uint8Array(32).fill(n));
@@ -173,5 +173,19 @@ describe('malformed or foreign tickets are refused', () => {
     // pinned against viem: keccak256(encodeAbiParameters([address, bytes32], [owner, keccak256(toHex(setId))]))
     expect(repairBudgetId('0x' + '4'.repeat(40), '00112233aabbccdd')).toMatch(/^[0-9a-f]{64}$/);
     expect(repairBudgetId('0x' + '4'.repeat(40), 'a')).not.toBe(repairBudgetId('0x' + '4'.repeat(40), 'b'));
+  });
+});
+
+describe('uint32 shard index', () => {
+  it('a leaf index past uint32 is refused instead of wrapping onto another shard', async () => {
+    await expect(repairLeaf(root(1), 2 ** 32)).rejects.toThrow(RangeError);
+    await expect(repairLeaf(root(1), -1)).rejects.toThrow(RangeError);
+    await expect(repairLeaf(root(1), 1.5)).rejects.toThrow(RangeError);
+    const h = await repairRootsHash(shards(2));
+    expect(await verifyRepairProof(h, root(1), 2 ** 32, [])).toBe(false);
+    expect(await verifyRepairProof(h, root(1), 0, ['zz'])).toBe(false);
+    expect(() => segmentTag(-1)).toThrow(RangeError);
+    expect(() => segmentTag(2n ** 256n)).toThrow(RangeError);
+    expect(segmentTag(4)).toBe('0'.repeat(63) + '4');
   });
 });
