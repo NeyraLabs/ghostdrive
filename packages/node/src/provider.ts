@@ -129,6 +129,8 @@ export class ProviderService {
   private running = false;
   /** Deals being fetched for the first time (prepare): their downloads are not repairs. */
   private readonly fetching = new Set<bigint>();
+  /** Per deal being prepared: the CIDs its fetch brought into the local store, so a refusal can drop exactly those. */
+  private readonly preparing = new Map<bigint, Set<string>>();
 
   /** Deals served on every tick; starts with opts.deals, grows as offers are accepted (see DealIntake). */
   private readonly deals: ProviderDeal[];
@@ -159,12 +161,24 @@ export class ProviderService {
    * Fetches (or rebuilds) every block of `deal` into the local store and returns its storage commitment, without
    * touching the chain. Used to check an offer before accepting it.
    */
-  async prepare(deal: ProviderDeal): Promise<{ root: string; segmentCount: number; bytes: number }> {
+  async prepare(deal: ProviderDeal): Promise<{ root: string; segmentCount: number; bytes: number; fetched: string[] }> {
     this.fetching.add(deal.dealId);
+    const fetched = new Set<string>();
+    this.preparing.set(deal.dealId, fetched);
     let blocks: Uint8Array[];
-    try { blocks = await this.repair(deal); } finally { this.fetching.delete(deal.dealId); }
+    try {
+      blocks = await this.repair(deal);
+    } catch (err) {
+      // A fetch that failed part-way still brought blocks in: name them on the error, so the refusal that
+      // follows can drop them instead of keeping whatever a lying or unlucky offer downloaded.
+      if (err && typeof err === 'object') (err as { fetched?: string[] }).fetched = [...fetched];
+      throw err;
+    } finally {
+      this.fetching.delete(deal.dealId);
+      this.preparing.delete(deal.dealId);
+    }
     const c = (await StorageTree.build(padded(deal, blocks))).commitment();
-    return { root: c.root, segmentCount: c.segmentCount, bytes: blocks.reduce((n, b) => n + b.length, 0) };
+    return { root: c.root, segmentCount: c.segmentCount, bytes: blocks.reduce((n, b) => n + b.length, 0), fetched: [...fetched] };
   }
 
   start(intervalMs = 4000): void {
@@ -223,6 +237,7 @@ export class ProviderService {
       return null;
     }
     const first = this.fetching.has(deal.dealId);
+    if (first) this.preparing.get(deal.dealId)?.add(cid);
     if (!first) this.stats.blocksRepaired += 1;
     this.emit({ kind: first ? 'fetched' : 'repaired', dealId: deal.dealId, detail: cid });
     return { block: fetched, repaired: true };
@@ -237,10 +252,25 @@ export class ProviderService {
     const { blocksOf } = await import('@ghostdrive/protocol');
     const cap = parseCap(deal.cap);
     if (!(await this.ensureBlock(deal, cap.cid))) throw new Error('manifest block unavailable');
+    // blocksOf reads the manifest and chunk lists through the network store, which keeps what it fetches:
+    // while preparing, record any of those that were not already local, as ensureBlock does for the chunks.
+    const network = this.opts.network;
+    const tracked: Blockstore = {
+      put: (cid, bytes) => network.put(cid, bytes),
+      has: (cid) => network.has(cid),
+      delete: (cid) => network.delete(cid),
+      keys: () => network.keys(),
+      get: async (cid) => {
+        const had = await this.opts.local.has(cid).catch(() => false);
+        const block = await network.get(cid);
+        if (block && !had) this.preparing.get(deal.dealId)?.add(cid);
+        return block;
+      },
+    };
     let cids: string[] | null = null;
     for (let attempt = 0; attempt < 64 && !cids; attempt++) {
       try {
-        cids = await blocksOf(this.opts.network, cap);
+        cids = await blocksOf(tracked, cap);
       } catch (err) {
         if (!(err instanceof BlockVerificationError)) throw err;
         await this.opts.local.delete(err.cid); // a corrupt chunk-list block: drop it so the swarm copy is fetched
