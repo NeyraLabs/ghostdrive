@@ -49,6 +49,12 @@ export function pageMayDial(addr: string): boolean {
   }
   if (proto === 'ip4') return !ip4Private(host);
   if (proto === 'ip6') return !ip6Private(host);
-  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') {
+    // alt, example, invalid, onion and test are special-use top-level names (RFC 6761, 7686,
+    // 9476): never delegated in the DNS, so no public relay answers under them and no
+    // certificate covers them, trailing dot or not.
+    return !/(^|\.)(local|lan|internal|localhost)$/i.test(host)
+      && !/(^|\.)(alt|example|invalid|onion|test)\.?$/i.test(host);
+  }
   return false;
 }
