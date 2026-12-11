@@ -38,7 +38,9 @@ contract Genesis {
     /// @param distributor_ The account that calls `distribute` once. Named here, not taken from msg.sender, so a
     ///        CREATE2 factory (suite v5's vanity addresses) can deploy this contract.
     constructor(bytes32[] memory labels_, uint256[] memory amounts_, uint256 total_, address distributor_) {
-        if (distributor_ == address(0)) revert BadRecipients();
+        // The distributor is the only account that may call `distribute`, and this contract never calls
+        // itself: naming itself would lock the whole supply here for good.
+        if (distributor_ == address(0) || distributor_ == address(this)) revert BadRecipients();
         uint256 n = labels_.length;
         if (n == 0 || n > MAX_ROWS || n != amounts_.length) revert BadTable();
         uint256 sum;
