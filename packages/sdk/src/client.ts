@@ -139,6 +139,11 @@ export function slugify(s: string): string {
 
 /** The body `remember` writes: a Markdown file with the title as heading and optional tags in the header. */
 export function memoryMarkdown(title: string, text: string, tags?: readonly string[]): string {
+  // Tags are a list of strings: one bare string (a natural JavaScript mistake) crashed on tags.join, and
+  // non-string entries were coerced into the header recall parses back ("tags: 123, " for [123, null]).
+  if (tags != null && (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string'))) {
+    throw new GhostdriveError('tags must be an array of strings, e.g. { tags: [\'home\'] }');
+  }
   return `# ${title}\n${tags?.length ? `tags: ${tags.join(', ')}\n` : ''}\n${text}\n`;
 }
 
