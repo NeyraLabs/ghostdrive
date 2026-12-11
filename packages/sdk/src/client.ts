@@ -174,6 +174,14 @@ export class Ghostdrive {
 
   /** Low level: one API call. Throws GhostdriveError with the node's message. */
   async call(method: string, path: string, body?: unknown, raw?: Uint8Array): Promise<Response> {
+    // Serialize before the proof and the fetch: a body JSON cannot represent (a circular reference, a BigInt)
+    // threw inside the fetch try below and was reported as the node being unreachable, and a function or symbol
+    // body stringified to undefined and went out as an empty body under a JSON content type.
+    let payload: string | undefined;
+    if (body !== undefined && raw === undefined) {
+      try { payload = JSON.stringify(body); } catch { throw new GhostdriveError('the request body is not JSON-serializable (a circular reference or a BigInt, for example); nothing was sent'); }
+      if (payload === undefined) throw new GhostdriveError('the request body is not JSON-serializable (a function or a symbol, for example); nothing was sent');
+    }
     if (this.proving) {
       const proof = await proveNode(this.base, this.opts.token, this.fetchImpl, this.opts.local === true);
       if (proof === 'down') throw new GhostdriveError(`cannot reach the Ghostdrive node at ${this.base}; start it with \`ghostdrive daemon\``);
@@ -184,7 +192,7 @@ export class Ghostdrive {
       res = await this.fetchImpl(`${this.base}${path}`, {
         method,
         headers: { Authorization: `Bearer ${this.opts.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-        body: raw !== undefined ? (raw as unknown as BodyInit) : body !== undefined ? JSON.stringify(body) : null,
+        body: raw !== undefined ? (raw as unknown as BodyInit) : payload ?? null,
       });
     } catch (err) {
       throw new GhostdriveError(`cannot reach the Ghostdrive node at ${this.base}; start it with \`ghostdrive daemon\` (${err instanceof Error ? err.message : String(err)})`);
