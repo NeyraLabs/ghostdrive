@@ -203,5 +203,10 @@ describe('@ghostdrive/sdk', () => {
     expect(slugify('')).toBe('memory');
     expect(keywordScore('when does the lease end', 'The lease runs until 30 June 2027.')).toBeCloseTo(0.5, 2);
     expect(keywordScore('lease end', 'nothing here')).toBe(0);
+    // two-letter terms count: an acronym or a number is content, a two-letter function word is not
+    expect(keywordScore('AI', 'AI notes on the lease')).toBe(1);
+    expect(keywordScore('IT', 'the IT department')).toBe(1);
+    expect(keywordScore('42', 'room 42 is ours')).toBe(1);
+    expect(keywordScore('what is it', 'what is it')).toBe(0);
   });
 });
