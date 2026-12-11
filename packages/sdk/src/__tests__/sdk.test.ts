@@ -198,6 +198,17 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('files.read and files.stat refuse a blank or non-string capability before calling the node', async () => {
+    const seen: string[] = [];
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => { seen.push(String(init?.body)); return new Response('hi', { headers: { 'content-type': 'text/plain' } }); }) as typeof fetch });
+    await expect(fake.files.read('  ')).rejects.toThrow(/capability/);
+    await expect(fake.files.readText(null as unknown as string)).rejects.toThrow(/capability/);
+    await expect(fake.files.stat(123 as unknown as string)).rejects.toThrow(/capability/);
+    expect(seen).toEqual([]);
+    expect(await fake.files.readText(' drive369:v3:abc ')).toBe('hi');
+    expect(seen).toEqual(['{"cap":"drive369:v3:abc"}']);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

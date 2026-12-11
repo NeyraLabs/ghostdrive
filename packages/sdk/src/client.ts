@@ -258,9 +258,17 @@ export class Files {
     return { cap: r.cap, cid: r.cid, name, size: r.size };
   }
 
+  // A capability is a string the node issued: a blank or non-string one (null, a number, an object a
+  // JavaScript caller forwarded) was sent to the node as-is in the JSON body, and a copied capability with
+  // surrounding whitespace was refused by the node instead of being trimmed here, as the token is.
+  private capOf(cap: string): string {
+    if (typeof cap !== 'string' || !cap.trim()) throw new GhostdriveError('a file capability is required, e.g. the cap files.add or remember returned');
+    return cap.trim();
+  }
+
   /** The bytes of a file, by capability, with the MIME type the manifest records. */
   async read(cap: string): Promise<{ bytes: Uint8Array; mime: string }> {
-    const res = await this.gd.call('POST', '/v1/cat', { cap });
+    const res = await this.gd.call('POST', '/v1/cat', { cap: this.capOf(cap) });
     return { bytes: new Uint8Array(await res.arrayBuffer()), mime: res.headers.get('content-type') ?? 'application/octet-stream' };
   }
 
@@ -268,8 +276,8 @@ export class Files {
     return new TextDecoder().decode((await this.read(cap)).bytes);
   }
 
-  stat(cap: string): Promise<{ name: string; mime: string; size: number; chunks: number; blocks: number }> {
-    return this.gd.json('POST', '/v1/stat', { cap });
+  async stat(cap: string): Promise<{ name: string; mime: string; size: number; chunks: number; blocks: number }> {
+    return this.gd.json('POST', '/v1/stat', { cap: this.capOf(cap) });
   }
 
   /** Files in the vault, newest first; `query` filters by name (case-insensitive substring). */
