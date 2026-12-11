@@ -71,14 +71,21 @@ export class RendezvousClient {
   /** Peers that answered the protocol, and peers that refused it (not asked again this session). */
   readonly servers = new Set<string>();
   private readonly refused = new Set<string>();
+  /** Peers whose last ask failed (timeout, broken stream, malformed reply), and when: asked again last. */
+  private readonly failed = new Map<string, number>();
   readonly stats = { asked: 0, found: 0 };
 
   constructor(private readonly node: Libp2p) {}
 
-  /** Connected peers worth asking: known servers first, then peers never asked. */
+  /**
+   * Connected peers worth asking: known servers first, then peers never asked, then peers whose last ask
+   * failed, oldest failure first. A peer that only ever times out or answers nonsense must not hold one of
+   * the few presence slots round after round while a working node behind it is never asked.
+   */
   candidates(): PeerId[] {
+    const rank = (p: PeerId): number => (this.servers.has(p.toString()) ? 0 : this.failed.has(p.toString()) ? 2 : 1);
     return this.node.getPeers().filter((p) => !this.refused.has(p.toString()))
-      .sort((a, b) => Number(this.servers.has(b.toString())) - Number(this.servers.has(a.toString())));
+      .sort((a, b) => rank(a) - rank(b) || (this.failed.get(a.toString()) ?? 0) - (this.failed.get(b.toString()) ?? 0));
   }
 
   async ask(server: PeerId, key: string, register: { blob: Uint8Array; addrs: readonly string[] } | null, timeoutMs = 10_000): Promise<RendezvousEntry[]> {
@@ -88,6 +95,7 @@ export class RendezvousClient {
       stream = await openStream(this.node, server, RENDEZVOUS_PROTOCOL, { signal });
     } catch (err) {
       if ((err as Error).name === 'UnsupportedProtocolError') this.refused.add(server.toString());
+      else this.failed.set(server.toString(), Date.now());
       return [];
     }
     this.stats.asked += 1;
@@ -100,8 +108,9 @@ export class RendezvousClient {
       await lp.write(te.encode(JSON.stringify(req)), { signal });
       const reply: unknown = JSON.parse(td.decode((await lp.read({ signal })).subarray()));
       await stream.close().catch(() => undefined);
-      if (!isReply(reply)) return [];
+      if (!isReply(reply)) { this.failed.set(server.toString(), Date.now()); return []; }
       this.servers.add(server.toString());
+      this.failed.delete(server.toString());
       const me = this.node.peerId.toString();
       const out = reply.peers.filter((p) => p.id !== me);
       this.stats.found += out.length;
@@ -114,6 +123,7 @@ export class RendezvousClient {
       }
       return out;
     } catch {
+      this.failed.set(server.toString(), Date.now());
       stream.abort(new Error('rendezvous failed'));
       return [];
     }
