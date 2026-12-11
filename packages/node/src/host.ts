@@ -304,12 +304,18 @@ export class GhostNode {
   /** Start periodic reprovide (records in the DHT expire; the swarm must keep hearing from us). */
   startReprovide(intervalMs = 12 * 60 * 60 * 1000): void {
     void this.network.reprovideAll();
-    this.reprovideTimer = setInterval(() => { void this.network.reprovideAll(); }, intervalMs);
+    // An unusable interval (NaN, zero, negative, infinite, or past setInterval's 32-bit cap) would make the
+    // timer fire every millisecond and re-announce every block in a hot loop; fall back to the default.
+    // Starting again replaces the timer instead of leaking the old one past stop().
+    const interval = Number.isFinite(intervalMs) && intervalMs > 0 ? Math.min(intervalMs, 2_147_483_647) : 12 * 60 * 60 * 1000;
+    if (this.reprovideTimer) clearInterval(this.reprovideTimer);
+    this.reprovideTimer = setInterval(() => { void this.network.reprovideAll(); }, interval);
     this.reprovideTimer.unref();
   }
 
   async stop(): Promise<void> {
     if (this.reprovideTimer) clearInterval(this.reprovideTimer);
+    this.reprovideTimer = undefined;
     this.stopReservationRelease?.();
     this.stopRedial?.();
     this.outbox.stop();
