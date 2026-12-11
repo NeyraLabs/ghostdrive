@@ -60,6 +60,22 @@ export class HttpError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
+/**
+ * Writes one chunk of a streamed answer, waiting for room when the socket's buffer is full.
+ * False when the client went away: it will never drain, so waiting only for 'drain' would hang
+ * the answer (and hold the file stream behind it) for good.
+ */
+export async function writeChunk(res: ServerResponse, chunk: Buffer): Promise<boolean> {
+  if (res.destroyed || res.writableEnded) return false;
+  if (res.write(chunk)) return true;
+  await new Promise<void>((resolve) => {
+    const done = (): void => { res.off('drain', done); res.off('close', done); resolve(); };
+    res.once('drain', done);
+    res.once('close', done);
+  });
+  return !res.destroyed && !res.writableEnded;
+}
+
 export function send(res: ServerResponse, status: number, body: unknown): void {
   const json = JSON.stringify(body);
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -374,12 +390,15 @@ export function createApiServer(node: GhostNode, token: string, options: ApiOpti
             'X-Content-Type-Options': 'nosniff',
           });
           try {
-            for (let r = first; !r.done; r = await stream.next()) {
-              if (!res.write(Buffer.from(r.value))) await new Promise<void>((ok) => res.once('drain', ok));
+            let open = true;
+            for (let r = first; open && !r.done; r = await stream.next()) {
+              open = await writeChunk(res, Buffer.from(r.value));
             }
-            res.end();
+            if (open) res.end();
           } catch {
             res.destroy();
+          } finally {
+            await stream.return(undefined).catch(() => undefined);
           }
           return;
         }
