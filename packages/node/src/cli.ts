@@ -802,6 +802,10 @@ async function maybeStartProvider(repo: Repo, node: GhostNode): Promise<void> {
   if (!cfg || (cfg.deals.length === 0 && !cfg.offers)) return;
   const key = process.env.GHOSTDRIVE_PROVIDER_KEY;
   if (!key) { print('provider: deals configured but GHOSTDRIVE_PROVIDER_KEY is not set; not proving'); return; }
+  // Read before anything starts: a mistyped top-up amount refuses here, by name, instead of throwing a bare
+  // BigInt SyntaxError (or sending a hex/negative amount) once the provider is already serving.
+  const { topUpWeiFromEnv } = await import('./providerGas.js');
+  const topUpWei = topUpWeiFromEnv(process.env.GHOSTDRIVE_PROVIDER_TOPUP_WEI);
   const { createPublicClient, createWalletClient, http } = await import('viem');
   const { privateKeyToAccount } = await import('viem/accounts');
   const { ProviderService } = await import('./provider.js');
@@ -827,7 +831,7 @@ async function maybeStartProvider(repo: Repo, node: GhostNode): Promise<void> {
     publicClient: publicClient as never, wallet: account.address, commitments: () => service.commitments(),
     ...(process.env.GHOSTDRIVE_PROVIDER_MIN_GAS_HOURS ? { minHours: Number(process.env.GHOSTDRIVE_PROVIDER_MIN_GAS_HOURS) } : {}),
     ...(funderKey ? { funder: createWalletClient({ account: privateKeyToAccount(funderKey as `0x${string}`), transport, chain }) } : {}),
-    ...(process.env.GHOSTDRIVE_PROVIDER_TOPUP_WEI ? { topUpWei: BigInt(process.env.GHOSTDRIVE_PROVIDER_TOPUP_WEI) } : {}),
+    ...(topUpWei !== undefined ? { topUpWei } : {}),
     log: print,
   });
   gas.start();

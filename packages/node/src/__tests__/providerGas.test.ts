@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GasWatch, gasRefusal, proofGas, runway } from '../providerGas.js';
+import { GasWatch, gasRefusal, proofGas, runway, topUpWeiFromEnv } from '../providerGas.js';
 
 const GWEI = 1_000_000_000n;
 const hot = { epochSeconds: 3600, challenges: 32 };
@@ -70,5 +70,21 @@ describe('new deals and gas', () => {
     await watch.check(); // topped up: enough now, and no second top-up within the hour
     expect(sent.length).toBe(1);
     expect(watch.last?.low).toBe(false);
+  });
+});
+
+describe('the top-up amount from the environment', () => {
+  it('is unset when blank, and a positive decimal amount of wei when set', () => {
+    expect(topUpWeiFromEnv(undefined)).toBeUndefined();
+    expect(topUpWeiFromEnv('')).toBeUndefined();
+    expect(topUpWeiFromEnv('  ')).toBeUndefined();
+    expect(topUpWeiFromEnv('500000000000000')).toBe(500_000_000_000_000n);
+    expect(topUpWeiFromEnv(' 500000000000000\n')).toBe(500_000_000_000_000n);
+  });
+
+  it('refuses a non-decimal, zero or negative amount by name instead of passing it to BigInt', () => {
+    for (const bad of ['0x10', '0o17', '0b101', '1e18', '0.0005', '-100', '0', '1_000', 'abc']) {
+      expect(() => topUpWeiFromEnv(bad), bad).toThrow(/GHOSTDRIVE_PROVIDER_TOPUP_WEI must be a positive decimal/);
+    }
   });
 });
