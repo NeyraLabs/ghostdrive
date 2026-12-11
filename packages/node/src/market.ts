@@ -41,7 +41,9 @@ export function reliability(r: Reputation | undefined): number {
 }
 
 export function peerIdOf(endpoint: string): string | null {
-  const m = /\/p2p\/([^/]+)$/.exec(endpoint);
+  // a trailing slash is how an endpoint copied out of a browser or a config file often arrives; the peer id
+  // is still the last component, and refusing it would silently drop the provider as unaddressable
+  const m = /\/p2p\/([^/]+)\/?$/.exec(endpoint);
   return m ? m[1]! : null;
 }
 
