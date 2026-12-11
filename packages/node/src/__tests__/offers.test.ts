@@ -97,3 +97,21 @@ describe('DealIntake: token and size bounds', () => {
     expect((await make(base(ESCROW, 4n, 300n, 8), 2n).consider(offer)).reason).not.toMatch(/epoch length/);
   });
 });
+
+describe('DealIntake.allowPreflight: an unusable limit does not lift the cap', () => {
+  it('falls back to 6 a minute for NaN or Infinity, and keeps a finite limit as named', () => {
+    const make = (preflightsPerPeerPerMinute: number) => new DealIntake({
+      node: {} as never, service: { dealIds: [] } as never, publicClient: {} as never,
+      walletClient: { account: { address: '0x00000000000000000000000000000000000000aa' } } as never, escrow: ESCROW,
+      acceptedTokens: [ESCROW], preflightsPerPeerPerMinute,
+    });
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      const i = make(bad);
+      const results = Array.from({ length: 7 }, (_, n) => i.allowPreflight('peer', n));
+      expect(results).toEqual([true, true, true, true, true, true, false]);
+    }
+    const two = make(2);
+    expect([two.allowPreflight('peer', 0), two.allowPreflight('peer', 1), two.allowPreflight('peer', 2)]).toEqual([true, true, false]);
+    expect(make(0).allowPreflight('peer', 0)).toBe(false); // a named 0 still refuses every preflight
+  });
+});
