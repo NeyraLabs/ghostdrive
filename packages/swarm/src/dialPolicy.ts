@@ -41,7 +41,12 @@ export function pageMayDial(addr: string): boolean {
   const wsAt = parts.findIndex((p) => p === 'ws' || p === 'wss');
   if (wsAt < 0) return true;
   const proto = parts[1];
-  const host = parts[2] ?? '';
+  // A DNS name is case-insensitive and a trailing dot names the same host (localhost. is localhost,
+  // nas.local. is nas.local): judge the name, not its spelling, or the suffix check below is bypassed
+  // by one dot and the page dials a LAN name over wss.
+  const host = proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr'
+    ? (parts[2] ?? '').toLowerCase().replace(/\.$/, '')
+    : (parts[2] ?? '');
   const secure = parts[wsAt] === 'wss' || parts[wsAt - 1] === 'tls';
   if (!secure) {
     // the CSP lists ws://127.0.0.1:* and ws://localhost:* only
