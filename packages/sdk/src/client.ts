@@ -200,12 +200,12 @@ export class Ghostdrive {
     return (await this.call(method, path, body)).json() as Promise<T>;
   }
 
-  /** Keep a text as an encrypted Markdown file under `memory/`; returns its read capability. */
-  async remember(title: string, text: string, opts: { tags?: readonly string[] } = {}): Promise<Kept> {
+  /** Keep a text as an encrypted Markdown file under `memory/`; returns its read capability. A null options argument (a JavaScript caller forwarding an unset value) means no options, here and in the other methods that take options. */
+  async remember(title: string, text: string, opts: { tags?: readonly string[] } | null = {}): Promise<Kept> {
     if (!title.trim()) throw new GhostdriveError('a title is required');
     if (!text.trim()) throw new GhostdriveError('nothing to remember: the text is empty');
     const name = `${MEMORY_DIR}${slugify(title)}-${Date.now().toString(36)}.md`;
-    return this.files.add(name, memoryMarkdown(title.trim(), text, opts.tags), { mime: 'text/markdown' });
+    return this.files.add(name, memoryMarkdown(title.trim(), text, opts?.tags), { mime: 'text/markdown' });
   }
 
   /**
@@ -213,8 +213,9 @@ export class Ghostdrive {
    * backup device with memory on (`ghostdrive backup on`); otherwise a keyword match over the memory files this
    * SDK (and the MCP server) wrote, so recall works on a fresh node too. `source` says which.
    */
-  async recall(query: string, opts: { k?: number; minScore?: number } = {}): Promise<RecallResult> {
+  async recall(query: string, opts: { k?: number; minScore?: number } | null = {}): Promise<RecallResult> {
     if (!query.trim()) throw new GhostdriveError('a query is required');
+    opts ??= {};
     const k = Math.min(50, Math.max(1, opts.k ?? 8));
     try {
       const r = await this.json<{ hits: { score: number; kind: string; ref: string; title: string; text: string; updated?: number; group?: { id: string; name: string } }[] }>(
@@ -250,7 +251,8 @@ export class Files {
   constructor(private readonly gd: Ghostdrive) {}
 
   /** Store a file (text or bytes); returns its read capability. Up to 1 GB in one call. */
-  async add(name: string, content: string | Uint8Array, opts: { mime?: string; policy?: 'convergent' | 'random' } = {}): Promise<Kept> {
+  async add(name: string, content: string | Uint8Array, opts: { mime?: string; policy?: 'convergent' | 'random' } | null = {}): Promise<Kept> {
+    opts ??= {};
     const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
     const mime = opts.mime ?? (typeof content === 'string' ? 'text/plain' : 'application/octet-stream');
     const q = `name=${encodeURIComponent(name)}&mime=${encodeURIComponent(mime)}${opts.policy ? `&policy=${opts.policy}` : ''}`;
@@ -273,7 +275,8 @@ export class Files {
   }
 
   /** Files in the vault, newest first; `query` filters by name (case-insensitive substring). */
-  async list(opts: { query?: string; limit?: number } = {}): Promise<FileInfo[]> {
+  async list(opts: { query?: string; limit?: number } | null = {}): Promise<FileInfo[]> {
+    opts ??= {};
     const all = await this.gd.json<VaultEntry[]>('GET', '/v1/ls');
     const q = (opts.query ?? '').trim().toLowerCase();
     return all.filter((e) => !q || e.name.toLowerCase().includes(q)).sort((a, b) => b.created - a.created).slice(0, opts.limit ?? 50)
@@ -290,7 +293,8 @@ export class Messages {
   }
 
   /** Seal a text (and optionally a file capability) to a Ghost ID and hand it to the node for delivery. */
-  async send(to: string, text: string, opts: { boxKey?: string; cap?: string } = {}): Promise<{ id: string; state: string; detail?: string }> {
+  async send(to: string, text: string, opts: { boxKey?: string; cap?: string } | null = {}): Promise<{ id: string; state: string; detail?: string }> {
+    opts ??= {};
     const keys = this.need();
     const [identity, mailbox] = await Promise.all([keys.identity(), keys.mailbox()]);
     let boxKey = opts.boxKey;
