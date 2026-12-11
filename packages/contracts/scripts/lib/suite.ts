@@ -81,7 +81,9 @@ export async function deploySuite(env: SuiteEnv, cfg: SuiteConfig, record: Deplo
       // The contract still lands at the CREATE address of this nonce; record it from there.
       const predicted = getContractAddress({ from: deployer.account.address, nonce: BigInt(nonce) });
       for (let i = 0; i < 30; i++) {
-        const code = await publicClient.getCode({ address: predicted });
+        // The same lagging RPC that lost the deployment can also fail this read; that is not proof the
+        // contract never landed, so keep polling instead of abandoning the recovery (and the record).
+        const code = await publicClient.getCode({ address: predicted }).catch(() => undefined);
         if (code && code !== '0x') {
           record.contracts[key] = { name, address: predicted, args: a, tx: null, block: null, gasUsed: null, recovered: true };
           save(record);
