@@ -163,6 +163,15 @@ export class Ghostdrive {
   readonly messages: Messages;
 
   constructor(private readonly opts: GhostdriveOptions) {
+    // Every call is `${base}/v1/…`, so a query or fragment in the url would swallow the path
+    // (`https://node.example/?x=1/v1/status` is the root page with a query, and it would be sent the
+    // token), and credentials in the url make fetch throw a misleading reachability error. A path
+    // prefix (a reverse proxy) stays allowed, as loopbackTarget already preserves it.
+    let parsed: URL | null = null;
+    try { parsed = new URL(opts.url); } catch { /* a relative or blank url keeps its existing behaviour */ }
+    if (parsed && (parsed.search || parsed.hash || parsed.username || parsed.password)) {
+      throw new GhostdriveError('the node url must be a plain http(s) address without a query, fragment or credentials, e.g. http://127.0.0.1:5369');
+    }
     const here = loopbackTarget(opts.url) ?? (opts.local ? localTargetOf(opts.url) : null);
     this.proving = opts.prove ?? (here !== null || opts.local === true);
     // a node on this computer is always dialled at the one address its proof names (localhost as 127.0.0.1)

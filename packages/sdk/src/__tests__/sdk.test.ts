@@ -126,6 +126,10 @@ describe('@ghostdrive/sdk', () => {
     const down = new Ghostdrive({ url: 'http://127.0.0.1:1', token: TOKEN });
     await expect(down.status()).rejects.toThrow(/cannot reach/);
     await expect(gd.remember('', 'x')).rejects.toThrow(/title/);
+    // a query/fragment would swallow every /v1/… path, and url credentials only fail inside fetch
+    expect(() => new Ghostdrive({ url: 'https://node.example/?x=1', token: TOKEN })).toThrow(/query, fragment or credentials/);
+    expect(() => new Ghostdrive({ url: 'https://node.example/#top', token: TOKEN })).toThrow(/query, fragment or credentials/);
+    expect(() => new Ghostdrive({ url: 'https://user:pass@node.example', token: TOKEN })).toThrow(/query, fragment or credentials/);
     await expect(gd.recall('   ')).rejects.toThrow(/query/);
   });
 
