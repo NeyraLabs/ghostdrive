@@ -198,6 +198,17 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('files.list treats an unusable limit as the default page instead of listing nothing or one file', async () => {
+    const listing = JSON.stringify([1, 2, 3].map((n) => ({ name: `f${n}.txt`, capString: `cap${n}`, cid: `cid${n}`, mime: 'text/plain', size: n, created: n })));
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => new Response(listing)) as typeof fetch });
+    for (const limit of [{}, true, 'many', NaN]) {
+      expect((await remote.files.list({ limit: limit as unknown as number })).length).toBe(3);
+    }
+    expect((await remote.files.list({ limit: '1' as unknown as number })).length).toBe(1);
+    expect((await remote.files.list({ limit: 1 })).length).toBe(1);
+    expect((await remote.files.list({ limit: -1 })).length).toBe(0);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

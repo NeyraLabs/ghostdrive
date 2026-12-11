@@ -276,7 +276,14 @@ export class Files {
   async list(opts: { query?: string; limit?: number } = {}): Promise<FileInfo[]> {
     const all = await this.gd.json<VaultEntry[]>('GET', '/v1/ls');
     const q = (opts.query ?? '').trim().toLowerCase();
-    return all.filter((e) => !q || e.name.toLowerCase().includes(q)).sort((a, b) => b.created - a.created).slice(0, opts.limit ?? 50)
+    // A limit is a count. One that is not a usable number (an object, a boolean, a non-numeric string from a
+    // JavaScript caller forwarding config) used to reach slice as NaN or a coercion and list nothing or one
+    // file; it is no limit given, so the default page. A numeric string still counts, and a negative limit
+    // lists nothing, not almost everything.
+    const given = opts.limit as unknown;
+    const count = typeof given === 'number' ? given : typeof given === 'string' && given.trim() ? Number(given) : NaN;
+    const limit = Number.isNaN(count) ? 50 : Math.max(0, count);
+    return all.filter((e) => !q || e.name.toLowerCase().includes(q)).sort((a, b) => b.created - a.created).slice(0, limit)
       .map((e) => ({ name: e.name, cap: e.capString, cid: e.cid, mime: e.mime, size: e.size, created: e.created }));
   }
 }
