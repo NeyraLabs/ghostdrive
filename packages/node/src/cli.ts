@@ -30,6 +30,7 @@ import { loadProductEntry } from './entryLoader.js';
 import { apiOptionsFor, applyCliPoints, cliPoint, memoryExtraSourcesOf, memoryGroupsOf, runDaemonHooks, type CliContext, type DaemonStop } from './extensions.js';
 import type { ErasureLayout } from '@ghostdrive/protocol';
 import { AiUpstream } from './ai.js';
+import type { ProviderConfig, ProviderConfigDeal as ConfigDeal } from './provider.js';
 
 const program = new Command();
 program.name('ghostdrive').description('Ghostdrive node — encrypted, peer-to-peer, IPFS-compatible storage · ghostdrive.com · DRIVE 369 DAO').version('0.1.0')
@@ -611,22 +612,15 @@ program.command('prove <cap>').description('answer a StorageEscrow epoch: segmen
 
 // ── storage provider (StorageEscrow deals) ──
 
-type ConfigDeal = { dealId: string; cap: string } | { dealId: string; shard: { layout: ErasureLayout; index: number; replica?: { v: 1; cids: readonly string[] }; pad?: number } };
-interface ProviderConfig {
-  rpcUrl: string;
-  escrow: string;
-  registry?: string;
-  deals: ConfigDeal[];
-  /** Accept deal offers from data owners automatically (see offers.ts). */
-  offers?: { minPricePerGiBEpoch: string; maxStake: string; tokens?: string[] };
-  /** Who runs this node, told to owners so they keep at most m shards of a file with one operator (cohorts.ts). */
-  operator?: string;
-}
-
 async function readProviderConfig(repo: Repo): Promise<ProviderConfig | null> {
   const { readFile: rf } = await import('node:fs/promises');
   const { join } = await import('node:path');
-  try { return JSON.parse(await rf(join(repo.path, 'provider.json'), 'utf8')) as ProviderConfig; } catch { return null; }
+  // Checked, not cast: a bare JSON number for a deal id or an offer limit has already been rounded by
+  // JSON.parse, and BigInt() on a hand-edited value would serve another deal or crash the daemon start.
+  try {
+    const { providerConfigOf } = await import('./provider.js');
+    return providerConfigOf(JSON.parse(await rf(join(repo.path, 'provider.json'), 'utf8')) as unknown);
+  } catch { return null; }
 }
 
 async function writeProviderConfig(repo: Repo, cfg: ProviderConfig): Promise<void> {

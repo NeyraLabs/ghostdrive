@@ -77,6 +77,59 @@ export interface ProviderShard {
   readonly pad?: number;
 }
 
+/** One deal as provider.json stores it: the id is a decimal string, never a JSON number. */
+export type ProviderConfigDeal = { dealId: string; cap: string } | { dealId: string; shard: ProviderShard };
+
+/** provider.json: the chain this node serves deals on, the deals, and the offer terms it accepts. */
+export interface ProviderConfig {
+  rpcUrl: string;
+  escrow: string;
+  registry?: string;
+  deals: ProviderConfigDeal[];
+  /** Accept deal offers from data owners automatically (see offers.ts). */
+  offers?: { minPricePerGiBEpoch: string; maxStake: string; tokens?: string[] };
+  /** Who runs this node, told to owners so they keep at most m shards of a file with one operator (cohorts.ts). */
+  operator?: string;
+}
+
+const decimalString = (value: unknown): value is string => typeof value === 'string' && /^\d+$/.test(value);
+const record = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * provider.json as parsed JSON, checked before anything trusts it. The BigInt fields (deal ids, the offer
+ * limits) are stored as decimal strings because a bare JSON number is rounded by JSON.parse past 2^53, so
+ * `BigInt(dealId)` would silently serve a different deal than the file names, and a hand-edited "-5", "0x10"
+ * or "abc" would be accepted as another amount or throw inside the daemon's start, taking the whole node
+ * down on every restart. A file that is not this shape is no config at all, like one that does not parse.
+ * The value itself is returned, so fields this version does not know survive a rewrite.
+ */
+export function providerConfigOf(value: unknown): ProviderConfig | null {
+  if (!record(value)) return null;
+  if (typeof value.rpcUrl !== 'string' || !value.rpcUrl || typeof value.escrow !== 'string' || !value.escrow) return null;
+  if (value.registry !== undefined && typeof value.registry !== 'string') return null;
+  if (value.operator !== undefined && typeof value.operator !== 'string') return null;
+  if (!Array.isArray(value.deals)) return null;
+  for (const deal of value.deals) {
+    if (!record(deal) || !decimalString(deal.dealId)) return null;
+    if ('shard' in deal) {
+      const shard = deal.shard;
+      if (!record(shard) || !record(shard.layout) || !Number.isInteger(shard.index) || (shard.index as number) < 0) return null;
+      if (shard.pad !== undefined && (!Number.isInteger(shard.pad) || (shard.pad as number) < 0)) return null;
+      if (shard.replica !== undefined
+        && (!record(shard.replica) || shard.replica.v !== 1 || !Array.isArray(shard.replica.cids)
+          || shard.replica.cids.some((cid: unknown) => typeof cid !== 'string'))) return null;
+    } else if (typeof deal.cap !== 'string' || !deal.cap) return null;
+  }
+  if (value.offers !== undefined) {
+    const offers = value.offers;
+    if (!record(offers) || !decimalString(offers.minPricePerGiBEpoch) || !decimalString(offers.maxStake)) return null;
+    if (offers.tokens !== undefined
+      && (!Array.isArray(offers.tokens) || offers.tokens.some((token: unknown) => typeof token !== 'string'))) return null;
+  }
+  return value as unknown as ProviderConfig;
+}
+
 /** The CIDs a shard deal stores, in commitment order. Throws on an invalid layout or index. */
 export function shardCidsOf(shard: ProviderShard): string[] {
   const plain = shardBlocks(shard.layout, shard.index);
