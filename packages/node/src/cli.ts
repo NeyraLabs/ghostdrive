@@ -774,6 +774,8 @@ program.command('market')
   .option('--shard-gib <n>', 'GiB each provider would hold', '1')
   .option('--max-price <units>', 'highest price per GiB per epoch')
   .action(async (o: { count: string; shardGib: string; maxPrice?: string }) => {
+    if (!/^\d+$/.test(o.count.trim()) || Number(o.count) < 1) throw new Error('--count is a whole number of providers (k + m)');
+    if (!/^\d*(\.\d+)?$/.test(o.shardGib.trim()) || Number(o.shardGib) <= 0) throw new Error('--shard-gib is a positive number of GiB');
     const repo = await openRepo(repoPath());
     const cfg = await readProviderConfig(repo);
     if (!cfg?.registry) throw new Error('run `ghostdrive provider setup --registry <address>` first');

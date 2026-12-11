@@ -76,6 +76,10 @@ export class NotEnoughProvidersError extends Error {
 export function selectProviders(
   listings: readonly ProviderListing[], reputation: ReadonlyMap<string, Reputation>, opts: SelectOptions,
 ): ProviderListing[] {
+  // NaN slips past every comparison below (count NaN picked every eligible provider, shardGiB NaN filtered
+  // them all out as "not enough"), a fractional count rounded up, and a negative shard admitted full providers.
+  if (!Number.isInteger(opts.count) || opts.count < 1) throw new Error('count is a whole number of providers');
+  if (!Number.isFinite(opts.shardGiB) || opts.shardGiB <= 0) throw new Error('shardGiB is a positive number of GiB');
   const minRel = opts.minReliability ?? 0.5;
   const rep = (p: ProviderListing) => reputation.get(p.address.toLowerCase());
   const eligible = listings
