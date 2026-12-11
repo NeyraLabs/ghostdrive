@@ -134,7 +134,7 @@ const MEMORY_DIR = 'memory/';
 const KEYWORD_SCAN_LIMIT = 200;
 
 export function slugify(s: string): string {
-  return s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'memory';
+  return s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'memory';
 }
 
 /** The body `remember` writes: a Markdown file with the title as heading and optional tags in the header. */
