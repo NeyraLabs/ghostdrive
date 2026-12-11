@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DealIntake } from '../offers.js';
+import { DealIntake, offerLimit } from '../offers.js';
 
 const ESCROW = '0x00000000000000000000000000000000000000e5';
 function intake() {
@@ -95,5 +95,16 @@ describe('DealIntake: token and size bounds', () => {
   it('with drand on, epochs are seconds: 10 s is too short to fetch a round, 300 s is fine', async () => {
     expect((await make(base(ESCROW, 4n, 10n, 8), 2n).consider(offer)).reason).toMatch(/epoch length 10 seconds/);
     expect((await make(base(ESCROW, 4n, 300n, 8), 2n).consider(offer)).reason).not.toMatch(/epoch length/);
+  });
+});
+
+describe('offerLimit', () => {
+  it('refuses a negative, fractional, hex or empty limit instead of storing it', () => {
+    for (const v of ['-5', '1.5', '0x10', '', ' 10', '+10']) expect(() => offerLimit('--min-price', v)).toThrow(/--min-price is a whole number/);
+  });
+  it('keeps a whole number of token units, canonicalised', () => {
+    expect(offerLimit('--max-stake', '0')).toBe('0');
+    expect(offerLimit('--max-stake', '007')).toBe('7');
+    expect(offerLimit('--max-stake', '100000000000000000000')).toBe('100000000000000000000');
   });
 });
