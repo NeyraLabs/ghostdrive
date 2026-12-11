@@ -145,7 +145,7 @@ export function parseOfferReply(raw: unknown): OfferReply | null {
     const r = offerReplySchema.parse(typeof raw === 'string' ? JSON.parse(raw) : raw);
     const temporary = !r.accepted && r.retryAfterMs !== undefined && (TEMPORARY_CODES as readonly string[]).includes(r.code ?? '');
     return {
-      accepted: r.accepted, ...(r.reason !== undefined ? { reason: r.reason } : {}), ...(r.tx ? { tx: r.tx } : {}),
+      accepted: r.accepted, ...(r.reason !== undefined ? { reason: r.reason } : {}), ...(r.accepted && r.tx ? { tx: r.tx } : {}),
       ...(temporary ? { retryAfterMs: r.retryAfterMs!, code: r.code as TemporaryCode } : {}),
     };
   } catch {
