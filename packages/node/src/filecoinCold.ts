@@ -62,7 +62,13 @@ export class ProviderHealth {
 
   excluded(now: number): Set<bigint> {
     const out = new Set<bigint>();
-    for (const [id, t] of this.until) if (t > now) out.add(BigInt(id));
+    for (const [id, t] of this.until) {
+      // A real exclusion ends at most OUT_MS after the failure that set it. A later time is a damaged state
+      // file (1e999 parses to Infinity) or a clock that jumped while writing it: keeping it would leave the
+      // provider out for the whole skew, so it is dropped instead of honoured.
+      if (!Number.isFinite(t) || t <= now || t - now > ProviderHealth.OUT_MS) { this.until.delete(id); continue; }
+      out.add(BigInt(id));
+    }
     return out;
   }
 
