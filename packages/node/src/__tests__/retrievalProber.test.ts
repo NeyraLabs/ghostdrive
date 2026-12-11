@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Identity, MemoryBlockstore, ProbeBudget, planErasure, probeDay, shardBlocks, type ErasureLayout, type ProbeTarget } from '@ghostdrive/protocol';
+import { Identity, MemoryBlockstore, ProbeBudget, epochSigner, planErasure, probeDay, shardBlocks, signProbeReport, type ErasureLayout, type ProbeTarget } from '@ghostdrive/protocol';
 import { GhostNode } from '../host.js';
 import { RetrievalProber, pinHealth, readProbeState } from '../retrievalProber.js';
 
@@ -143,6 +143,36 @@ describe('retrieval prober', () => {
     expect(scores[0]).toMatchObject({ provider: target.provider, owners: 3, availability: 1, sufficient: true });
     // the proposed hot rating waits for the minimum age; nothing here changes the hot list
     expect(ratings[0]!.qualifies).toBe(false);
+  });
+});
+
+describe('retrieval prober lifecycle', () => {
+  it('does not keep reports read by a collect that finishes after stop()', async () => {
+    const repo = await dir();
+    const day = probeDay(Date.now());
+    const other = await Identity.fromSeed(new Uint8Array(32).fill(9));
+    const report = await signProbeReport(await epochSigner(other, day), day,
+      [{ p: `0x${'a'.repeat(40)}`, ok: 1, fail: 0, lat: 1 }]);
+    const blob = new TextEncoder().encode(JSON.stringify(report));
+    let release!: () => void; let entered!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const reading = new Promise<void>((r) => { entered = r; });
+    let first = true;
+    const prober = new RetrievalProber({
+      libp2p: {} as never, identity: other, repoPath: repo, targets: () => [], fetchManyFrom: async () => new Map(),
+      rendezvous: {
+        publish: async () => 1,
+        collect: async () => { if (!first) return []; first = false; entered(); await gate; return [blob]; },
+      },
+    });
+    await prober.scores(); // the state is loaded, as the publish loop loads it before collect runs
+    const collecting = prober.collect();
+    await reading;
+    prober.stop();
+    release();
+    expect(await collecting).toBe(0);
+    expect(prober.stats.collected).toBe(0);
+    expect((await readProbeState(repo)).reports).toEqual([]);
   });
 });
 
