@@ -71,4 +71,16 @@ describe('new deals and gas', () => {
     expect(sent.length).toBe(1);
     expect(watch.last?.low).toBe(false);
   });
+
+  it('an unusable start interval does not check the chain every millisecond', async () => {
+    let reads = 0;
+    const watch = new GasWatch({
+      publicClient: { getBalance: async () => { reads++; return 10n ** 15n; }, getGasPrice: async () => GWEI } as never,
+      wallet: '0x00000000000000000000000000000000000000a1', commitments: () => [hot],
+    });
+    watch.start(Number.NaN);
+    await new Promise((r) => setTimeout(r, 50));
+    watch.stop();
+    expect(reads).toBe(1); // the check at start; the default interval applies after it
+  });
 });
