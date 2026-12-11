@@ -104,7 +104,7 @@ export class BackupMirror {
         }
       }
       Object.assign(this.stats, { files: live.length, blocks, missing, lastMirror: Date.now() });
-    });
+    }).catch(() => undefined); // a failed pass (unreadable heads, a damaged files doc) must not poison the chain: the next change retries
     return this.mirroring;
   }
 }
