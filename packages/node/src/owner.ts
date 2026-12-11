@@ -166,14 +166,17 @@ export function memoryForEscrow(cfg: Pick<OwnerConfig, 'escrow' | 'token' | 'kee
 /**
  * The sets as they stand under another StorageEscrow: a deal id belongs to the escrow that opened it, so after a move
  * every shard is unplaced (its whitened replica too, which was made for that deal) and paid in the new token; the
- * keeper then places them under the new escrow. The same escrow keeps everything.
+ * keeper then places them under the new escrow. A repair budget goes too: its ticket names the old escrow and vault
+ * and the old deals, so keeping it would hand delegates a ticket for the escrow the owner just left. The same escrow
+ * keeps everything.
  */
 export function setsForEscrow(cfg: Pick<OwnerConfig, 'escrow' | 'sets'>, escrow: Address, token: Address): { sets: StoredSet[]; moved: number } {
   if (cfg.escrow.toLowerCase() === escrow.toLowerCase()) return { sets: cfg.sets, moved: 0 };
   let moved = 0;
   const sets = cfg.sets.map((s) => {
     if (s.deals.some((d) => d.dealId !== null)) moved++;
-    return { ...s, terms: { ...s.terms, token }, deals: s.deals.map((d) => ({ index: d.index, dealId: null, provider: null })) };
+    const { repair: _staleRepair, ...keep } = s;
+    return { ...keep, terms: { ...s.terms, token }, deals: s.deals.map((d) => ({ index: d.index, dealId: null, provider: null })) };
   });
   return { sets, moved };
 }
