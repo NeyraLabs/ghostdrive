@@ -512,7 +512,10 @@ program.command('get <cap>').description('fetch, verify and decrypt a file')
     const repo = await openRepo(repoPath());
     const stat = (await (await api(repo, 'POST', '/v1/stat', { cap })).json()) as { name: string };
     const bytes = new Uint8Array(await (await api(repo, 'POST', '/v1/cat', { cap })).arrayBuffer());
-    const out = o.out ?? basename(stat.name);
+    // A manifest name is the sender's, not a path here: basename('..') is '..', basename('/') and basename('') are
+    // '', and a NUL survives basename — each made writeFile fail (EISDIR/ENOENT) after the whole download.
+    const base = basename(stat.name);
+    const out = o.out ? o.out : base && base !== '.' && base !== '..' && !base.includes('\0') ? base : 'ghostdrive-download';
     await writeFile(out, bytes);
     print(`${out} (${bytes.length} bytes, verified)`);
   });
