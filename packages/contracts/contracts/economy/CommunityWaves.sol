@@ -93,6 +93,7 @@ contract CommunityWaves {
             revert ZeroAddress();
         }
         if (reserve_ == 0 || waveLength_ == 0 || reserve_ > type(uint128).max) revert BadParams();
+        if (publisher_ == guardian_) revert BadParams();
         token = token_;
         reserve = reserve_;
         waveCap = (reserve_ * WAVE_CAP_BPS) / 10_000;
@@ -171,6 +172,7 @@ contract CommunityWaves {
     function setPublisher(address publisher_) external {
         if (msg.sender != admin) revert NotAdmin();
         if (publisher_ == address(0)) revert ZeroAddress();
+        if (publisher_ == guardian) revert BadParams();
         publisher = publisher_;
         emit PublisherSet(publisher_);
     }
@@ -178,6 +180,7 @@ contract CommunityWaves {
     function setGuardian(address guardian_) external {
         if (msg.sender != admin) revert NotAdmin();
         if (guardian_ == address(0)) revert ZeroAddress();
+        if (guardian_ == publisher) revert BadParams();
         guardian = guardian_;
         emit GuardianSet(guardian_);
     }
