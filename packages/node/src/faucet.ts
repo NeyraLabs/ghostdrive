@@ -21,6 +21,19 @@ import { networkOf, requestIp } from './clientIp.js';
 import { relayCors } from './cors.js';
 
 export const FAUCET_DAILY_CAP = 369;
+
+/**
+ * The cap `ghostdrive faucet <port> --daily-cap <n>` saves, as decimal text: whole claims a day, 1 to
+ * 100000 (the config schema's range). Number() alone read `0x369` as 873 and `1e3` as 1000, so the
+ * relay paid gas for more claims a day than the number named, and a cap past 100000 only failed in
+ * setConfig's schema check.
+ */
+export function faucetDailyCap(cap: string): number {
+  if (!/^\d+$/.test(cap) || Number(cap) < 1 || Number(cap) > 100_000) {
+    throw new Error('--daily-cap is a whole number of claims, 1 to 100000');
+  }
+  return Number(cap);
+}
 /**
  * Claims a day from one network address. Ten, not three: a workplace, a co-working space or a mobile carrier's
  * shared address puts several real people behind one address, and three left the fourth unable to claim.

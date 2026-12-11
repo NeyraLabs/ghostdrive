@@ -225,13 +225,14 @@ program.command('faucet').argument('<port|off>', 'a loopback port for the one-cl
   .option('--address <faucet>', 'the TestDriveFaucetV2 address on Base Sepolia')
   .option('--daily-cap <n>', 'claims per UTC day across everyone (default 369)')
   .action(async (arg: string, o: { address?: string; dailyCap?: string }) => {
+    const { faucetDailyCap } = await import('./faucet.js');
+    const askedCap = o.dailyCap === undefined ? undefined : faucetDailyCap(o.dailyCap);
     const repo = await openRepo(repoPath());
     const port = arg === 'off' ? 0 : Number(arg);
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('give a port (e.g. 4374) or off');
     const address = (o.address ?? repo.config.faucetAddress).trim();
     if (port && !/^0x[0-9a-fA-F]{40}$/.test(address)) throw new Error('give --address <the TestDriveFaucetV2 address>');
-    const cap = o.dailyCap === undefined ? repo.config.faucetDailyCap : Number(o.dailyCap);
-    if (!Number.isInteger(cap) || cap < 1) throw new Error('--daily-cap is a whole number of claims');
+    const cap = askedCap ?? repo.config.faucetDailyCap;
     await setConfig(repo.path, { faucetPort: port, faucetAddress: address, faucetDailyCap: cap });
     print(port ? `faucet on 127.0.0.1:${port} for ${address}, ${cap} claims a day; route https://<relay>/faucet/ to it in the tunnel, then restart the daemon` : 'faucet off; restart the daemon');
   });
