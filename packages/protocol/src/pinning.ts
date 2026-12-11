@@ -61,6 +61,7 @@ export class PinError extends Error {
  * is not split across fourteen 1-GiB minimum deals.
  */
 export function tierLayout(tier: Exclude<PinTier, 'local'>, blocks: number): { k: number; m: number } {
+  if (tier !== 'hot' && tier !== 'cold') throw new PinError('unknown pin tier');
   if (!Number.isSafeInteger(blocks) || blocks < 1) throw new PinError('a file has at least one block');
   if (tier === 'hot') return { k: 1, m: 2 };
   const k = Math.min(10, blocks);
@@ -123,6 +124,7 @@ export function formatTokenUnits(units: bigint, decimals: number): string {
  * token. Each provider is paid for its shard: a hot copy is the whole file, a cold shard about 1/k of it.
  */
 export function quotePin(opts: { tier: PinTier; bytes: number; blocks: number; months: number; tokenUsd: number; decimals?: number }): PinQuote {
+  if (opts.tier !== 'local' && opts.tier !== 'cold' && opts.tier !== 'hot') throw new PinError('unknown pin tier');
   const spec = PIN_TIERS[opts.tier];
   const decimals = opts.decimals ?? 18;
   if (!Number.isSafeInteger(decimals) || decimals < 0 || decimals > 36) throw new PinError('the payment token reports an impossible number of decimals');
@@ -157,6 +159,7 @@ export function quotePin(opts: { tier: PinTier; bytes: number; blocks: number; m
 
 /** The providers allowed to hold a tier's shards: hot = the pinned SSD list; cold = anyone listed (null). */
 export function tierProviders(tier: PinTier, hotList: readonly string[]): readonly string[] | null {
+  if (tier !== 'hot' && tier !== 'cold' && tier !== 'local') throw new PinError('unknown pin tier');
   if (tier !== 'hot') return null;
   const list = hotList.map((a) => a.toLowerCase()).filter((a) => /^0x[0-9a-f]{40}$/.test(a));
   if (list.length < 3) throw new PinError('hot pinning needs at least three SSD providers on the pinned list');
