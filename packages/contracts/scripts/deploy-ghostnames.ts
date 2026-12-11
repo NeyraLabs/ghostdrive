@@ -15,6 +15,7 @@ const [deployer] = await viem.getWalletClients();
 if (!deployer) { console.error('no deployer account: set BASE_DEPLOYER_KEY (npx hardhat keystore set BASE_DEPLOYER_KEY)'); process.exit(2); }
 const publicClient = await viem.getPublicClient();
 const chainId = await publicClient.getChainId();
+if (chainId !== 8453 && chainId !== 84532) { console.error(`connected to chain ${chainId}; GhostNames deploys only to Base (8453) or Base Sepolia (84532)`); process.exit(2); }
 const balance = await publicClient.getBalance({ address: deployer.account.address });
 console.log(`network ${networkName} (chain ${chainId}), deployer ${deployer.account.address}, balance ${Number(balance) / 1e18} ETH`);
 if (balance === 0n) { console.error('the deployer holds no ETH on this chain; send a little for the fee first'); process.exit(2); }
