@@ -121,10 +121,15 @@ export class BlockExchange {
     private readonly local: Blockstore,
     options: BlockExchangeOptions = {},
   ) {
+    // A limit below one (or NaN, which compares false against every count) is no limit that can be
+    // honoured: a request cap under 1 answers every block RateLimited, and a concurrency cap under 1
+    // does the same, while NaN lifts the concurrency cap altogether and leaves the disk unprotected.
+    // An unusable limit falls back to its default; Infinity stays an explicit "no limit".
+    const count = (v: number | undefined, fallback: number): number => (v !== undefined && v >= 1 ? Math.floor(v) : fallback);
     // Per block, not per stream: 4000 per 10 s is 100 MB/s of 256 KiB blocks; the concurrency cap protects the disk.
-    this.limiter = new PeerLimiter(options.maxRequestsPer10s ?? 4000, 10_000);
+    this.limiter = new PeerLimiter(count(options.maxRequestsPer10s, 4000), 10_000);
     // Many peers each under their own limit can still saturate the disk together; this caps the total.
-    this.maxConcurrentServes = options.maxConcurrentServes ?? 64;
+    this.maxConcurrentServes = count(options.maxConcurrentServes, 64);
     this.protocols = options.protocols ?? [BLOCK_PROTOCOL_V11, BLOCK_PROTOCOL];
     this.onServed = options.onServed;
     this.refuse = options.refuse;
