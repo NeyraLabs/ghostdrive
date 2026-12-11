@@ -1596,8 +1596,15 @@ apiCmd.command('token').description('print the API token a client needs to reach
   print(repo.apiToken);
 });
 apiCmd.command('allow <origin>').description('allow a browser origin (e.g. https://client.example.com) to call the API').action(async (origin: string) => {
+  // A browser's Origin is scheme://host[:port] and nothing else, and the API compares it exactly:
+  // one typed with a path, credentials or the default port would be stored and never match.
+  let clean: string;
+  try {
+    const u = new URL(origin.trim());
+    if ((u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password || u.search || u.hash || u.pathname !== '/') throw new Error('not an origin');
+    clean = u.origin;
+  } catch { throw new Error('give an origin like https://client.example.com (scheme, host and port only, no path)'); }
   const repo = await openRepo(repoPath());
-  const clean = origin.replace(/\/+$/, '');
   const corsOrigins = [...new Set([...repo.config.corsOrigins, clean])];
   await setConfig(repo.path, { corsOrigins });
   print(`allowed origins: ${corsOrigins.join(', ')} (restart the daemon to apply)`);
