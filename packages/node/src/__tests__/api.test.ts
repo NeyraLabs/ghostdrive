@@ -4,7 +4,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { MemoryBlockstore, loopbackTarget, proveLoopbackNode } from '@ghostdrive/protocol';
 import { GhostNode } from '../host.js';
 import { registerMcpProvider } from '../extensions.js';
-import { agentToken, connectorSecret, createApiServer, nodeProof, originAllowed, selfBaseUrl } from '../api.js';
+import { agentToken, connectorSecret, createApiServer, nodeProof, originAllowed, selfBaseUrl, writeChunk } from '../api.js';
 import { AiUpstream, aiConfigSchema } from '../ai.js';
 
 let node: GhostNode;
@@ -296,3 +296,22 @@ describe('selfBaseUrl', () => {
   });
 });
 
+
+describe('writeChunk (the streamed cat answer)', () => {
+  it('does not hang when the client closes while the socket buffer is full', async () => {
+    const { EventEmitter } = await import('node:events');
+    const res = Object.assign(new EventEmitter(), { destroyed: false, writableEnded: false, write: () => false });
+    const done = writeChunk(res as never, Buffer.from('x'));
+    res.destroyed = true;
+    res.emit('close'); // the client went away: 'drain' will never come
+    await expect(Promise.race([done, new Promise((_, reject) => setTimeout(() => reject(new Error('writeChunk hung')), 1000))])).resolves.toBe(false);
+  });
+
+  it('still answers true when the socket drains', async () => {
+    const { EventEmitter } = await import('node:events');
+    const res = Object.assign(new EventEmitter(), { destroyed: false, writableEnded: false, write: () => false });
+    const done = writeChunk(res as never, Buffer.from('x'));
+    res.emit('drain');
+    await expect(done).resolves.toBe(true);
+  });
+});
