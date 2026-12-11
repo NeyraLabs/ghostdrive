@@ -19,10 +19,10 @@ import {
 } from 'viem';
 import { parse, stringify } from './lib/config.ts';
 import { loadSuiteConfigV5, loadSuiteConfigV6 } from './lib/configV5.ts';
-import { launchPosition } from './lib/poolV5.ts';
+import { assertFactoryTickSpacing, launchPosition } from './lib/poolV5.ts';
 
 const ERC20 = parseAbi(['function approve(address spender, uint256 amount) returns (bool)', 'function balanceOf(address) view returns (uint256)']);
-const FACTORY = parseAbi(['function getPool(address, address, uint24) view returns (address)']);
+const FACTORY = parseAbi(['function getPool(address, address, uint24) view returns (address)', 'function feeAmountTickSpacing(uint24) view returns (int24)']);
 const POOL = parseAbi(['function slot0() view returns (uint160 sqrtPriceX96, int24 tick, uint16, uint16, uint16, uint8, bool)', 'function liquidity() view returns (uint128)']);
 const NPM = parseAbi([
   'function createAndInitializePoolIfNecessary(address token0, address token1, uint24 fee, uint160 sqrtPriceX96) payable returns (address pool)',
@@ -64,6 +64,11 @@ const step = process.env.SEED_STEP;
 
 const amount = cfg.amounts.liquidity;
 const p = launchPosition({ token, weth: cfg.pool.weth, priceUsd: cfg.pool.priceUsd, ethUsd: cfg.pool.ethUsd, fee: cfg.pool.fee, tickSpacing: cfg.pool.tickSpacing, tickUpper: cfg.pool.tickUpper, amount, quoteDecimals: cfg.pool.quoteDecimals });
+
+// The factory pairs each fee with its own tick spacing; a config spacing that disagrees builds ticks the
+// mint refuses, so check it against the factory before a Safe transaction is proposed or executed.
+const factoryTickSpacing = await publicClient.readContract({ address: cfg.pool.factory, abi: FACTORY, functionName: 'feeAmountTickSpacing', args: [cfg.pool.fee] }) as number;
+assertFactoryTickSpacing(cfg.pool.fee, cfg.pool.tickSpacing, factoryTickSpacing);
 
 async function poolState(): Promise<{ pool: Address; sqrtPriceX96: bigint; liquidity: bigint }> {
   const pool = await publicClient.readContract({ address: cfg.pool.factory, abi: FACTORY, functionName: 'getPool', args: [p.token0, p.token1, p.fee] }) as Address;
