@@ -97,3 +97,27 @@ describe('DealIntake: token and size bounds', () => {
     expect((await make(base(ESCROW, 4n, 300n, 8), 2n).consider(offer)).reason).not.toMatch(/epoch length/);
   });
 });
+
+describe('DealIntake.start: a failed registration rolls back', () => {
+  it('unhandles the offer and preflight protocols when provider-id registration fails, so start can be retried', async () => {
+    const handled = new Set<string>();
+    let failProviderId = true;
+    const node = {
+      handle: async (p: string) => {
+        if (failProviderId && p.includes('provider-id')) throw new Error('handler refused');
+        handled.add(p);
+      },
+      unhandle: async (p: string) => { handled.delete(p); },
+    };
+    const i = new DealIntake({
+      node: node as never, service: { dealIds: [] } as never, publicClient: {} as never,
+      walletClient: { account: { address: '0x00000000000000000000000000000000000000aa' } } as never, escrow: ESCROW,
+      acceptedTokens: [ESCROW],
+    });
+    await expect(i.start()).rejects.toThrow('handler refused');
+    expect([...handled]).toEqual([]);
+    failProviderId = false;
+    await i.start();
+    expect(handled.size).toBe(3);
+  });
+});

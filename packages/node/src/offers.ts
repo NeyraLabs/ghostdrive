@@ -254,10 +254,21 @@ export class DealIntake {
   constructor(private readonly opts: DealIntakeOptions) {}
 
   async start(): Promise<void> {
-    await this.opts.node.handle(DEAL_OFFER_PROTOCOL, (stream) => { void this.serve(stream); }, { maxInboundStreams: 8 });
-    await this.opts.node.handle(DEAL_PREFLIGHT_PROTOCOL, (stream, connection) => { void this.servePreflight(stream, connection?.remotePeer?.toString() ?? 'unknown'); }, { maxInboundStreams: 16 });
-    // Owners check that this endpoint is run by this wallet before they open a deal (endpointProof.ts).
-    await serveProviderId(this.opts.node, this.opts.walletClient, this.opts.operator);
+    const handled: string[] = [];
+    try {
+      await this.opts.node.handle(DEAL_OFFER_PROTOCOL, (stream) => { void this.serve(stream); }, { maxInboundStreams: 8 });
+      handled.push(DEAL_OFFER_PROTOCOL);
+      await this.opts.node.handle(DEAL_PREFLIGHT_PROTOCOL, (stream, connection) => { void this.servePreflight(stream, connection?.remotePeer?.toString() ?? 'unknown'); }, { maxInboundStreams: 16 });
+      handled.push(DEAL_PREFLIGHT_PROTOCOL);
+      // Owners check that this endpoint is run by this wallet before they open a deal (endpointProof.ts).
+      await serveProviderId(this.opts.node, this.opts.walletClient, this.opts.operator);
+    } catch (err) {
+      // A half-started intake must not keep taking offers and preflights unseen by the caller that
+      // was told start failed (it would accept deals with no provider-id proof beside it), and a
+      // retry must not trip over its own leftover handlers.
+      for (const p of handled) await this.opts.node.unhandle(p).catch(() => undefined);
+      throw err;
+    }
   }
 
   async stop(): Promise<void> {
