@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DealIntake } from '../offers.js';
+import { DealIntake, sendDealPreflight } from '../offers.js';
 
 const ESCROW = '0x00000000000000000000000000000000000000e5';
 function intake() {
@@ -95,5 +95,30 @@ describe('DealIntake: token and size bounds', () => {
   it('with drand on, epochs are seconds: 10 s is too short to fetch a round, 300 s is fine', async () => {
     expect((await make(base(ESCROW, 4n, 10n, 8), 2n).consider(offer)).reason).toMatch(/epoch length 10 seconds/);
     expect((await make(base(ESCROW, 4n, 300n, 8), 2n).consider(offer)).reason).not.toMatch(/epoch length/);
+  });
+});
+
+describe('sendDealPreflight: a failed exchange aborts its stream', () => {
+  it('aborts instead of leaving the stream open when the write times out', async () => {
+    // A stream whose send never drains: lp.write waits for 'drain' until the caller's signal fires.
+    class StuckStream extends EventTarget {
+      readonly log = Object.assign(() => undefined, { error: () => undefined });
+      readonly remoteWriteStatus = 'writable';
+      readonly readBufferLength = 0;
+      aborted: Error | undefined;
+      send(): boolean { return false; }
+      push(): void { /* nothing arrives */ }
+      closeRead(): void { /* no-op */ }
+      async close(): Promise<void> { /* no-op */ }
+      abort(err: Error): void { this.aborted = err; }
+    }
+    const stream = new StuckStream();
+    const node = { dialProtocol: async () => stream };
+    const q = {
+      v: 1 as const, escrow: ESCROW, token: ESCROW, segmentCount: 1, epochs: '4', epochBlocks: '10',
+      challenges: 8, pricePerEpoch: '1', stake: '0',
+    };
+    await expect(sendDealPreflight(node as never, {} as never, q, 50)).rejects.toThrow();
+    expect(stream.aborted).toBeInstanceOf(Error);
   });
 });

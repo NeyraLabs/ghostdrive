@@ -121,11 +121,19 @@ export async function sendDealPreflight(
     if (/UnsupportedProtocol|protocol selection|could not negotiate|not supported/i.test(`${e.name ?? ''} ${e.message ?? ''}`)) return { unsupported: true };
     throw err;
   }
-  const lp = lpStream(stream, { maxDataLength: MAX_FRAME });
-  await lp.write(new TextEncoder().encode(JSON.stringify(q)), { signal });
-  const reply = parsePreflightReply(new TextDecoder().decode((await lp.read({ signal })).subarray()));
-  await stream.close().catch(() => undefined);
-  return reply;
+  try {
+    const lp = lpStream(stream, { maxDataLength: MAX_FRAME });
+    await lp.write(new TextEncoder().encode(JSON.stringify(q)), { signal });
+    const reply = parsePreflightReply(new TextDecoder().decode((await lp.read({ signal })).subarray()));
+    await stream.close().catch(() => undefined);
+    return reply;
+  } catch (err) {
+    // A write or read that failed (the timeout above all) must not leave the stream open behind us:
+    // sendDealOffer already aborts on the same failure, and a silent provider would otherwise hold
+    // one of its inbound preflight slots until its own read timeout, for every owner that asked.
+    stream.abort(err instanceof Error ? err : new Error(String(err)));
+    throw err;
+  }
 }
 
 // ───────────────────────────── owner side ─────────────────────────────
