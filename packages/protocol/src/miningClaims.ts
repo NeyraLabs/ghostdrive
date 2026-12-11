@@ -136,7 +136,11 @@ export function verifyNoteClaim(root: Hex32, note: Note, proof: readonly Hex32[]
 
 /** Adds one epoch's allocations to the running totals (a new map; the old one is left as it was). */
 export function accumulate(totals: ReadonlyMap<string, bigint>, allocations: ReadonlyMap<string, bigint>): Map<Address, bigint> {
-  const out = new Map<Address, bigint>([...totals].map(([a, v]) => [normalizeAddress(a), v]));
+  const out = new Map<Address, bigint>();
+  for (const [a, v] of totals) {
+    const k = normalizeAddress(a);
+    out.set(k, (out.get(k) ?? 0n) + v);
+  }
   for (const [a, v] of allocations) {
     if (v < 0n) throw new RangeError('allocation must not be negative');
     const k = normalizeAddress(a);
