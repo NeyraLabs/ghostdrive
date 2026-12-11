@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
 import { SUPPLY } from '../scripts/lib/config.ts';
-import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
+import { loadSuiteConfigV5, type V5File } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -16,6 +17,22 @@ const addr = (w: any): Address => getAddress(w.account.address);
 const as = (w: any) => ({ account: w.account });
 
 describe('suite v5 on the deploy script', () => {
+  it('the suite config refuses a zero address for CreateX, the Safe contracts or the pool', () => {
+    const v5 = JSON.parse(readFileSync(new URL('../config/v5.json', import.meta.url), 'utf8')) as V5File;
+    const zero = '0x0000000000000000000000000000000000000000';
+    for (const mutate of [
+      (v: V5File) => { v.createX = zero; },
+      (v: V5File) => { v.safe.multiSendCallOnly = zero; },
+      (v: V5File) => { v.safe.singletonL2 = zero; },
+      (v: V5File) => { v.pool.factory = zero; },
+      (v: V5File) => { v.pool.positionManager = zero; },
+      (v: V5File) => { v.pool.weth = zero; },
+    ]) {
+      const v = structuredClone(v5); mutate(v);
+      assert.throws(() => loadSuiteConfigV5({ v5: v }), /zero address/);
+    }
+  });
+
   it('every contract lands at a vanity address, the table holds, the float sits with the Safe, the faucet drips 36.9', async () => {
     const cfg = loadSuiteConfigV5({
       chainId,

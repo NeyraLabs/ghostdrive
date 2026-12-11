@@ -5,7 +5,7 @@
  * 369,000,000e18 wei with no dust, the faucet drip divides its pool, the vanity pattern is hex, the Safe threshold fits.
  */
 import { readFileSync } from 'node:fs';
-import { getAddress, keccak256, parseEther, stringToHex, type Address } from 'viem';
+import { getAddress, keccak256, parseEther, stringToHex, zeroAddress, type Address } from 'viem';
 import { loadSuiteConfig, PCM, splitByParts, stringify, SUPPLY, WEI, type SuiteConfig } from './config.ts';
 
 export const POOL_KEYS_V5 = ['utilityMining', 'knowledgeMining', 'community', 'faucet', 'liquidity', 'treasury', 'devInfra', 'earlyContributors'] as const;
@@ -81,6 +81,13 @@ export function loadSuiteConfigV5(overrides: Parameters<typeof loadSuiteConfig>[
   for (const [k, v] of Object.entries(vanity)) if (typeof v !== 'string' || !/^[0-9a-f]{0,8}$/.test(v)) throw new Error(`v5: vanity ${k} must be lower-case hex`);
   // the Safe's owners are named when it is created (scripts/create-safe-v5.ts), which checks the threshold against them
   if (!Number.isInteger(v5.safe.threshold) || v5.safe.threshold < 2) throw new Error('v5: Safe threshold must be at least 2');
+  // None of these can be the zero address: a Safe transaction delegatecalling a codeless MultiSend, or a
+  // pool seeded through a codeless factory/manager, would succeed on chain and do nothing.
+  for (const [name, a] of Object.entries({
+    createX: v5.createX, 'safe.singletonL2': v5.safe.singletonL2, 'safe.proxyFactory': v5.safe.proxyFactory,
+    'safe.fallbackHandler': v5.safe.fallbackHandler, 'safe.multiSendCallOnly': v5.safe.multiSendCallOnly,
+    'pool.factory': v5.pool.factory, 'pool.positionManager': v5.pool.positionManager, 'pool.weth': v5.pool.weth,
+  })) if (getAddress(a) === zeroAddress) throw new Error(`v5: ${name} must not be the zero address`);
   const timing = base.timingProfile;
   const delay = v5.staking.unstakeDelay[timing]; const baseline = v5.growthGate.baselineBytes[timing];
   if (delay === undefined || baseline === undefined) throw new Error(`v5: no ${timing} values`);
