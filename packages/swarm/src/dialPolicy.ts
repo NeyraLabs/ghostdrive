@@ -49,6 +49,7 @@ export function pageMayDial(addr: string): boolean {
   }
   if (proto === 'ip4') return !ip4Private(host);
   if (proto === 'ip6') return !ip6Private(host);
-  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  // home.arpa is the RFC 8375 suffix for home networks: a name under it is a LAN name, like .local.
+  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost|home\.arpa)$/i.test(host);
   return false;
 }
