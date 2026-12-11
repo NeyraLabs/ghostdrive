@@ -38,7 +38,7 @@ export function phraseToRoot(phrase: string): Uint8Array {
 }
 
 /** The 2048 English BIP-39 words, for typing help (autocomplete, a word-by-word check). */
-export const RECOVERY_WORDS: readonly string[] = wordlist;
+export const RECOVERY_WORDS: readonly string[] = Object.freeze([...wordlist]);
 const WORD_SET = new Set(wordlist);
 
 /** True when `word` (any case, trimmed) is one of the 2048 words. */
