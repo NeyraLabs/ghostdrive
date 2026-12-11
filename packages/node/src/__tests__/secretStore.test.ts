@@ -94,6 +94,7 @@ describe('node secret on disk', () => {
 describe('storage-only node', () => {
   it('never takes your words and never turns backup on', async () => {
     await expect(initRepo(dir, { storageOnly: true }, new Uint8Array(32))).rejects.toThrow(/storage-only/);
+    await expect(initRepo(dir, { storageOnly: true, backup: true })).rejects.toThrow(/storage-only/);
     await initRepo(dir, { apiPort: 15996, storageOnly: true });
     await expect(replaceVaultRoot(dir, new Uint8Array(randomBytes(32)))).rejects.toThrow(/storage-only/);
     await expect(setConfig(dir, { backup: true })).rejects.toThrow(/storage-only/);
