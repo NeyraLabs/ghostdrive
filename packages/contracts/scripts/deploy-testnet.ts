@@ -21,6 +21,7 @@ import { network } from 'hardhat';
 import { formatEther, getAddress } from 'viem';
 import { loadSuiteConfig, parse, stringify } from './lib/config.ts';
 import { checkSuite, deploySuite, newRecord, type DeploymentRecord } from './lib/suite.ts';
+import { envFlag } from './lib/env.ts';
 
 const { viem, networkName } = await network.create();
 const publicClient = await viem.getPublicClient();
@@ -29,12 +30,14 @@ if (!deployer) { console.error('no deployer account: set BASE_DEPLOYER_KEY (npx 
 const chainId = await publicClient.getChainId();
 if (chainId === 1 || chainId === 8453) { console.error('refusing: this is the TESTNET suite (Test DRIVE); it never deploys to a mainnet'); process.exit(2); }
 
-const local = process.env.DEPLOY_LOCAL === '1';
+const local = envFlag('DEPLOY_LOCAL');
+const deployWrite = envFlag('DEPLOY_WRITE');
+const anyDeployer = envFlag('DEPLOY_ANY_DEPLOYER');
 const base = loadSuiteConfig();
 if (!local && chainId !== base.chainId) { console.error(`connected to chain ${chainId}; config/testnet.json is for ${base.chainId} (use DEPLOY_LOCAL=1 for a local rehearsal)`); process.exit(2); }
 const cfg = local ? loadSuiteConfig({ chainId }) : base;
 const me = getAddress(deployer.account.address);
-if (!local && cfg.expectedDeployer && me !== cfg.expectedDeployer && process.env.DEPLOY_ANY_DEPLOYER !== '1') {
+if (!local && cfg.expectedDeployer && me !== cfg.expectedDeployer && !anyDeployer) {
   console.error(`deployer ${me} is not the expected testnet deployer ${cfg.expectedDeployer} (config/testnet.json); set DEPLOY_ANY_DEPLOYER=1 to override`);
   process.exit(2);
 }
@@ -43,13 +46,13 @@ if (!local && cfg.expectedDeployer && me !== cfg.expectedDeployer && process.env
 const recordName = process.env.DEPLOYMENT_NAME ?? String(chainId);
 const file = new URL(`../deployments/${recordName}.json`, import.meta.url);
 let record: DeploymentRecord;
-if ((!local || process.env.DEPLOY_WRITE === '1') && existsSync(file)) {
+if ((!local || deployWrite) && existsSync(file)) {
   record = parse<DeploymentRecord>(readFileSync(file, 'utf8'));
   console.log(`resuming the deployment recorded in deployments/${recordName}.json`);
 } else {
   record = newRecord(cfg, me);
 }
-const write = !local || process.env.DEPLOY_WRITE === '1'; // DEPLOY_WRITE=1: keep a local record (e.g. --network localhost)
+const write = !local || deployWrite; // DEPLOY_WRITE=1: keep a local record (e.g. --network localhost)
 const save = (r: DeploymentRecord): void => {
   if (!write) return;
   mkdirSync(new URL('../deployments/', import.meta.url), { recursive: true });

@@ -16,6 +16,7 @@ import { network } from 'hardhat';
 import { getAddress } from 'viem';
 import { parse } from './lib/config.ts';
 import type { DeploymentRecord } from './lib/suite.ts';
+import { envFlag } from './lib/env.ts';
 
 const VAULTS = ['utilityMining', 'knowledgeMining'] as const;
 
@@ -25,7 +26,7 @@ const chainId = await publicClient.getChainId();
 const recordFile = new URL(`../deployments/${chainId}.json`, import.meta.url);
 if (!existsSync(recordFile)) { console.error(`no deployments/${chainId}.json`); process.exit(2); }
 const record = parse<DeploymentRecord>(readFileSync(recordFile, 'utf8'));
-const submit = process.env.SUBMIT === '1';
+const submit = envFlag('SUBMIT');
 const now = BigInt((await publicClient.getBlock()).timestamp);
 let due = 0;
 

@@ -13,6 +13,7 @@ import { network } from 'hardhat';
 import { formatEther, parseEther } from 'viem';
 import { parse, stringify } from './lib/config.ts';
 import type { DeploymentRecord } from './lib/suite.ts';
+import { envFlag } from './lib/env.ts';
 
 const { viem, networkName } = await network.create();
 const [deployer] = await viem.getWalletClients();
@@ -20,7 +21,7 @@ if (!deployer) { console.error('no deployer account: set BASE_DEPLOYER_KEY'); pr
 const publicClient = await viem.getPublicClient();
 const chainId = await publicClient.getChainId();
 if (chainId === 1 || chainId === 8453) { console.error('the faucet is for testnets only'); process.exit(2); }
-const local = process.env.DEPLOY_LOCAL === '1';
+const local = envFlag('DEPLOY_LOCAL');
 
 const file = new URL(`../deployments/${process.env.DEPLOYMENT_NAME ?? chainId}.json`, import.meta.url);
 const record = local ? null : parse<DeploymentRecord>(readFileSync(file, 'utf8'));

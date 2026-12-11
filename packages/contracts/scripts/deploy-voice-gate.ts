@@ -14,13 +14,14 @@ import { getAddress, parseEther } from 'viem';
 import { parse, stringify } from './lib/config.ts';
 import type { DeploymentRecord } from './lib/suite.ts';
 import { voiceGateProposal } from './lib/voiceGate.ts';
+import { envFlag } from './lib/env.ts';
 
 const { viem, networkName } = await network.create();
 const [deployer] = await viem.getWalletClients();
 if (!deployer) { console.error('no deployer account: set BASE_DEPLOYER_KEY'); process.exit(2); }
 const publicClient = await viem.getPublicClient();
 const chainId = await publicClient.getChainId();
-const local = process.env.DEPLOY_LOCAL === '1';
+const local = envFlag('DEPLOY_LOCAL');
 const testnet = chainId !== 1 && chainId !== 8453;
 
 // DEPLOYMENT_NAME=84532-v3 deploys next to that suite (its token, timelock, guardian) and records it there.
