@@ -10,7 +10,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Libp2p } from '@libp2p/interface';
+import type { Connection, Libp2p } from '@libp2p/interface';
 import { PULSE_METHODS, PULSE_WORK_BITS, verifyPulseJoin, type PulseMethod, type PulseStats } from '@ghostdrive/protocol';
 import { networkOf, requestIp } from './clientIp.js';
 import { relayCors } from './cors.js';
@@ -63,6 +63,9 @@ export class Pulse {
   private last: number | null = null;
   private warnedFor: number | null = null;
   private quietTimer: ReturnType<typeof setInterval> | null = null;
+  /** Named, so stop() can take it off: an anonymous listener kept recording peers after the pulse stopped,
+   * and every restart added another one. */
+  private readonly onClose = (e: CustomEvent<Connection>): void => { this.seen.set(e.detail.remotePeer.toString(), this.now()); };
 
   constructor(private readonly o: PulseOptions) {
     this.now = o.now ?? Date.now;
@@ -85,12 +88,17 @@ export class Pulse {
         this.hour(ms);
       }
     } catch { /* no member since */ }
-    this.o.libp2p.addEventListener('connection:close', (e) => { this.seen.set(e.detail.remotePeer.toString(), this.now()); });
+    this.o.libp2p.addEventListener('connection:close', this.onClose);
     this.server = createServer((req, res) => { void this.handle(req, res); });
-    await new Promise<void>((resolve, reject) => {
-      this.server!.once('error', reject);
-      this.server!.listen(this.o.port, '127.0.0.1', () => resolve());
-    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        this.server!.once('error', reject);
+        this.server!.listen(this.o.port, '127.0.0.1', () => resolve());
+      });
+    } catch (err) {
+      this.o.libp2p.removeEventListener('connection:close', this.onClose);
+      throw err;
+    }
     this.o.log?.(`pulse: http://127.0.0.1:${this.o.port}/pulse/stats (${this.tickets.size} members known)`);
     this.quietTimer = setInterval(() => this.checkQuiet(), 15 * 60_000);
     this.quietTimer.unref?.();
@@ -104,6 +112,7 @@ export class Pulse {
   }
 
   async stop(): Promise<void> {
+    this.o.libp2p.removeEventListener('connection:close', this.onClose);
     if (this.quietTimer) clearInterval(this.quietTimer);
     await new Promise<void>((r) => { if (this.server) this.server.close(() => r()); else r(); });
     this.flushLog();

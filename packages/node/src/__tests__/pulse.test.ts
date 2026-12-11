@@ -18,9 +18,17 @@ function fakeLibp2p(conns: { id: string; node: boolean }[]) {
     peerId: { toString: () => 'self' },
     getConnections: () => conns.map((c) => ({ remotePeer: peer(c.id) })),
     peerStore: { get: async (p: { id: string }) => ({ protocols: conns.find((c) => c.id === p.id)?.node ? [NODE] : ['/ipfs/id/1.0.0'] }) },
-    addEventListener: (_: string, f: Listener) => { listeners.push(f); },
+    addEventListener: (_: string, f: Listener) => { if (!listeners.includes(f)) listeners.push(f); },
+    removeEventListener: (_: string, f: Listener) => {
+      const at = listeners.indexOf(f);
+      if (at >= 0) listeners.splice(at, 1);
+    },
   };
-  return { lp: lp as unknown as Libp2p, close: (id: string) => listeners.forEach((f) => f({ detail: { remotePeer: peer(id) } })) };
+  return {
+    lp: lp as unknown as Libp2p,
+    listeners: () => listeners.length,
+    close: (id: string) => [...listeners].forEach((f) => f({ detail: { remotePeer: peer(id) } })),
+  };
 }
 
 let dir = '';
@@ -52,6 +60,22 @@ describe('pulse', () => {
     t += ONLINE_WINDOW_MS + 1;
     expect((await pulse.stats()).online).toBe(2);
     await pulse.stop();
+  });
+
+  it('stops recording peers when stopped, and a restart records each close once', async () => {
+    const f = fakeLibp2p([]);
+    const pulse = new Pulse({ libp2p: f.lp, dir, port: 0, nodeProtocol: NODE });
+    await pulse.start();
+    await pulse.stop();
+    expect(f.listeners()).toBe(0);
+    f.close('while-stopped');
+    expect((await pulse.stats()).online).toBe(0);
+    await pulse.start();
+    expect(f.listeners()).toBe(1);
+    f.close('while-running');
+    expect((await pulse.stats()).online).toBe(1);
+    await pulse.stop();
+    expect(f.listeners()).toBe(0);
   });
 
   it('counts each ticket once, by method and day, keeps them across restarts, and limits an address', async () => {
