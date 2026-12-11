@@ -20,6 +20,19 @@ export class PinRequestError extends Error {
   constructor(message: string, readonly status = 400) { super(message); this.name = 'PinRequestError'; }
 }
 
+/**
+ * The term `ghostdrive pin --months <n>` asks for, as decimal text: whole 30-day months, 1 to 120
+ * (quotePin's range). Number() alone read `0xC` as 12 and let `2.5` through to be bucketed up to a
+ * billed 3 months, and a term outside the range only failed after the repo, the file's blocks and a
+ * chain read of the payment token.
+ */
+export function pinMonths(months: string): number {
+  if (!/^\d+$/.test(months) || Number(months) < 1 || Number(months) > 120) {
+    throw new PinRequestError('--months is a whole number of months, 1 to 120');
+  }
+  return Number(months);
+}
+
 
 async function ownerOrThrow(repoPath: string): Promise<OwnerConfig> {
   const cfg = await readOwnerConfig(repoPath);
