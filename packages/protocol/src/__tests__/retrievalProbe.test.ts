@@ -211,3 +211,13 @@ describe('hot rating (proposed, not a gate)', () => {
     expect(hotRating(score(1, 0), 3)).toMatchObject({ qualifies: false, reason: `seen 3 of ${HOT_MIN_AGE_DAYS} days` });
   });
 });
+
+describe('probe planning with an empty shard', () => {
+  it('skips a placed shard that holds no blocks instead of giving up on the probe', () => {
+    const empty = { ...target(0), cids: [] as string[] };
+    const p = planProbe([empty, target(1)], () => 0);
+    expect(p?.target.index).toBe(1);
+    expect(p?.cids.length).toBeGreaterThanOrEqual(1);
+    expect(planProbe([empty], () => 0)).toBeNull();
+  });
+});
