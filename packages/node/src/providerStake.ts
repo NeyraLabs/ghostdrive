@@ -148,7 +148,10 @@ export class StakeWatch {
   start(intervalMs = 300_000): void {
     if (this.timer) return;
     void this.check().catch(() => undefined);
-    this.timer = setInterval(() => { void this.check().catch(() => undefined); }, intervalMs);
+    // An unusable interval (NaN, negative, infinite) would make setInterval fire every millisecond and
+    // hammer the chain with a check per tick; the default applies instead.
+    const interval = Number.isFinite(intervalMs) && intervalMs > 0 ? Math.min(intervalMs, 2_147_483_647) : 300_000;
+    this.timer = setInterval(() => { void this.check().catch(() => undefined); }, interval);
   }
 
   stop(): void {
