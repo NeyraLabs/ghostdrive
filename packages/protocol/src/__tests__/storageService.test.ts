@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Identity } from '../identity.js';
-import { LedgerError, RewardLedger, poolBudgets } from '../ledger.js';
+import { LedgerError, RewardLedger, knowledgeWeight, poolBudgets } from '../ledger.js';
 import { emissionTable } from '../emission.js';
 import { initialVaultState, runMiningEpoch } from '../miningEpoch.js';
 import { STORAGE_COUNT, signStorageReceipt, storageCommitment, storageDealProblem, storageWeight, verifyStorageReceipt, type StorageServiceBody } from '../storageService.js';
@@ -92,5 +92,16 @@ describe('Proof-of-Utility pools', () => {
     expect(a1 + a3).toBe(storagePool);
     expect(a1 > a3 ? a1 - a3 : a3 - a1).toBeLessThanOrEqual(1n);
     expect(r.next.paid).toHaveLength(3);
+  });
+});
+
+
+describe('knowledge weight score ranges', () => {
+  it('refuses a negative quality instead of squaring it into a positive weight', () => {
+    expect(knowledgeWeight({ qualityPpm: 850_000n, utilityPpm: 1_000_000n })).toBe(722_500n);
+    expect(() => knowledgeWeight({ qualityPpm: -850_000n, utilityPpm: 1_000_000n })).toThrow(/quality/);
+    expect(() => knowledgeWeight({ qualityPpm: 850_000n, utilityPpm: -1n })).toThrow(/utility/);
+    expect(() => knowledgeWeight({ qualityPpm: 850_000n, utilityPpm: 1n, noveltyPpm: -1n })).toThrow(/novelty/);
+    expect(() => knowledgeWeight({ qualityPpm: 850_000n, utilityPpm: 1n, corroborationPpm: -1n })).toThrow(/corroboration/);
   });
 });
