@@ -102,8 +102,17 @@ export async function createBrowserPeer(opts: BrowserPeerOptions): Promise<Brows
   });
   const local = new VerifyingBlockstore(opts.blocks);
   const exchange = new BlockExchange(libp2p, local, opts.onServed ? { onServed: opts.onServed } : {});
-  await exchange.start();
-  const network = new NetworkBlockstore(libp2p, local, exchange, opts.onAnnounced ? { onAnnounced: opts.onAnnounced } : {});
+  let network!: NetworkBlockstore;
+  try {
+    await exchange.start();
+    network = new NetworkBlockstore(libp2p, local, exchange, opts.onAnnounced ? { onAnnounced: opts.onAnnounced } : {});
+  } catch (err) {
+    // The caller never gets a handle to a peer that failed to start, so nothing else can stop it:
+    // a started libp2p left running would keep its listeners, DHT and gossipsub alive unseen.
+    await exchange.stop().catch(() => undefined);
+    await libp2p.stop().catch(() => undefined);
+    throw err;
+  }
   return {
     libp2p,
     local,
