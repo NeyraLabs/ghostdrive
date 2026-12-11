@@ -19,6 +19,9 @@ export interface WaveTree {
 }
 
 export function buildWaveTree(wave: bigint, amounts: ReadonlyMap<string, bigint>): WaveTree {
+  // A negative amount is a mistake in the eligibility list, not a zero claim: dropping it silently would
+  // publish a root whose total omits an account the operator named (zero amounts are still skipped).
+  for (const [a, v] of amounts) if (v < 0n) throw new Error(`wave amount for ${a} is negative`);
   const rows = [...amounts].map(([a, v]) => [getAddress(a), v] as const).filter(([, v]) => v > 0n);
   if (rows.length === 0) throw new Error('a wave needs at least one claim');
   if (new Set(rows.map(([a]) => a)).size !== rows.length) throw new Error('duplicate account');
