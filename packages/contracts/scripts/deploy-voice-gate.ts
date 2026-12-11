@@ -48,6 +48,7 @@ console.log(`token ${token}, board ${board}, governance ${governance}`);
 
 const record1 = async (key: string, name: string, address: `0x${string}`, args: readonly unknown[], hash: `0x${string}`): Promise<void> => {
   const r = await publicClient.waitForTransactionReceipt({ hash });
+  if (r.status !== 'success') throw new Error(`${name} deployment reverted (${hash}); nothing recorded`);
   console.log(`${name} at ${address} (gas ${r.gasUsed})`);
   if (record) {
     (record.contracts as Record<string, unknown>)[key] = { name, address, args, tx: hash, block: r.blockNumber, gasUsed: r.gasUsed };
