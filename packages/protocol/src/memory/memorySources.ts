@@ -82,5 +82,9 @@ export function chunksOf(source: SourceDoc): MemoryChunk[] {
 }
 
 export function fingerprintOf(source: SourceDoc): string {
-  return fingerprint(`${source.title}\n${source.text}`);
+  // The group name rides on every chunk and recall attributes passages by it, so a renamed group must
+  // re-index even when the note itself is untouched. Personal sources keep the plain title+text form.
+  return source.group
+    ? fingerprint(JSON.stringify([source.group.id, source.group.name, source.title, source.text]))
+    : fingerprint(`${source.title}\n${source.text}`);
 }
