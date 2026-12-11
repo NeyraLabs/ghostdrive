@@ -16,6 +16,17 @@ const addr = (w: any): Address => getAddress(w.account.address);
 const as = (w: any) => ({ account: w.account });
 
 describe('suite v5 on the deploy script', () => {
+  it('the suite config refuses a duplicate early-contributor beneficiary', () => {
+    // Both vestings would carry the same cliff and duration, so the repeat can only be a copy-paste row:
+    // one wallet paid twice, the intended wallet nothing. Case variants are the same wallet.
+    const beneficiary = addr(alice);
+    assert.throws(
+      () => loadSuiteConfigV5({ earlyContributors: [{ beneficiary, parts: 1 }, { beneficiary: beneficiary.toLowerCase() as Address, parts: 2 }] }),
+      /duplicate early-contributor beneficiary/,
+    );
+    assert.equal(loadSuiteConfigV5({ earlyContributors: [{ beneficiary, parts: 1 }, { beneficiary: addr(bob), parts: 2 }] }).earlyContributors.length, 2);
+  });
+
   it('every contract lands at a vanity address, the table holds, the float sits with the Safe, the faucet drips 36.9', async () => {
     const cfg = loadSuiteConfigV5({
       chainId,
