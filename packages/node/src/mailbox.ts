@@ -52,7 +52,7 @@ async function readAll<T>(dir: string): Promise<Map<string, T>> {
 async function writeAtomic(path: string, data: string, opts: { exclusive?: boolean } = {}): Promise<boolean> {
   const tmp = `${path}.${randomBytes(6).toString('hex')}.tmp`;
   try {
-    await writeFile(tmp, data);
+    await writeFile(tmp, data, { mode: 0o600 });
     if (!opts.exclusive) { await rename(tmp, path); return true; }
     try { await link(tmp, path); return true; } catch (err) { if ((err as NodeJS.ErrnoException).code === 'EEXIST') return false; throw err; }
   } finally {
@@ -111,7 +111,7 @@ export class Inbox {
   /** true when stored (or already there), 'full' when a limit is reached for now, false when not storable. */
   async put(env: Envelope, viaPeer?: string): Promise<boolean | 'full'> {
     if (!SAFE.test(env.id)) return false;
-    await mkdir(this.dir, { recursive: true });
+    await mkdir(this.dir, { recursive: true, mode: 0o700 });
     const index = await this.load();
     if (index.has(env.id)) return true;
     const from = (env.from ?? '').toLowerCase();
@@ -155,7 +155,7 @@ export class Outbox {
   /** Queues an envelope; `at` in the future makes it a scheduled message. Delivery is attempted at once when due. */
   async enqueue(env: Envelope, at = Date.now(), opts: { byAgent?: boolean } = {}): Promise<OutboxView> {
     if (!SAFE.test(env.id)) throw new Error('bad envelope id');
-    await mkdir(this.dir, { recursive: true });
+    await mkdir(this.dir, { recursive: true, mode: 0o700 });
     const item: OutboxItem = { envelope: env, createdAt: Date.now(), at, attempts: 0, nextTry: at, ...(opts.byAgent ? { byAgent: true as const } : {}) };
     await writeAtomic(join(this.dir, `${env.id}.json`), JSON.stringify(item));
     if (at <= Date.now()) void this.tick();
