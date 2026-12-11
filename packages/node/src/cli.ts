@@ -175,6 +175,9 @@ program.command('addr').description("this node's dialable addresses with its pee
 program.command('check <multiaddr>').description('dial a node from here and report whether browsers can use it as a relay and bootstrap peer (no repository needed)')
   .option('--timeout <ms>', 'give up after this many milliseconds', '15000')
   .action(async (addr: string, o: { timeout: string }) => {
+    // Decimal text only, before dialling: Number() read `0x3e8` as a 1000 ms timeout and `1e3` the
+    // same, so a mistyped timeout silently gave up far sooner (or later) than the digits shown.
+    if (!/^\d+$/.test(o.timeout)) throw new Error('--timeout is a whole decimal number of milliseconds');
     const { probePeer, formatProbe } = await import('./probe.js');
     const report = await probePeer(addr, { timeoutMs: Number(o.timeout) });
     print(formatProbe(report));
