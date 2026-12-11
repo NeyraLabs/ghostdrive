@@ -198,6 +198,42 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('refuses a non-object options argument instead of silently dropping every option in it', async () => {
+    const seen: string[] = [];
+    const fakeFetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      seen.push(url.pathname + url.search);
+      if (url.pathname === '/v1/search') return new Response('{"hits":[]}');
+      if (url.pathname === '/v1/ls') return new Response(JSON.stringify([
+        { name: 'memory/a.md', capString: 'cap-a', cid: 'c1', mime: 'text/plain', size: 1, created: 2 },
+        { name: 'other.txt', capString: 'cap-b', cid: 'c2', mime: 'text/plain', size: 1, created: 1 },
+      ]));
+      if (url.pathname === '/v1/lookup') return new Response(JSON.stringify({ record: { boxKey: (await gd.identity()).boxKey } }));
+      if (url.pathname === '/v1/send') return new Response('{"ok":true,"id":"m1","state":"pending"}');
+      return new Response('{"cap":"c","cid":"i","size":2}');
+    }) as typeof fetch;
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, keys: await KeyRing.fromRootMaterial(vaultRoot), fetch: fakeFetch });
+    const her = await gd.identity();
+    await expect(fake.remember('Lease', 'text', 'home' as unknown as { tags?: string[] })).rejects.toThrow(/remember options must be an object/);
+    await expect(fake.recall('lease', 5 as unknown as { k?: number })).rejects.toThrow(/recall options must be an object/);
+    await expect(fake.recall('lease', true as unknown as { k?: number })).rejects.toThrow(/recall options must be an object/);
+    await expect(fake.files.add('a.json', '{}', 'application/json' as unknown as { mime?: string })).rejects.toThrow(/files\.add options must be an object/);
+    await expect(fake.files.list('memory/' as unknown as { query?: string })).rejects.toThrow(/files\.list options must be an object/);
+    await expect(fake.files.list([] as unknown as { query?: string })).rejects.toThrow(/files\.list options must be an object/);
+    await expect(fake.messages.send(her.ghostId, 'hi', 'cap-1' as unknown as { cap?: string })).rejects.toThrow(/messages\.send options must be an object/);
+    await expect(fake.messages.send(her.ghostId, 'hi', [] as unknown as { cap?: string })).rejects.toThrow(/messages\.send options must be an object/);
+    expect(seen).toEqual([]);
+    // null still means no options, and a real options object still applies
+    await fake.remember('Lease', 'text', null);
+    expect((await fake.recall('lease', null)).hits).toEqual([]);
+    await fake.files.add('a.txt', 'hi', null);
+    expect((await fake.files.list(null)).length).toBe(2);
+    expect((await fake.messages.send(her.ghostId, 'hi', null)).id).toBe('m1');
+    expect((await fake.files.list({ query: 'memory/' })).length).toBe(1);
+    await fake.files.add('a.json', '{}', { mime: 'application/json' });
+    expect(seen.some((s) => s.includes('mime=application%2Fjson'))).toBe(true);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

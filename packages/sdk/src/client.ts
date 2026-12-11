@@ -155,6 +155,16 @@ export function keywordScore(query: string, text: string): number {
   return Math.round((hit / q.length) * 1000) / 1000;
 }
 
+/** An options argument is an object: a bare string/number/array used to be read for properties it does not
+ * have, so every option in it was silently dropped -- files.list('memory/') listed everything, a cap passed
+ * as messages.send's options never travelled, a mime passed as files.add's options stored the default type.
+ * Null still means no options, as a JavaScript caller forwarding an unset value would expect. */
+function optionsOf<T extends object>(opts: T | null | undefined, method: string): T {
+  if (opts == null) return {} as T;
+  if (typeof opts !== 'object' || Array.isArray(opts)) throw new GhostdriveError(`${method} options must be an object`);
+  return opts;
+}
+
 export class Ghostdrive {
   private readonly base: string;
   private readonly fetchImpl: typeof fetch;
@@ -201,7 +211,8 @@ export class Ghostdrive {
   }
 
   /** Keep a text as an encrypted Markdown file under `memory/`; returns its read capability. */
-  async remember(title: string, text: string, opts: { tags?: readonly string[] } = {}): Promise<Kept> {
+  async remember(title: string, text: string, opts: { tags?: readonly string[] } | null = {}): Promise<Kept> {
+    opts = optionsOf(opts, 'remember');
     if (!title.trim()) throw new GhostdriveError('a title is required');
     if (!text.trim()) throw new GhostdriveError('nothing to remember: the text is empty');
     const name = `${MEMORY_DIR}${slugify(title)}-${Date.now().toString(36)}.md`;
@@ -213,7 +224,8 @@ export class Ghostdrive {
    * backup device with memory on (`ghostdrive backup on`); otherwise a keyword match over the memory files this
    * SDK (and the MCP server) wrote, so recall works on a fresh node too. `source` says which.
    */
-  async recall(query: string, opts: { k?: number; minScore?: number } = {}): Promise<RecallResult> {
+  async recall(query: string, opts: { k?: number; minScore?: number } | null = {}): Promise<RecallResult> {
+    opts = optionsOf(opts, 'recall');
     if (!query.trim()) throw new GhostdriveError('a query is required');
     const k = Math.min(50, Math.max(1, opts.k ?? 8));
     try {
@@ -250,7 +262,8 @@ export class Files {
   constructor(private readonly gd: Ghostdrive) {}
 
   /** Store a file (text or bytes); returns its read capability. Up to 1 GB in one call. */
-  async add(name: string, content: string | Uint8Array, opts: { mime?: string; policy?: 'convergent' | 'random' } = {}): Promise<Kept> {
+  async add(name: string, content: string | Uint8Array, opts: { mime?: string; policy?: 'convergent' | 'random' } | null = {}): Promise<Kept> {
+    opts = optionsOf(opts, 'files.add');
     const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
     const mime = opts.mime ?? (typeof content === 'string' ? 'text/plain' : 'application/octet-stream');
     const q = `name=${encodeURIComponent(name)}&mime=${encodeURIComponent(mime)}${opts.policy ? `&policy=${opts.policy}` : ''}`;
@@ -273,7 +286,8 @@ export class Files {
   }
 
   /** Files in the vault, newest first; `query` filters by name (case-insensitive substring). */
-  async list(opts: { query?: string; limit?: number } = {}): Promise<FileInfo[]> {
+  async list(opts: { query?: string; limit?: number } | null = {}): Promise<FileInfo[]> {
+    opts = optionsOf(opts, 'files.list');
     const all = await this.gd.json<VaultEntry[]>('GET', '/v1/ls');
     const q = (opts.query ?? '').trim().toLowerCase();
     return all.filter((e) => !q || e.name.toLowerCase().includes(q)).sort((a, b) => b.created - a.created).slice(0, opts.limit ?? 50)
@@ -290,7 +304,8 @@ export class Messages {
   }
 
   /** Seal a text (and optionally a file capability) to a Ghost ID and hand it to the node for delivery. */
-  async send(to: string, text: string, opts: { boxKey?: string; cap?: string } = {}): Promise<{ id: string; state: string; detail?: string }> {
+  async send(to: string, text: string, opts: { boxKey?: string; cap?: string } | null = {}): Promise<{ id: string; state: string; detail?: string }> {
+    opts = optionsOf(opts, 'messages.send');
     const keys = this.need();
     const [identity, mailbox] = await Promise.all([keys.identity(), keys.mailbox()]);
     let boxKey = opts.boxKey;
