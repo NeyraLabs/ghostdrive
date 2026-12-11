@@ -190,7 +190,9 @@ export function createApiServer(node: GhostNode, token: string, options: ApiOpti
   const serveMcp = async (req: IncomingMessage, res: ServerResponse, remote = false): Promise<void> => {
     if (req.method !== 'POST') throw new HttpError(405, 'POST only (stateless MCP)');
     const { StreamableHTTPServerTransport } = await import('@modelcontextprotocol/sdk/server/streamableHttp.js');
-    const body = JSON.parse(Buffer.from(await readBody(req, MAX_CHAT_BYTES)).toString('utf8') || 'null') as unknown;
+    let body: unknown;
+    try { body = JSON.parse(Buffer.from(await readBody(req, MAX_CHAT_BYTES)).toString('utf8') || 'null') as unknown; }
+    catch (err) { if (err instanceof HttpError) throw err; throw new HttpError(400, 'invalid JSON'); }
     const self = new NodeApi({ baseUrl: selfBaseUrl(req.socket), token });
     const server = createMcpServer(self, {
       keys: node.keys, ...(mcpOptionsFor(node, { remote }) as Partial<McpOptions>), ...(remote ? { remote: { handles, secret: handleSecret } } : {}),
