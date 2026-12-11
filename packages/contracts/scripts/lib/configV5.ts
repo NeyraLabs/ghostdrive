@@ -89,6 +89,10 @@ export function loadSuiteConfigV5(overrides: Parameters<typeof loadSuiteConfig>[
   const us = v5.utilitySplitBps;
   if (us.storage + us.compute + us.retrieval + us.learning !== 10_000) throw new Error('v5: utility split must sum to 10,000 bps');
   if (v5.pool.tickUpper % v5.pool.tickSpacing !== 0) throw new Error('v5: tickUpper must be a multiple of the tick spacing');
+  for (const k of ['priceUsd', 'ethUsd'] as const) {
+    const v = v5.pool[k];
+    if (typeof v !== 'string' || !/^\d+(\.\d+)?$/.test(v) || BigInt(v.replace('.', '')) === 0n) throw new Error(`v5: pool ${k} must be a positive decimal`);
+  }
   const b = v5.staking.bounds;
   const ecAmounts = splitByParts(amounts.earlyContributors, base.earlyContributors.map((r) => r.amount));
   const earlyContributors = base.earlyContributors.map((r, i) => ({ beneficiary: r.beneficiary, amount: ecAmounts[i]! }));
