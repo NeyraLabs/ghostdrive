@@ -238,6 +238,18 @@ program.command('faucet').argument('<port|off>', 'a loopback port for the one-cl
 
 cliPoint('after-faucet', program, cliCtx);
 
+/** --legacy-until as written: a real calendar date in YYYY-MM-DD (UTC midnight, as Date.parse read it), or NaN. */
+function parseLegacyUntil(s: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
+  if (!m) return Number.NaN;
+  const d = new Date(0);
+  d.setUTCHours(0, 0, 0, 0);
+  d.setUTCFullYear(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  // the Date setters roll 2026-02-30 into March; a date that does not exist is a typo, not a later deadline
+  const real = d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+  return real ? d.getTime() : Number.NaN;
+}
+
 program.command('storage-broker').argument('<port|off>', 'a loopback port for the storage broker (e.g. 4376), or off')
   .description('on an operator server: keep sealed blocks for Ghost IDs without a node (hot cache on this disk, two copies on Filecoin), on 127.0.0.1, for the tunnel to expose at /storage/; the Filecoin wallet key is read from GHOSTDRIVE_FILECOIN_KEY')
   .option('--network <calibration|mainnet>', 'the Filecoin network of the cold tier (default calibration)')
@@ -254,7 +266,7 @@ program.command('storage-broker').argument('<port|off>', 'a loopback port for th
     if (!Number.isSafeInteger(free) || free < 0) throw new Error('--free-bytes is a whole number of bytes');
     const pool = o.pool === undefined ? repo.config.storagePool : o.pool === 'off' ? '' : o.pool.trim();
     if (pool && !/^0x[0-9a-fA-F]{40}$/.test(pool)) throw new Error('--pool is a 0x address, or off');
-    const legacy = o.legacyUntil === undefined ? repo.config.storageLegacyUntil : o.legacyUntil === 'never' ? 0 : Date.parse(o.legacyUntil);
+    const legacy = o.legacyUntil === undefined ? repo.config.storageLegacyUntil : o.legacyUntil === 'never' ? 0 : parseLegacyUntil(o.legacyUntil);
     if (!Number.isSafeInteger(legacy) || legacy < 0) throw new Error('--legacy-until is a date (YYYY-MM-DD) or never');
     await setConfig(repo.path, { storagePort: port, storageNetwork: network, storageFreeBytes: free, storagePool: pool, storageLegacyUntil: legacy });
     print(port ? `storage broker on 127.0.0.1:${port}, Filecoin ${network}, ${free} free bytes per Ghost ID; route https://<relay>/storage/ to it in the tunnel, set GHOSTDRIVE_FILECOIN_KEY in the unit's EnvironmentFile, then restart the daemon` : 'storage broker off; restart the daemon');
