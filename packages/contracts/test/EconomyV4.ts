@@ -83,6 +83,13 @@ async function proposeAndFinalize(v: any, p: Proposal, signers = [ev1, ev2]) {
 // ── the whole suite, end to end ──────────────────────────────────────────────────────────────────────────────
 
 describe('suite v4 end to end on the deploy script', () => {
+  it('the v4 suite config refuses 26 early contributors, whose vesting rows would overflow Genesis MAX_ROWS', () => {
+    const wallets = (n: number) => Array.from({ length: n }, (_, i) => ({ beneficiary: getAddress(`0x${(i + 1).toString(16).padStart(40, '0')}`), parts: 1 }));
+    // 7 pool rows + 26 vesting rows = 33 > Genesis MAX_ROWS = 32, refused by Genesis mid-deploy.
+    assert.throws(() => loadSuiteConfigV4({ earlyContributors: wallets(26) }), /at most 25 early-contributor wallets/);
+    assert.equal(loadSuiteConfigV4({ earlyContributors: wallets(25) }).earlyContributors.length, 25);
+  });
+
   it('stake → vote → pay with fee → fee rewards → mining epoch with the gate → a tranche gated by wallets', async () => {
     const cfg = loadSuiteConfigV4({
       chainId,

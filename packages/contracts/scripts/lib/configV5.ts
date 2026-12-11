@@ -90,6 +90,9 @@ export function loadSuiteConfigV5(overrides: Parameters<typeof loadSuiteConfig>[
   if (us.storage + us.compute + us.retrieval + us.learning !== 10_000) throw new Error('v5: utility split must sum to 10,000 bps');
   if (v5.pool.tickUpper % v5.pool.tickSpacing !== 0) throw new Error('v5: tickUpper must be a multiple of the tick spacing');
   const b = v5.staking.bounds;
+  // Seven pool rows plus one vesting row per wallet must fit Genesis MAX_ROWS = 32; the base limit of 26
+  // would build a 33-row table Genesis refuses mid-deploy.
+  if (base.earlyContributors.length > 25) throw new Error('v5: at most 25 early-contributor wallets (7 pool rows + vesting rows must fit Genesis MAX_ROWS = 32)');
   const ecAmounts = splitByParts(amounts.earlyContributors, base.earlyContributors.map((r) => r.amount));
   const earlyContributors = base.earlyContributors.map((r, i) => ({ beneficiary: r.beneficiary, amount: ecAmounts[i]! }));
   const cfg: Omit<SuiteConfigV5, 'hash'> = {

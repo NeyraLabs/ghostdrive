@@ -16,6 +16,13 @@ const addr = (w: any): Address => getAddress(w.account.address);
 const as = (w: any) => ({ account: w.account });
 
 describe('suite v5 on the deploy script', () => {
+  it('the v5 suite config refuses 26 early contributors, whose vesting rows would overflow Genesis MAX_ROWS', () => {
+    const wallets = (n: number) => Array.from({ length: n }, (_, i) => ({ beneficiary: getAddress(`0x${(i + 1).toString(16).padStart(40, '0')}`), parts: 1 }));
+    // 7 pool rows + 26 vesting rows = 33 > Genesis MAX_ROWS = 32, refused by Genesis mid-deploy.
+    assert.throws(() => loadSuiteConfigV5({ earlyContributors: wallets(26) }), /at most 25 early-contributor wallets/);
+    assert.equal(loadSuiteConfigV5({ earlyContributors: wallets(25) }).earlyContributors.length, 25);
+  });
+
   it('every contract lands at a vanity address, the table holds, the float sits with the Safe, the faucet drips 36.9', async () => {
     const cfg = loadSuiteConfigV5({
       chainId,
