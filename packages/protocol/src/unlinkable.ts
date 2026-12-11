@@ -36,9 +36,14 @@ export const ETH_TOPUP_WEI = 20_000_000_000_000n;
  * The fixed top-ups that cover `required` base units of a token with `decimals`: the smallest single denomination
  * that covers it, else as many of the largest as needed. Every element is one of TOKEN_DENOMINATIONS × 10^decimals.
  */
+function unitFor(decimals: number): bigint {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) throw new RangeError(`token decimals ${decimals} out of range`);
+  return 10n ** BigInt(decimals);
+}
+
 export function topUpsFor(required: bigint, decimals: number): bigint[] {
+  const unit = unitFor(decimals);
   if (required <= 0n) return [];
-  const unit = 10n ** BigInt(decimals);
   const ladder = TOKEN_DENOMINATIONS.map((d) => BigInt(d) * unit);
   const one = ladder.find((d) => d >= required);
   if (one !== undefined) return [one];
@@ -48,7 +53,8 @@ export function topUpsFor(required: bigint, decimals: number): bigint[] {
 
 /** Whether `amount` is one of the fixed token denominations. */
 export const isDenomination = (amount: bigint, decimals: number): boolean =>
-  TOKEN_DENOMINATIONS.some((d) => BigInt(d) * 10n ** BigInt(decimals) === amount);
+  Number.isInteger(decimals) && decimals >= 0 && decimals <= 255
+  && TOKEN_DENOMINATIONS.some((d) => BigInt(d) * 10n ** BigInt(decimals) === amount);
 
 // ── buckets ──────────────────────────────────────────────────────────────────────────────────────────────────────
 

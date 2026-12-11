@@ -53,6 +53,9 @@ describe('unlinkable pins: fixed top-ups', () => {
       }
     }
     expect(isDenomination(5n * 10n ** 6n, 6)).toBe(false);
+    for (const decimals of [-1, 1.5, 256]) expect(() => topUpsFor(unit, decimals)).toThrow(RangeError);
+    expect(isDenomination(unit, -1)).toBe(false);
+    expect(isDenomination(unit, 1.5)).toBe(false);
     expect(TOKEN_DENOMINATIONS).toEqual([1, 10, 100, 1000]);
   });
 });
