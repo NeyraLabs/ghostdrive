@@ -115,6 +115,9 @@ export class DocSync {
   private timer: ReturnType<typeof setInterval> | undefined;
   private presenceTimer: ReturnType<typeof setInterval> | undefined;
   private presenceBusy = false;
+  private discoverBusy = false;
+  /** Rings added while a discovery round was running: discovered once it finishes, not in parallel with it. */
+  private readonly discoverPending = new Set<SyncRing>();
   private running = false;
   /** One announce per ring in flight; a change during it marks the ring dirty and one more round follows. */
   private readonly announcing = new Map<string, Promise<void>>();
@@ -426,9 +429,29 @@ export class DocSync {
   /** Announces this device under today's secret keys and syncs with every other device found there (all rings, or one). */
   async discover(only?: SyncRing): Promise<number> {
     if (!this.running) return 0;
-    let synced = 0;
-    for (const ring of only ? [only] : [...this.rings.values()]) synced += await this.discoverRing(ring);
-    return synced;
+    // One round at a time, as with presence: a round walks the DHT and then exchanges with each provider in turn
+    // (15 s apiece), so it routinely outlasts the discovery interval, and rounds started on top of each other
+    // repeated the same DHT walks and exchanges without bound. A full round asked for while one runs is left to
+    // the next interval; one ring (addRing) is queued and runs as soon as the current round finishes.
+    if (this.discoverBusy) {
+      if (only) this.discoverPending.add(only);
+      return 0;
+    }
+    this.discoverBusy = true;
+    try {
+      let synced = 0;
+      let rings: readonly SyncRing[] | undefined = only ? [only] : undefined;
+      for (;;) {
+        for (const ring of rings ?? [...this.rings.values()]) synced += await this.discoverRing(ring);
+        const pending = [...this.discoverPending].filter((ring) => [...this.rings.values()].includes(ring));
+        this.discoverPending.clear();
+        if (!this.running || pending.length === 0) return synced;
+        rings = pending;
+      }
+    } finally {
+      this.discoverBusy = false;
+      this.discoverPending.clear();
+    }
   }
 
   private async discoverRing(ring: SyncRing): Promise<number> {
