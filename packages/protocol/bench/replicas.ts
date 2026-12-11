@@ -7,11 +7,14 @@ import { planErasure } from '../src/erasure.js';
 import { newReplicaNonce, replicaDealKey, replicaSetKey, whitenBlock, whitenShard } from '../src/replicas.js';
 import { StorageTree } from '../src/storageProof.js';
 
-const mib = Number(process.argv[2] ?? 64);
+const requestedMib = Number(process.argv[2] ?? 64);
+if (!Number.isFinite(requestedMib) || requestedMib <= 0) throw new Error(`MiB must be a positive number, got ${process.argv[2]}`);
 const BLOCK = 256 * 1024;
-const blocks = Array.from({ length: Math.ceil((mib * 1024 * 1024) / BLOCK) }, (_, i) => {
+const blocks = Array.from({ length: Math.ceil((requestedMib * 1024 * 1024) / BLOCK) }, (_, i) => {
   const b = new Uint8Array(BLOCK); crypto.getRandomValues(b.subarray(0, Math.min(BLOCK, 65536))); b[0] = i & 0xff; return b;
 });
+// Blocks round up to whole 256 KiB units, so report and rate the bytes actually benchmarked, not the request.
+const mib = (blocks.length * BLOCK) / (1024 * 1024);
 const setKey = replicaSetKey(new Uint8Array(32).fill(1), 'bench');
 const t = async (f: () => Promise<unknown> | unknown): Promise<number> => { const s = performance.now(); await f(); return performance.now() - s; };
 const rate = (ms: number) => `${(mib / (ms / 1000)).toFixed(0)} MiB/s`;
