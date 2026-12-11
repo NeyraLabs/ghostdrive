@@ -74,6 +74,30 @@ interface OwnerJson {
 
 export const ownerFile = (repoPath: string): string => join(repoPath, 'owner.json');
 
+/**
+ * The chain settings of an `owner setup`, checked before owner.json is rewritten: the RPC is an http(s) URL
+ * the daemon's http transport can dial, and escrow, registry, token (and the repair vault, when named) are
+ * contract addresses, never the zero address. These used to be stored as given (the addresses only had to
+ * parse), so a mistyped RPC or a zero escrow was saved as a move to a new escrow — unplacing every stored
+ * file's shards — and only failed later, in the daemon.
+ */
+export function ownerSetup(
+  rpc: string, escrow: string, registry: string, token: string, repairVault?: string,
+): { rpcUrl: string; escrow: Address; registry: Address; token: Address; repairVault?: Address } {
+  const rpcUrl = rpc.trim();
+  let url: URL;
+  try { url = new URL(rpcUrl); } catch { throw new Error(`--rpc is an http(s) JSON-RPC URL, got "${rpc}"`); }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`--rpc is an http(s) JSON-RPC URL, got "${rpc}"`);
+  const address = (flag: string, value: string): Address => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(value) || /^0x0{40}$/.test(value)) throw new Error(`${flag} is a contract address, got "${value}"`);
+    return value as Address;
+  };
+  return {
+    rpcUrl, escrow: address('--escrow', escrow), registry: address('--registry', registry), token: address('--token', token),
+    ...(repairVault ? { repairVault: address('--repair-vault', repairVault) } : {}),
+  };
+}
+
 /** Stable id of a set; a set of unique replicas (protocol replicas.ts) has its own, so a re-pin is a new set. */
 export function setId(layout: ErasureLayout, uniqueReplicas = false): string {
   return createHash('sha256').update(JSON.stringify(layout)).update(uniqueReplicas ? '|ghostdrive/replica/v1' : '').digest('hex').slice(0, 16);

@@ -909,9 +909,9 @@ ownerCmd.command('setup').description('set the chain RPC, StorageEscrow, Provide
   .option('--repair-vault <address>', 'RepairVault next to the escrow: keeps pins repaired while you are away (`ghostdrive repair on`)')
   .option('--exclude-operators <labels>', 'comma-separated operators never chosen for a deal, `none` for none (default: ghostdrive-test, the label of test providers)')
   .action(async (o: { rpc: string; escrow: string; registry: string; token: string; lan?: boolean; hot?: string; tokenUsd?: string; maxDealUsd?: string; rebalance?: string; unlinkable?: string; repairVault?: string; excludeOperators?: string }) => {
-    const { memoryForEscrow, mutateOwnerConfig, setsForEscrow } = await import('./owner.js');
+    const { memoryForEscrow, mutateOwnerConfig, ownerSetup, setsForEscrow } = await import('./owner.js');
     const { isAddress } = await import('viem');
-    for (const a of [o.escrow, o.registry, o.token, ...(o.repairVault ? [o.repairVault] : [])]) if (!isAddress(a)) throw new Error(`not an address: ${a}`);
+    const setup = ownerSetup(o.rpc, o.escrow, o.registry, o.token, o.repairVault); // before owner.json: a mistyped rpc or zero escrow must not unplace the saved sets
     const { cohortLabel } = await import('@ghostdrive/protocol');
     const raw = o.excludeOperators === undefined || o.excludeOperators.trim() === 'none' ? [] : o.excludeOperators.split(',').map((x) => x.trim()).filter(Boolean);
     const excludeOperators = raw.map((x) => cohortLabel(x));
@@ -921,19 +921,19 @@ ownerCmd.command('setup').description('set the chain RPC, StorageEscrow, Provide
     const cfg = disk ?? { sets: [] };
     const { allowSameSubnet: _lan, keeperMemory: _memory, ...rest } = cfg as typeof cfg & { allowSameSubnet?: boolean; keeperMemory?: unknown };
     // the keeper's memory (refusals, caps, pending cancels, extra deals) is about the old escrow's deals: it goes with them
-    const memory = 'escrow' in cfg ? memoryForEscrow(cfg, o.escrow as `0x${string}`, o.token as `0x${string}`) : undefined;
+    const memory = 'escrow' in cfg ? memoryForEscrow(cfg, setup.escrow, setup.token) : undefined;
     if (memory) Object.assign(rest, { keeperMemory: memory });
     // deals of another escrow are not this escrow's: their shards are placed again (a running daemon must restart)
-    const { sets, moved } = 'escrow' in cfg ? setsForEscrow(cfg, o.escrow as `0x${string}`, o.token as `0x${string}`) : { sets: cfg.sets, moved: 0 };
+    const { sets, moved } = 'escrow' in cfg ? setsForEscrow(cfg, setup.escrow, setup.token) : { sets: cfg.sets, moved: 0 };
     return { out: moved, cfg: {
-      ...rest, sets, rpcUrl: o.rpc, escrow: o.escrow as `0x${string}`, registry: o.registry as `0x${string}`, token: o.token as `0x${string}`,
+      ...rest, sets, rpcUrl: setup.rpcUrl, escrow: setup.escrow, registry: setup.registry, token: setup.token,
       ...(o.lan ? { allowSameSubnet: true } : {}),
       ...(o.hot ? { hotProviders: o.hot.split(',').map((a) => a.trim().toLowerCase()).filter((a) => isAddress(a)) } : {}),
       ...(o.tokenUsd && Number(o.tokenUsd) > 0 ? { tokenUsd: Number(o.tokenUsd) } : {}),
       ...(o.maxDealUsd && Number(o.maxDealUsd) > 0 ? { maxDealUsd: Number(o.maxDealUsd) } : {}),
       ...(o.rebalance === 'off' ? { rebalanceCohorts: false } : o.rebalance === 'on' ? { rebalanceCohorts: true } : {}),
       ...(o.unlinkable === 'off' ? { unlinkable: false } : o.unlinkable === 'on' ? { unlinkable: true } : {}),
-      ...(o.repairVault ? { repairVault: o.repairVault as `0x${string}` } : {}),
+      ...(setup.repairVault ? { repairVault: setup.repairVault } : {}),
       ...(o.excludeOperators !== undefined ? { excludeOperators: excludeOperators as string[] } : {}),
     } };
     });
