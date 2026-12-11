@@ -33,11 +33,25 @@ export function create2Address(factory: Address, salt: Hex, initCodeHash: Hex): 
 
 export function matches(address: string, t: VanityTarget): boolean {
   const a = address.toLowerCase().slice(2);
-  return a.startsWith(t.prefix) && a.endsWith(t.suffix);
+  // the worker reads the target as hex nibbles (either case); compare in the same case it searches in
+  return a.startsWith(t.prefix.toLowerCase()) && a.endsWith(t.suffix.toLowerCase());
+}
+
+/** A target no address can satisfy must be refused up front, not searched for forever. */
+function checkTarget(t: VanityTarget): void {
+  const prefix = t.prefix.toLowerCase();
+  const suffix = t.suffix.toLowerCase();
+  if (!/^[0-9a-f]*$/.test(prefix) || !/^[0-9a-f]*$/.test(suffix)) throw new Error(`vanity target must be hex nibbles, got prefix ${JSON.stringify(t.prefix)} suffix ${JSON.stringify(t.suffix)}`);
+  if (prefix.length > 40 || suffix.length > 40) throw new Error('vanity prefix and suffix are at most the 40 nibbles of an address');
+  for (let i = 0; i < prefix.length; i++) {
+    const j = i - (40 - suffix.length); // where prefix nibble i lands inside the suffix, when they overlap
+    if (j >= 0 && j < suffix.length && prefix[i] !== suffix[j]) throw new Error(`vanity target ${prefix}…${suffix} cannot match any address: prefix and suffix disagree where they overlap`);
+  }
 }
 
 /** Searches salts on every core until one gives a matching address; returns the salt to send and the address. */
 export async function mineSalt(o: { mode: VanityMode; factory: Address; sender: Address; chainId: number; initCodeHash: Hex; initializerHash?: Hex; target: VanityTarget; workers?: number }): Promise<{ salt: Hex; address: Address }> {
+  checkTarget(o.target);
   const n = o.workers ?? Math.max(1, availableParallelism() - 1);
   const pool: Worker[] = [];
   try {
