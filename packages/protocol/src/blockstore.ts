@@ -63,8 +63,12 @@ export class VerifyingBlockstore implements Blockstore {
 
 /** Reads from the first store that has the block, writes through to the first store. */
 export class TieredBlockstore implements Blockstore {
-  constructor(private readonly tiers: readonly Blockstore[]) {
+  private readonly tiers: readonly Blockstore[];
+
+  constructor(tiers: readonly Blockstore[]) {
     if (tiers.length === 0) throw new RangeError('at least one tier is required');
+    // Snapshot the list: mutating the caller's array later must not redirect writes to another store.
+    this.tiers = [...tiers];
   }
 
   async put(cid: string, bytes: Uint8Array): Promise<void> {
