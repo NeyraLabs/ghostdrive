@@ -979,6 +979,9 @@ program.command('store <cap>')
     const repo = await openRepo(repoPath());
     const cfg = await readOwnerConfig(repo.path);
     if (!cfg?.rpcUrl) throw new Error('run `ghostdrive owner setup` first');
+    // Decimal text only, before parity blocks or owner.json: Number() read `0x20` and `0b100000` as
+    // 32 challenges and `1e1` as 10, and that count was persisted as the deal term the daemon opens.
+    if (!/^\d+$/.test(o.challenges)) throw new Error('--challenges is a whole decimal challenge count (2–64)');
     const challenges = Number(o.challenges);
     if (!Number.isInteger(challenges) || challenges < 2 || challenges > 64) throw new Error('--challenges must be 2–64');
     const store = new VerifyingBlockstore(new FsBlockstore(join(repo.path, 'blocks')));
