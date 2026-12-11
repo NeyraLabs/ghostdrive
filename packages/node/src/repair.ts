@@ -237,7 +237,10 @@ export async function refreshTicket(r: SetRepair, publicClient: PublicClient, es
 
 /** Hands a ticket to one delegate node. */
 export async function sendRepairTicket(node: Libp2p, target: string | PeerId, ticket: SignedRepairTicket, timeoutMs = 30_000): Promise<{ accepted: boolean; reason?: string }> {
-  const signal = AbortSignal.timeout(timeoutMs);
+  // An unusable timeout (NaN from a parsed config value, Infinity, negative) makes
+  // AbortSignal.timeout throw a RangeError before the dial, so the ticket is never handed over.
+  const waitMs = Number.isFinite(timeoutMs) && timeoutMs >= 0 ? Math.min(Math.floor(timeoutMs), 4_294_967_295) : 30_000;
+  const signal = AbortSignal.timeout(waitMs);
   const stream = typeof target === 'string'
     ? await node.dialProtocol(multiaddr(target), REPAIR_TICKET_PROTOCOL, { signal })
     : await node.dialProtocol(target, REPAIR_TICKET_PROTOCOL, { signal });
