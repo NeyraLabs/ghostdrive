@@ -25,13 +25,25 @@ export function chunkText(text: string, opts: ChunkOptions = {}): string[] {
   const push = (): void => { if (current.trim()) out.push(current.trim()); current = ''; };
   const add = (piece: string): void => {
     if (piece.length > size) {
-      // A sentence or a wall of text longer than a chunk: hard cuts with overlap.
+      // A sentence or a wall of text longer than a chunk: hard cuts with overlap. A cut never lands
+      // inside a surrogate pair: half an astral character in each chunk is a lone surrogate the
+      // embedding model and the sealed snapshot cannot carry, so the character is lost to recall.
       push();
-      for (let i = 0; i < piece.length; i += size - overlap) out.push(piece.slice(i, i + size).trim());
+      const high = (c: number): boolean => c >= 0xd800 && c <= 0xdbff;
+      const low = (c: number): boolean => c >= 0xdc00 && c <= 0xdfff;
+      for (let i = 0; i < piece.length;) {
+        let end = Math.min(i + Math.floor(size), piece.length);
+        if (end < piece.length && high(piece.charCodeAt(end - 1)) && low(piece.charCodeAt(end))) end--;
+        out.push(piece.slice(i, end).trim());
+        if (end >= piece.length) break;
+        i = Math.max(i + 1, end - Math.floor(overlap));
+        if (low(piece.charCodeAt(i))) i++; // the pair it completes is already whole in the chunk just cut
+      }
       return;
     }
     if (current.length + piece.length + 1 > size) {
-      const tail = current.slice(-overlap);
+      const rawTail = current.slice(-overlap);
+      const tail = rawTail.length > 0 && rawTail.charCodeAt(0) >= 0xdc00 && rawTail.charCodeAt(0) <= 0xdfff ? rawTail.slice(1) : rawTail;
       push();
       current = tail.includes(' ') ? `${tail.slice(tail.indexOf(' ') + 1)} ` : '';
     }
