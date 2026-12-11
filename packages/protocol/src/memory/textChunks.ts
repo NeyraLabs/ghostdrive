@@ -15,9 +15,12 @@ export interface ChunkOptions {
 const SENTENCE = /(?<=[.!?。！？])\s+/u;
 
 export function chunkText(text: string, opts: ChunkOptions = {}): string[] {
-  const size = Math.max(100, opts.size ?? 600);
-  const overlap = Math.min(size / 2, Math.max(0, opts.overlap ?? 80));
-  const min = Math.max(0, opts.min ?? 120);
+  // An unusable option (NaN, Infinity) falls back to its default: a NaN overlap made the hard-cut loop
+  // step by NaN and drop the rest of a long passage, a NaN size made one chunk of the whole text.
+  const usable = (v: number | undefined, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+  const size = Math.max(100, usable(opts.size, 600));
+  const overlap = Math.min(size / 2, Math.max(0, usable(opts.overlap, 80)));
+  const min = Math.max(0, usable(opts.min, 120));
   const clean = text.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
   if (!clean) return [];
   const out: string[] = [];
