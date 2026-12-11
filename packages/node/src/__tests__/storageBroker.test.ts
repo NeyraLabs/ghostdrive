@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -361,5 +361,24 @@ describe('storage broker: unlinkable credits', () => {
     expect((await s.put(ghost, await blocks(10, 1, 1000))).status).toBe(402);
     expect((await s.issue(ghost, 3)).r.status).toBe(200); // tokens still come
     await s.b.stop();
+  });
+});
+
+describe('storage broker lifecycle', () => {
+  it('starting twice does not leak the first server past stop, and restarting does not recount segments', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'broker-'));
+    dirs.push(dir);
+    await writeFile(join(dir, 'segments.jsonl'), `${JSON.stringify({ id: 's1', pieceCid: 'p1', copies: [], payloadBytes: 0, at: 0, entries: [] })}\n`);
+    const b = new StorageBroker({ dir, port: 0, cold: memoryCold(), freeBytes: 10_000, segmentBytes: 1 << 20, flushAfterMs: 60_000 });
+    await b.start();
+    const firstPort = b.port;
+    await b.start(); // a second server on another port would outlive stop(), which only closes the latest
+    expect(b.port).toBe(firstPort);
+    expect(await (await fetch(`http://127.0.0.1:${firstPort}/storage/stats`)).json()).toMatchObject({ segments: 1 });
+    await b.stop();
+    await expect(fetch(`http://127.0.0.1:${firstPort}/storage/stats`)).rejects.toThrow();
+    await b.start();
+    expect(await (await fetch(`http://127.0.0.1:${b.port}/storage/stats`)).json()).toMatchObject({ segments: 1 });
+    await b.stop();
   });
 });
