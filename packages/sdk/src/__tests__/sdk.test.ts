@@ -203,5 +203,9 @@ describe('@ghostdrive/sdk', () => {
     expect(slugify('')).toBe('memory');
     expect(keywordScore('when does the lease end', 'The lease runs until 30 June 2027.')).toBeCloseTo(0.5, 2);
     expect(keywordScore('lease end', 'nothing here')).toBe(0);
+    // Chinese/Japanese have no spaces: a query's character pairs must match inside a longer sentence
+    expect(keywordScore('\u79df\u7ea6\u4f55\u65f6\u5230\u671f', '\u79df\u7ea6\u5230\u671f\u65e5\u662f2027\u5e746\u670830\u65e5')).toBeGreaterThan(0.34);
+    expect(keywordScore('\u8cc3\u8cb8\u5951\u7d04\u306f\u3044\u3064\u7d42\u308f\u308b', '\u8cc3\u8cb8\u5951\u7d04\u306f2027\u5e746\u670830\u65e5\u306b\u7d42\u308f\u308b')).toBeGreaterThan(0.34);
+    expect(keywordScore('\u79df\u7ea6', '\u6211\u7684\u79df\u7ea6\u5230\u671f\u4e86')).toBe(1);
   });
 });
