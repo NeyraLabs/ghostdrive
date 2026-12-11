@@ -26,6 +26,8 @@ describe('cumulative claims tree', () => {
     expect([...e1]).toEqual([[A.toLowerCase(), 10n], [B.toLowerCase(), 1n]]);
     expect(e2.get(B.toLowerCase() as `0x${string}`)).toBe(5n);
     expect(() => accumulate(e1, new Map([[A, -1n]]))).toThrow();
+    const respelled = accumulate(new Map([[A, 10n], [A.toUpperCase().replace('0X', '0x'), 7n]]), new Map([[A, 1n]]));
+    expect(respelled.get(A.toLowerCase() as `0x${string}`)).toBe(18n);
   });
 
   it('refuses malformed addresses and duplicate accounts', () => {
