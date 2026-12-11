@@ -179,3 +179,27 @@ describe('pulse', () => {
     await pulse.stop();
   });
 });
+
+describe('pulse: damaged saved joins', () => {
+  it('one damaged joins.log line does not hide the members after it', async () => {
+    const t = Date.parse('2026-11-06T10:00:00Z');
+    const ticket = 'a'.repeat(64);
+    await writeFile(join(dir, 'joins.log'), `bad wallet 99999999999999999999\n${ticket} wallet ${t - 1000}\n`);
+    const f = fakeLibp2p([]);
+    const pulse = new Pulse({ libp2p: f.lp, dir, port: 0, nodeProtocol: NODE, now: () => t });
+    await pulse.start();
+    expect((await pulse.stats()).joined).toMatchObject({ total: 1, today: 1 });
+    await pulse.stop();
+  });
+
+  it('one damaged joins.json entry does not hide the members after it', async () => {
+    const t = Date.parse('2026-11-06T10:00:00Z');
+    const ticket = 'b'.repeat(64);
+    await writeFile(join(dir, 'joins.json'), JSON.stringify({ v: 1, tickets: { bad: 42, [ticket]: ['wallet', '2026-11-06'] }, hours: {}, last: t }));
+    const f = fakeLibp2p([]);
+    const pulse = new Pulse({ libp2p: f.lp, dir, port: 0, nodeProtocol: NODE, now: () => t });
+    await pulse.start();
+    expect((await pulse.stats()).joined).toMatchObject({ total: 1, today: 1 });
+    await pulse.stop();
+  });
+});
