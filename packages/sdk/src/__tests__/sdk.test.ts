@@ -198,6 +198,20 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('files.read reports a file body that breaks mid-download as a GhostdriveError, not a raw fetch error', async () => {
+    const broken = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => new Response(
+      new ReadableStream({ pull(controller) { controller.enqueue(new TextEncoder().encode('partial')); controller.error(new Error('connection reset')); } }),
+      { headers: { 'content-type': 'text/plain' } },
+    )) as typeof fetch });
+    await expect(broken.files.read('cap-1')).rejects.toBeInstanceOf(GhostdriveError);
+    await expect(broken.files.read('cap-1')).rejects.toMatchObject({ status: 200 });
+    await expect(broken.files.readText('cap-1')).rejects.toThrow(/could not be read in full/);
+    const good = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => new Response('hello', { headers: { 'content-type': 'text/plain' } })) as typeof fetch });
+    const back = await good.files.read('cap-1');
+    expect(new TextDecoder().decode(back.bytes)).toBe('hello');
+    expect(back.mime).toBe('text/plain');
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
