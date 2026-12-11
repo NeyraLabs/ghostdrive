@@ -32,6 +32,7 @@ const WALLET = /^0x[0-9a-f]{40}$/;
 const ID = /^[a-z2-7]{50,60}$/;
 
 export async function signFaucetRequest(id: Signer, wallet: string, at = Date.now(), chainId = FAUCET_CHAIN_ID): Promise<FaucetRequest> {
+  if (!WALLET.test(wallet.toLowerCase())) throw new Error(`not a wallet address: ${wallet}`);
   return signObject(id, 'faucet_request', { v: 1, wallet: wallet.toLowerCase(), chainId, at: Math.floor(at) });
 }
 
