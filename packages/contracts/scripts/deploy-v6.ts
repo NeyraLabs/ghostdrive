@@ -28,6 +28,7 @@ const chainId = await publicClient.getChainId();
 if (chainId === 1 || chainId === 8453) { console.error('refusing: this is the TESTNET suite (Test DRIVE); it never deploys to a mainnet'); process.exit(2); }
 
 const local = process.env.DEPLOY_LOCAL === '1';
+if (local && chainId !== 31337) { console.error(`DEPLOY_LOCAL is a rehearsal on the local Hardhat chain (31337), not chain ${chainId}; refusing to deploy the v6 testnet suite there`); process.exit(2); }
 const me = getAddress(deployer.account.address);
 const roles = local
   ? { guardian: getAddress(wallets[1]!.account.address), communityPublisher: getAddress(wallets[1]!.account.address), evaluators: wallets.slice(2, 5).map((w) => getAddress(w.account.address)), threshold: 2 }
