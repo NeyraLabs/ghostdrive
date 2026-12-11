@@ -1519,12 +1519,28 @@ program.command('send <ghostId> <text>').description("seal a message to a Ghost 
     print(await (await api(repo, 'POST', '/v1/send', { envelope: env, at })).json());
   });
 
-/** "+2h", "+30m", "+1d" or an ISO 8601 time. */
+/** "+2h", "+30m", "+1d" or an ISO 8601 time. The named time must exist: Date.parse rolls a date that does
+ * not (2027-02-29) into the next month, and a relative time with enough digits overflows to Infinity,
+ * which JSON sends as null and the node reads as "now" — both deliver at a time nobody named. */
 function parseWhen(s: string): number {
   const rel = /^\+(\d+)([mhd])$/.exec(s.trim());
-  if (rel) return Date.now() + Number(rel[1]) * { m: 60_000, h: 3600_000, d: 86_400_000 }[rel[2] as 'm' | 'h' | 'd']!;
+  if (rel) {
+    const t = Date.now() + Number(rel[1]) * { m: 60_000, h: 3600_000, d: 86_400_000 }[rel[2] as 'm' | 'h' | 'd']!;
+    if (!Number.isFinite(t)) throw new Error(`--at: ${s} is not a time`);
+    return t;
+  }
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(s.trim());
+  if (iso) {
+    const [year, month, day] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+    const check = new Date(0);
+    check.setUTCHours(0, 0, 0, 0);
+    check.setUTCFullYear(year, month - 1, day);
+    if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) {
+      throw new Error(`--at: ${s} is not a real date`);
+    }
+  }
   const t = Date.parse(s);
-  if (Number.isNaN(t)) throw new Error('--at: use ISO 8601 or +30m / +2h / +1d');
+  if (Number.isNaN(t) || !Number.isFinite(t)) throw new Error('--at: use ISO 8601 or +30m / +2h / +1d');
   return t;
 }
 
