@@ -480,7 +480,8 @@ export class DealIntake {
     try {
       if (stake > 0n) {
         const approve = await walletClient.writeContract({ address: token, abi: ERC20_ABI, functionName: 'approve', args: [escrow, stake], chain: walletClient.chain });
-        await publicClient.waitForTransactionReceipt({ hash: approve });
+        const approveReceipt = await publicClient.waitForTransactionReceipt({ hash: approve });
+        if (approveReceipt.status !== 'success') return refuse('stake approve reverted', this.retryMs(), 'accept');
       }
       // the accept's nonce, so a later check can tell an accept still waiting from one another transaction replaced
       sentNonce = await (async () => publicClient.getTransactionCount({ address: walletClient.account.address, blockTag: 'pending' }))().catch(() => undefined);
