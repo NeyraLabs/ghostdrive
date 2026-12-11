@@ -137,3 +137,15 @@ describe('drand beacon helpers', () => {
     await expect(fetchDrandSignature(7n, { relays: ['https://down'], fetchImpl })).rejects.toThrow(/503/);
   });
 });
+
+describe('storage tree root copy', () => {
+  it('hands out a copy: mutating it cannot rewrite the commitment proofs verify against', async () => {
+    const tree = await StorageTree.build([bytes(2000, 7), bytes(500, 8)]);
+    const before = tree.commitment();
+    const handed = tree.root;
+    handed[0] = (handed[0]! + 1) & 0xff;
+    expect(tree.commitment()).toEqual(before);
+    expect(toHex(tree.root)).toBe(before.root);
+    expect(await verifySegmentProof(before, tree.prove(0))).toBe(true);
+  });
+});
