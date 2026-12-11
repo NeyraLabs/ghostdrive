@@ -23,7 +23,7 @@ describe('LocalIndex', () => {
     expect(idx.list({ limit: 2, offset: 1 }).map((e) => e.name)).toEqual(['report-draft.docx', 'holiday.jpg']);
     expect(idx.list({ query: 'REPORT' }).map((e) => e.name)).toEqual(['report-draft.docx', 'Quarterly Report.pdf']);
     expect(idx.count('report')).toBe(2);
-    expect(idx.list({ query: '_' }).map((e) => e.name)).toEqual(['a_b.txt']); // LIKE wildcards are escaped
+    expect(idx.list({ query: '_' }).map((e) => e.name)).toEqual(['a_b.txt']); // '_' is a literal, not a wildcard
     expect(idx.list({ query: 'zz"' })).toEqual([]); // quotes cannot break the FTS query
     idx.upsert([{ ...entry(2, 'holiday.jpg'), pinned: ['pinata'] }]);
     expect(idx.get(entry(2).cid)?.pinned).toEqual(['pinata']);
@@ -101,6 +101,18 @@ describe('LocalIndex', () => {
     const again = await LocalIndex.open({ keys, store, sqlite });
     expect(again.searchNotes('mom')).toEqual(['c']);
     for (const bytes of store.files.values()) expect(new TextDecoder('latin1').decode(bytes)).not.toContain('call mom');
+  });
+
+  it('matches a short non-ASCII query case-insensitively', async () => {
+    const idx = await LocalIndex.open({ keys: await ring(7), store: new MemorySnapshotStore(), sqlite });
+    idx.upsert([entry(1, 'Äpfel.txt'), entry(2, 'plain.txt')]);
+    // Below 3 characters the search is a substring scan, and SQLite LIKE folds ASCII only,
+    // so 'äp' used to miss 'Äpfel.txt' even though the query is documented case-insensitive.
+    expect(idx.list({ query: 'äp' }).map((e) => e.name)).toEqual(['Äpfel.txt']);
+    expect(idx.count('äp')).toBe(1);
+    idx.replaceNotes([{ id: 'n', title: 'Obst', body: 'Äpfel kaufen', updated: 1 }]);
+    expect(idx.searchNotes('äp')).toEqual(['n']);
+    await idx.close();
   });
 
   it('rebuild replaces every row and persists', async () => {
