@@ -88,6 +88,9 @@ export const isFirstYearTable = (table: readonly bigint[]): boolean =>
 
 /** Total releasable by the end of day `day` (0-based days since start), linear inside each year. */
 export function unlockedByDay(table: readonly bigint[], day: number): bigint {
+  // A malformed day (NaN from a computed state, 1e999 in stored JSON, a fraction) must not reach the BigInt
+  // conversion below as a confusing RangeError, and Infinity must not silently unlock the whole reserve.
+  if (!Number.isInteger(day)) throw new RangeError('day must be an integer');
   if (day < 0) return 0n;
   const y = Math.floor(day / DAYS_PER_YEAR);
   if (y >= EMISSION_YEARS) return table[EMISSION_YEARS] as bigint;

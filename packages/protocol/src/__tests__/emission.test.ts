@@ -58,6 +58,15 @@ describe('daily release', () => {
     expect(drive(dayEmission(table, EMISSION_YEARS * DAYS_PER_YEAR - 1))).toBeCloseTo(12.99, 0);
   });
 
+  it('refuses a NaN, fractional or infinite day instead of unlocking everything or throwing on BigInt(NaN)', () => {
+    for (const day of [Number.NaN, 1.5, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(() => unlockedByDay(table, day)).toThrow(RangeError);
+      expect(() => dayEmission(table, day)).toThrow(RangeError);
+      expect(() => dailyBudget(table, day, 0n)).toThrow(RangeError);
+    }
+    expect(unlockedByDay(table, -1)).toBe(0n); // a negative integer day is still simply before the start
+  });
+
   it('re-releases unspent budget at 1/369 per day, so nothing is lost and nothing is dumped', () => {
     const carry = 369n * WEI;
     const { budget, carryLeft } = dailyBudget(table, 0, carry);
