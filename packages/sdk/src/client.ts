@@ -134,7 +134,9 @@ const MEMORY_DIR = 'memory/';
 const KEYWORD_SCAN_LIMIT = 200;
 
 export function slugify(s: string): string {
-  return s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'memory';
+  // NFKD splits an accented letter into the letter plus a combining mark; drop the mark (as keyword
+  // matching does) instead of turning it into a hyphen inside the word: "résumé" -> "resume", not "re-sume".
+  return s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]+/g, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'memory';
 }
 
 /** The body `remember` writes: a Markdown file with the title as heading and optional tags in the header. */
