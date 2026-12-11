@@ -176,6 +176,8 @@ export function aliasError(input: string): string | null {
 
 /** Record hash committed on chain: SHA-256 of the alias record (ghost id and the relay hints a sender needs). */
 export async function aliasRecordHash(record: { ghostId: string; relays?: readonly string[]; nodePeerIds?: readonly string[] }): Promise<Uint8Array> {
-  const canon = JSON.stringify({ v: 1, ghostId: record.ghostId, relays: [...(record.relays ?? [])].sort(), nodePeerIds: [...(record.nodePeerIds ?? [])].sort() });
+  // one hash per record: the hints are a set (sorted, no duplicates) and a Ghost ID is lowercase,
+  // so a respelled record still matches the hash committed on chain
+  const canon = JSON.stringify({ v: 1, ghostId: record.ghostId.toLowerCase(), relays: [...new Set(record.relays ?? [])].sort(), nodePeerIds: [...new Set(record.nodePeerIds ?? [])].sort() });
   return new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(canon)));
 }
