@@ -250,3 +250,32 @@ describe('the node in the vault\u2019s device list', () => {
     off();
   }, 30_000);
 });
+
+describe('Mesh.start', () => {
+  it('starting twice (or two starts at once) registers each protocol once, and a stopped mesh can start again', async () => {
+    const handled = new Set<string>();
+    const listeners = new Set<unknown>();
+    const libp2p = {
+      peerId: { toString: () => 'peer-self' },
+      addEventListener: (_t: string, fn: unknown) => { listeners.add(fn); },
+      removeEventListener: (_t: string, fn: unknown) => { listeners.delete(fn); },
+      handle: async (protocol: string) => {
+        await new Promise((r) => setTimeout(r, 5));
+        if (handled.has(protocol)) throw new Error(`protocol already handled: ${protocol}`);
+        handled.add(protocol);
+      },
+      unhandle: async (protocol: string) => { handled.delete(protocol); },
+    };
+    const mesh = new Mesh({ libp2p: libp2p as never, keys: {} as never, identity: async () => null });
+    await Promise.all([mesh.start(), mesh.start()]);
+    await mesh.start();
+    expect([...handled].sort()).toEqual([MESH_AUTH_PROTOCOL, TUNNEL_PROTOCOL].sort());
+    expect(listeners.size).toBe(1);
+    await mesh.stop();
+    expect(handled.size).toBe(0);
+    expect(listeners.size).toBe(0);
+    await mesh.start();
+    expect(handled.size).toBe(2);
+    await mesh.stop();
+  });
+});
