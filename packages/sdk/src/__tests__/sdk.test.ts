@@ -198,6 +198,18 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('call refuses a body on GET or HEAD instead of reporting the node unreachable', async () => {
+    const seen: string[] = [];
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async (input: RequestInfo | URL) => { seen.push(String(input)); return new Response('{}'); }) as typeof fetch });
+    await expect(fake.call('GET', '/v1/status', { a: 1 })).rejects.toThrow(/GET requests cannot have a body/);
+    await expect(fake.call('get', '/v1/status', { a: 1 })).rejects.toThrow(/GET requests cannot have a body/);
+    await expect(fake.call('HEAD', '/v1/status', undefined, new Uint8Array([1]))).rejects.toThrow(/HEAD requests cannot have a body/);
+    expect(seen).toEqual([]);
+    await fake.call('POST', '/v1/search', { query: 'lease' });
+    await fake.call('GET', '/v1/status');
+    expect(seen).toEqual(['https://node.example/v1/search', 'https://node.example/v1/status']);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
