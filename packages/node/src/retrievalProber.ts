@@ -88,6 +88,7 @@ export interface ProberOptions {
 export class RetrievalProber {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private loops: ReturnType<typeof setInterval>[] = [];
+  private generation = 0;
   private state: ProbeState | null = null;
   private readonly budget: ProbeBudget;
   readonly stats = { probes: 0, passed: 0, failed: 0, skipped: 0, repairs: 0, published: 0, collected: 0 };
@@ -108,7 +109,9 @@ export class RetrievalProber {
 
   start(): void {
     if (this.timer) return;
+    const generation = ++this.generation;
     const schedule = (): void => {
+      if (generation !== this.generation) return;
       this.timer = setTimeout(() => { void this.probeOnce().catch(() => undefined).finally(schedule); }, nextProbeGap(() => this.rand()));
       (this.timer as { unref?: () => void }).unref?.();
     };
@@ -123,6 +126,8 @@ export class RetrievalProber {
   }
 
   stop(): void {
+    // A probe still in flight must not reschedule itself when it finishes after the stop.
+    this.generation += 1;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     for (const t of this.loops) clearInterval(t);
