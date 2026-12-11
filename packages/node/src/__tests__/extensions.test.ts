@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Command } from 'commander';
 import {
-  applyCliPoints, cliPoint, registerCli, registerDaemonHook, registerKeyPolicy, registerMemorySources, registerMcpProvider, runDaemonHooks,
+  applyCliPoints, cliPoint, registerCli, registerDaemonHook, registerKeyPolicy, registerMemorySources, registerMcpProvider, runDaemonHooks, stopDaemonProber,
   keyPolicyFor, memoryExtraSourcesOf, memoryGroupsOf, mcpOptionsFor, type CliContext,
 } from '../extensions.js';
 import type { GhostNode } from '../host.js';
@@ -63,5 +63,14 @@ describe('extensions: providers', () => {
     registerKeyPolicy({ name: 'k', parse: (k) => k.startsWith('doc:'), maxBlobChars: 7, check: async () => ({ ok: false }) });
     expect(keyPolicyFor('doc:1')?.maxBlobChars).toBe(7);
     expect(keyPolicyFor('plain')).toBeUndefined();
+  });
+});
+
+describe('extensions: daemon prober shutdown', () => {
+  it('stops the retrieval prober, and a node without one shuts down the same way', () => {
+    let stopped = 0;
+    stopDaemonProber({ stop: () => { stopped += 1; } });
+    stopDaemonProber(null);
+    expect(stopped).toBe(1);
   });
 });
