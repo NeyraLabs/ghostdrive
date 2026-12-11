@@ -50,7 +50,7 @@ contract ReserveVault {
         uint256 periodCap_,
         address controller_
     ) {
-        if (address(token_) == address(0) || controller_ == address(0)) revert ZeroAddress();
+        if (address(token_) == address(0) || controller_ == address(0) || controller_ == address(this)) revert ZeroAddress();
         if (allocation_ == 0 || (duration_ != 0 && cliff_ > duration_)) revert BadParams();
         if ((period_ == 0) != (periodCap_ == 0)) revert BadParams();
         token = token_;
@@ -84,7 +84,7 @@ contract ReserveVault {
     /// @notice Pays `amount` to `to` for reference `ref` (each reference once).
     function pay(address to, uint256 amount, bytes32 ref) external {
         if (msg.sender != controller) revert NotController();
-        if (to == address(0)) revert ZeroAddress();
+        if (to == address(0) || to == address(this)) revert ZeroAddress();
         if (amount == 0 || ref == bytes32(0)) revert BadParams();
         if (refUsed[ref]) revert RefUsed();
         uint256 avail = available();
@@ -107,7 +107,7 @@ contract ReserveVault {
     /// @notice Hands control to a new timelock (a governance migration); only the controller itself can.
     function setController(address next) external {
         if (msg.sender != controller) revert NotController();
-        if (next == address(0)) revert ZeroAddress();
+        if (next == address(0) || next == address(this)) revert ZeroAddress();
         emit ControllerSet(controller, next);
         controller = next;
     }
