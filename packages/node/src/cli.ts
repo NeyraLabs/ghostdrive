@@ -597,6 +597,12 @@ program.command('prove <cap>').description('answer a StorageEscrow epoch: segmen
   .option('--challenges <n>', 'challenges per epoch set in the deal (StorageEscrow.deals(id).challenges)', '32')
   .option('--drand-round <n>', 'drand round when the escrow uses drand (StorageEscrow.beaconRound(id, epoch))')
   .action(async (cap: string, o: { deal: string; epoch: string; beacon: string; challenges: string; drandRound?: string }) => {
+    // Decimal text only, before the tree is loaded or a drand round fetched: BigInt() read `--deal ''`
+    // as deal 0, `0x10` as deal 16 and `-1` as a deal that wraps to 2^256-1 in the packed challenge
+    // index, and Number() read `--challenges 0x20` as 32 and `1e1` as 10.
+    if (!/^\d+$/.test(o.deal)) throw new Error('--deal is a whole decimal deal id');
+    if (!/^\d+$/.test(o.epoch)) throw new Error('--epoch is a whole decimal epoch number');
+    if (!/^\d+$/.test(o.challenges)) throw new Error('--challenges is a whole decimal challenge count');
     const { answerEpoch, fetchDrandSignature, fromHex, mixBeacon, toHex } = await import('@ghostdrive/protocol');
     const tree = await storageTreeFor(cap);
     const drandSig = o.drandRound ? await fetchDrandSignature(BigInt(o.drandRound)) : new Uint8Array(0);
