@@ -360,16 +360,36 @@ contract KernelBoard {
         if (minVoices_ == 0 || minVoices_ > 1_000_000) revert BadParams();
     }
 
-    /// @dev UTF-8 code points; refuses control characters (a newline only where `multiline`) and malformed starts.
+    /// @dev UTF-8 code points; refuses control characters (a newline only where `multiline`) and any malformed
+    ///      encoding. A string's calldata can carry bytes no client would encode (lone continuation bytes counted
+    ///      as nothing before, so a body could hold far more bytes than its character limit, as invalid UTF-8).
     function _chars(bytes memory s, bool multiline) private pure returns (uint256 n) {
-        for (uint256 i = 0; i < s.length; i++) {
+        uint256 i;
+        while (i < s.length) {
             uint8 c = uint8(s[i]);
-            if (c < 0x20) {
-                if (!(multiline && c == 0x0a)) revert BadText();
-            } else if (c == 0x7f) {
+            uint256 cp;
+            uint256 len;
+            if (c < 0x80) { cp = c; len = 1; }
+            else if (c >= 0xc2 && c <= 0xdf) { cp = c & 0x1f; len = 2; }
+            else if (c >= 0xe0 && c <= 0xef) { cp = c & 0x0f; len = 3; }
+            else if (c >= 0xf0 && c <= 0xf4) { cp = c & 0x07; len = 4; }
+            else revert BadText();
+            if (i + len > s.length) revert BadText();
+            for (uint256 j = 1; j < len; j++) {
+                uint8 cc = uint8(s[i + j]);
+                if (cc & 0xc0 != 0x80) revert BadText();
+                cp = (cp << 6) | (cc & 0x3f);
+            }
+            // overlong forms, UTF-16 surrogates and values past U+10FFFF are not valid UTF-8
+            if ((len == 2 && cp < 0x80) || (len == 3 && cp < 0x800) || (len == 4 && cp < 0x10000)
+                || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) revert BadText();
+            if (cp < 0x20) {
+                if (!(multiline && cp == 0x0a)) revert BadText();
+            } else if (cp >= 0x7f && cp <= 0x9f) {
                 revert BadText();
             }
-            if (c & 0xc0 != 0x80) n++;
+            n++;
+            i += len;
         }
     }
 }
