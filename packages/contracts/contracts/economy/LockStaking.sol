@@ -501,7 +501,8 @@ contract LockStaking is ERC20, ERC20Permit, ERC20Votes, ReentrancyGuard {
     }
 
     function _setParams(uint256 delay, uint256 node, uint256 evaluator) private {
-        if (delay < minDelay || delay > maxDelay) revert OutOfBounds();
+        // readyAt is a uint64: a delay that would wrap it into the past is out of bounds, whatever maxDelay says
+        if (delay < minDelay || delay > maxDelay || delay > type(uint64).max - block.timestamp) revert OutOfBounds();
         if (node < minBond || node > maxBond || evaluator < node || evaluator > maxBond) revert OutOfBounds();
         (unstakeDelay, nodeBond, evaluatorBond) = (delay, node, evaluator);
         emit ParamsSet(delay, node, evaluator);
