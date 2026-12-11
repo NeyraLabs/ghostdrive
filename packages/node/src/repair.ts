@@ -163,6 +163,14 @@ export async function shardRoots(publicClient: PublicClient, escrow: Address, se
 
 /** Funds the vault budget and writes the ticket's body; the daemon signs it and hands it to the delegates. */
 export async function openRepair(o: OpenRepairOptions): Promise<SetRepair> {
+  // Refuse a budget the vault cannot use before the token approve is sent: RepairVault.open reverts
+  // BadParams for an expiry already past, but only after the approve has landed; a zero amount opens an
+  // empty budget that then blocks re-opening (BudgetExists); and an amount past uint128 approves fine
+  // (ERC20 approve is uint256) and only fails encoding the vault call, again after the approve.
+  const nowSec = Math.floor(Date.now() / 1000);
+  const unusableAmount = (a: bigint) => a <= 0n || a > 2n ** 128n - 1n;
+  if (o.amount !== undefined && unusableAmount(o.amount)) throw new Error('repair budget must be a whole number of token units from 1 to 2^128-1');
+  if (o.expiresAt !== undefined && o.expiresAt <= nowSec) throw new Error('repair expiresAt must be in the future (unix seconds)');
   const { publicClient, walletClient, set } = o;
   const shards = await shardRoots(publicClient, o.escrow, set);
   const rootsHash = await repairRootsHash(shards);
@@ -171,6 +179,8 @@ export async function openRepair(o: OpenRepairOptions): Promise<SetRepair> {
   const maxPricePerEpoch = shards.reduce((m, s) => (priceOf(s) > m ? priceOf(s) : m), 0n);
   const amount = o.amount ?? shards.reduce((n, s) => n + priceOf(s) * epochs, 0n);
   const expiresAt = o.expiresAt ?? Math.floor(Date.now() / 1000) + Number(epochs * epochBlocks) + 7 * 86_400;
+  if (unusableAmount(amount)) throw new Error('repair budget must be a whole number of token units from 1 to 2^128-1');
+  if (expiresAt <= nowSec) throw new Error('repair expiresAt must be in the future (unix seconds)');
   const delegates = [...new Set([...shards.flatMap((s) => (s.provider ? [s.provider] : [])), ...(o.extraDelegates ?? []).map(lower)])].slice(0, 16);
   if (delegates.length === 0) throw new Error('no delegates: the pin has no providers yet and none were named');
   const sid = vaultSetId(o.setId);
