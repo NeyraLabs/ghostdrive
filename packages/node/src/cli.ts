@@ -27,7 +27,7 @@ import { KeyRing, PUBLIC_RELAYS, aliasError, localNodeTarget, nodeBindHost, norm
 import { BackupMirror } from './backup.js';
 import { RendezvousClient, decodeBlob } from '@ghostdrive/swarm';
 import { loadProductEntry } from './entryLoader.js';
-import { apiOptionsFor, applyCliPoints, cliPoint, memoryExtraSourcesOf, memoryGroupsOf, runDaemonHooks, type CliContext, type DaemonStop } from './extensions.js';
+import { apiOptionsFor, applyCliPoints, cliPoint, memoryExtraSourcesOf, memoryGroupsOf, runDaemonHooks, stopDaemonBackup, type CliContext, type DaemonStop } from './extensions.js';
 import type { ErasureLayout } from '@ghostdrive/protocol';
 import { AiUpstream } from './ai.js';
 
@@ -280,8 +280,12 @@ program.command('daemon').description('run the node')
     // what product hooks of the backup points asked to stop with the daemon (extensions.ts)
     const stops: DaemonStop[] = [];
     let vaultDocs: BackupMirror['docs'] | null = null;
+    // the backup device's own pieces, stopped at shutdown (stopDaemonBackup) before the node itself
+    let backupMirror: BackupMirror | null = null;
+    let memoryIndex: { stop(): Promise<void> } | null = null;
     if (repo.config.backup) {
       const backup = BackupMirror.forRepo(node, repo.path);
+      backupMirror = backup;
       await backup.start();
       vaultDocs = backup.docs;
       node.vaultDocs = backup.docs;
@@ -298,6 +302,7 @@ program.command('daemon').description('run the node')
           store: new FsSnapshotStore(dirs.snapshots), embedder: new TransformersEmbedder(dirs.models, print), log: print,
         });
         node.memory = memory;
+        memoryIndex = memory;
         await memory.start();
         print('memory on: notes, threads and text files are indexed on this node (`ghostdrive memory`, MCP ghostdrive_search)');
       }
@@ -436,6 +441,7 @@ program.command('daemon').description('run the node')
       await faucet?.stop(); await storage?.stop();
       for (const stop of lateStops) await stop();
       for (const stop of stops) await stop();
+      await stopDaemonBackup(memoryIndex, backupMirror);
       await node.stop(); process.exit(0);
     };
     process.on('SIGINT', () => void shutdown());

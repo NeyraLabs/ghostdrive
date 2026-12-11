@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Command } from 'commander';
 import {
-  applyCliPoints, cliPoint, registerCli, registerDaemonHook, registerKeyPolicy, registerMemorySources, registerMcpProvider, runDaemonHooks,
+  applyCliPoints, cliPoint, registerCli, registerDaemonHook, registerKeyPolicy, registerMemorySources, registerMcpProvider, runDaemonHooks, stopDaemonBackup,
   keyPolicyFor, memoryExtraSourcesOf, memoryGroupsOf, mcpOptionsFor, type CliContext,
 } from '../extensions.js';
 import type { GhostNode } from '../host.js';
@@ -63,5 +63,17 @@ describe('extensions: providers', () => {
     registerKeyPolicy({ name: 'k', parse: (k) => k.startsWith('doc:'), maxBlobChars: 7, check: async () => ({ ok: false }) });
     expect(keyPolicyFor('doc:1')?.maxBlobChars).toBe(7);
     expect(keyPolicyFor('plain')).toBeUndefined();
+  });
+});
+
+describe('extensions: daemon backup shutdown', () => {
+  it('stops the memory index before the backup mirror, and one failing does not skip the other', async () => {
+    const seen: string[] = [];
+    await stopDaemonBackup(
+      { stop: async () => { seen.push('memory'); throw new Error('snapshot write failed'); } },
+      { stop: async () => { seen.push('backup'); } },
+    );
+    expect(seen).toEqual(['memory', 'backup']);
+    await stopDaemonBackup(null, null); // a node that is not a backup device shuts down the same way
   });
 });

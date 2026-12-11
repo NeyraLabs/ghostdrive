@@ -115,6 +115,20 @@ export async function runDaemonHooks(at: DaemonPoint, ctx: DaemonContext): Promi
   return stops;
 }
 
+/**
+ * Stops the backup device's own pieces at daemon shutdown: the memory index first (its stop waits for a
+ * pass in flight and persists the sealed snapshot, and a pass reads the backup's documents), then the
+ * backup mirror's sync. Either failing must not skip the other, or the node stop after them, so this
+ * never rejects.
+ */
+export async function stopDaemonBackup(
+  memory: { stop(): Promise<void> } | null,
+  backup: { stop(): Promise<void> } | null,
+): Promise<void> {
+  await memory?.stop().catch(() => undefined);
+  await backup?.stop().catch(() => undefined);
+}
+
 // ── Local API ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface ApiContext {
