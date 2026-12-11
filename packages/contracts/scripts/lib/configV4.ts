@@ -71,7 +71,8 @@ export function loadSuiteConfigV4(overrides: Parameters<typeof loadSuiteConfig>[
   const fs = v4.feeSplitBps;
   if (fs.treasury + fs.stakers + fs.liquidity !== 10_000) throw new Error('v4: fee split must sum to 10,000 bps');
   const us = v4.utilitySplitBps;
-  if (us.storage + us.compute + us.retrieval + us.learning !== 10_000) throw new Error('v4: utility split must sum to 10,000 bps');
+  if ([us.storage, us.compute, us.retrieval, us.learning].some((s) => !Number.isInteger(s) || s < 0 || s > 10_000)
+    || us.storage + us.compute + us.retrieval + us.learning !== 10_000) throw new Error('v4: utility split shares must each be 0-10,000 bps and sum to 10,000 bps');
   const b = v4.staking.bounds;
   const ecAmounts = splitByParts(amounts.earlyContributors, base.earlyContributors.map((r) => r.amount));
   const earlyContributors = base.earlyContributors.map((r, i) => ({ beneficiary: r.beneficiary, amount: ecAmounts[i]! }));

@@ -87,7 +87,8 @@ export function loadSuiteConfigV5(overrides: Parameters<typeof loadSuiteConfig>[
   const fs = v5.feeSplitBps;
   if (fs.treasury + fs.stakers + fs.liquidity !== 10_000) throw new Error('v5: fee split must sum to 10,000 bps');
   const us = v5.utilitySplitBps;
-  if (us.storage + us.compute + us.retrieval + us.learning !== 10_000) throw new Error('v5: utility split must sum to 10,000 bps');
+  if ([us.storage, us.compute, us.retrieval, us.learning].some((s) => !Number.isInteger(s) || s < 0 || s > 10_000)
+    || us.storage + us.compute + us.retrieval + us.learning !== 10_000) throw new Error('v5: utility split shares must each be 0-10,000 bps and sum to 10,000 bps');
   if (v5.pool.tickUpper % v5.pool.tickSpacing !== 0) throw new Error('v5: tickUpper must be a multiple of the tick spacing');
   const b = v5.staking.bounds;
   const ecAmounts = splitByParts(amounts.earlyContributors, base.earlyContributors.map((r) => r.amount));

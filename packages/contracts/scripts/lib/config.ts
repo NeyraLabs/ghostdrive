@@ -117,7 +117,10 @@ export function loadSuiteConfig(overrides: {
   if (!t) throw new Error(`no timing profile "${timingProfile}"`);
   const amounts = vaultAmounts(economy, profile);
   const split = economy.utilitySplitBps;
-  if (split.storage + split.compute + split.retrieval !== 10_000) throw new Error('utility split must sum to 10,000 bps');
+  // A share is bps: a negative or fractional one that still sums to 10,000 is not a split (and BigInt() below
+  // would throw a bare RangeError on the fraction instead of naming the config error).
+  if ([split.storage, split.compute, split.retrieval].some((s) => !Number.isInteger(s) || s < 0 || s > 10_000)
+    || split.storage + split.compute + split.retrieval !== 10_000) throw new Error('utility split shares must each be 0-10,000 bps and sum to 10,000 bps');
 
   // A local rehearsal chain (31337) may name its own evaluators, since the testnet evaluators' keys are not local.
   const localEvaluators = overrides.chainId === 31337 && process.env.SUITE_EVALUATORS ? { evaluators: process.env.SUITE_EVALUATORS.split(',') } : {};

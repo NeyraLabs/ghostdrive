@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
 import { SUPPLY } from '../scripts/lib/config.ts';
-import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
+import { loadSuiteConfigV5, type V5File } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -16,6 +17,20 @@ const addr = (w: any): Address => getAddress(w.account.address);
 const as = (w: any) => ({ account: w.account });
 
 describe('suite v5 on the deploy script', () => {
+  it('the suite config refuses a utility split share that is not bps, even when it sums to 10,000', () => {
+    const v5 = JSON.parse(readFileSync(new URL('../config/v5.json', import.meta.url), 'utf8')) as V5File;
+    // Each sums to 10,000 bps, but a share cannot be negative, over the whole, or fractional.
+    for (const utilitySplitBps of [
+      { storage: -1000, compute: 6000, retrieval: 5000, learning: 0 },
+      { storage: 11000, compute: -500, retrieval: -500, learning: 0 },
+      { storage: 6000.5, compute: 2899.5, retrieval: 1100, learning: 0 },
+    ]) assert.throws(() => loadSuiteConfigV5({ v5: { ...v5, utilitySplitBps } }), /utility split/);
+    // The base economy split (config/economy.json, loaded by loadSuiteConfig) is checked the same way.
+    const economy = JSON.parse(readFileSync(new URL('../config/economy.json', import.meta.url), 'utf8'));
+    economy.utilitySplitBps = { storage: -1000, compute: 6000, retrieval: 5000 };
+    assert.throws(() => loadSuiteConfigV5({ economy }), /utility split/);
+  });
+
   it('every contract lands at a vanity address, the table holds, the float sits with the Safe, the faucet drips 36.9', async () => {
     const cfg = loadSuiteConfigV5({
       chainId,
