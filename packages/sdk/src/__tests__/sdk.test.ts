@@ -198,6 +198,15 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('files.add refuses a name over the manifest limit before sending anything', async () => {
+    const seen: string[] = [];
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async (input: RequestInfo | URL) => { seen.push(String(input)); return new Response('{"cap":"c","cid":"i","size":2}'); }) as typeof fetch });
+    await expect(fake.files.add('a'.repeat(1025), 'hi')).rejects.toThrow(/1024/);
+    expect(seen).toEqual([]);
+    await fake.files.add('a'.repeat(1024), 'hi');
+    expect(seen.length).toBe(1);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
