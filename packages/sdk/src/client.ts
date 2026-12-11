@@ -183,6 +183,10 @@ export class Ghostdrive {
     try {
       res = await this.fetchImpl(`${this.base}${path}`, {
         method,
+        // never follow a redirect: the proof vouches for this address only, and a 307/308 would resend the
+        // body (a capability, file bytes, a sealed message) to wherever the answer points, token included
+        // when the redirect stays on the same origin. The proof fetches already refuse redirects.
+        redirect: 'error',
         headers: { Authorization: `Bearer ${this.opts.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
         body: raw !== undefined ? (raw as unknown as BodyInit) : body !== undefined ? JSON.stringify(body) : null,
       });
