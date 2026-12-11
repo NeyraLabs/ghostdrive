@@ -254,7 +254,14 @@ export class Files {
     const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
     const mime = opts.mime ?? (typeof content === 'string' ? 'text/plain' : 'application/octet-stream');
     const q = `name=${encodeURIComponent(name)}&mime=${encodeURIComponent(mime)}${opts.policy ? `&policy=${opts.policy}` : ''}`;
-    const r = await (await this.gd.call('POST', `/v1/add?${q}`, undefined, bytes)).json() as { cap: string; cid: string; size: number };
+    const r = await (await this.gd.call('POST', `/v1/add?${q}`, undefined, bytes)).json() as { cap?: unknown; cid?: unknown; size?: unknown } | null;
+    // A success body without the capability it promises (null, {}, a negative size) used to resolve as a Kept
+    // with an undefined cap: the one handle to the stored file, gone, with nothing saying the answer was wrong.
+    if (!r || typeof r !== 'object' || Array.isArray(r) || typeof r.cap !== 'string' || !r.cap.trim()
+      || typeof r.cid !== 'string' || !r.cid.trim()
+      || typeof r.size !== 'number' || !Number.isInteger(r.size) || r.size < 0) {
+      throw new GhostdriveError('the Ghostdrive node answered POST /v1/add with a malformed stored-file response (no cap/cid/size of the promised shapes)');
+    }
     return { cap: r.cap, cid: r.cid, name, size: r.size };
   }
 
