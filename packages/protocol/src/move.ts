@@ -62,6 +62,9 @@ function canonical(s: Pick<Succession, 'from' | 'to' | 'at'>): Uint8Array {
 
 export async function signSuccession(from: Identity, to: Identity, at: number): Promise<Succession> {
   if (from.ghostId === to.ghostId) throw new Error('a succession needs two different identities');
+  // The canonical bytes are JSON, which spells NaN and both infinities as null: a succession signed at one
+  // would verify at the others, so its time would not be bound by either signature.
+  if (!Number.isSafeInteger(at) || at < 0) throw new Error('a succession time must be a whole number of milliseconds since the epoch');
   const msg = canonical({ from: from.ghostId, to: to.ghostId, at });
   const [a, b] = await Promise.all([from.sign(msg), to.sign(msg)]);
   return { v: 1, from: from.ghostId, to: to.ghostId, at, fromSig: base32Encode(a), toSig: base32Encode(b) };
@@ -70,7 +73,7 @@ export async function signSuccession(from: Identity, to: Identity, at: number): 
 /** True when both identities signed this succession as it stands. */
 export async function verifySuccession(s: Succession): Promise<boolean> {
   try {
-    if (s.v !== 1 || s.from === s.to) return false;
+    if (s.v !== 1 || s.from === s.to || !Number.isSafeInteger(s.at) || s.at < 0) return false;
     const msg = canonical(s);
     const [a, b] = await Promise.all([
       verifySignature(publicKeyOf(s.from), msg, base32Decode(s.fromSig)),
