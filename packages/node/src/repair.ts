@@ -122,6 +122,42 @@ export interface SetRepair {
 
 // ───────────────────────────── owner side ─────────────────────────────
 
+/**
+ * The numeric options of `ghostdrive repair on`, as decimal text: `--budget` is a whole number of token
+ * units the vault can hold (1..2^128-1), `--days` a positive number of days still in the future once
+ * rounded to seconds, `--grace-hours` a non-negative number of hours. Number()/BigInt() alone read
+ * `0x10` as 16, a negative budget/days reached the chain (an approve, then a vault revert or an empty
+ * budget), and a fractional budget threw a raw SyntaxError after the chain clients were built.
+ */
+export function repairOnTerms(
+  o: { budget?: string; days?: string; graceHours?: string }, nowMs = Date.now(),
+): { amount?: bigint; expiresAt?: number; graceMs?: number } {
+  const decimal = (flag: string, value: string): number => {
+    if (!/^\d+(\.\d+)?$/.test(value) || !Number.isFinite(Number(value))) throw new Error(`${flag} is a decimal number, 0 or more`);
+    return Number(value);
+  };
+  const out: { amount?: bigint; expiresAt?: number; graceMs?: number } = {};
+  if (o.budget !== undefined) {
+    if (!/^\d+$/.test(o.budget) || BigInt(o.budget) < 1n || BigInt(o.budget) > 2n ** 128n - 1n) {
+      throw new Error('--budget is a whole number of token units from 1 to 2^128-1');
+    }
+    out.amount = BigInt(o.budget);
+  }
+  if (o.days !== undefined) {
+    const days = decimal('--days', o.days);
+    const nowSec = Math.floor(nowMs / 1000);
+    const expiresAt = nowSec + Math.round(days * 86_400);
+    if (!(days > 0) || !Number.isSafeInteger(expiresAt) || expiresAt <= nowSec) throw new Error('--days must leave the repair budget expiring in the future');
+    out.expiresAt = expiresAt;
+  }
+  if (o.graceHours !== undefined) {
+    const graceMs = Math.round(decimal('--grace-hours', o.graceHours) * 3_600_000);
+    if (!Number.isSafeInteger(graceMs)) throw new Error('--grace-hours is a decimal number, 0 or more');
+    out.graceMs = graceMs;
+  }
+  return out;
+}
+
 export interface OpenRepairOptions {
   readonly publicClient: PublicClient;
   readonly walletClient: Wallet;
