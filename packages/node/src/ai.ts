@@ -125,7 +125,7 @@ export class AiUpstream {
     const data = (await res.json().catch(() => ({}))) as { message?: { content?: string }; model?: string; prompt_eval_count?: number; eval_count?: number; error?: string };
     if (!res.ok) throw new AiUpstreamError(502, data.error ?? `Ollama replied ${res.status}`);
     const content = String(data.message?.content ?? '');
-    if (!content) throw new AiUpstreamError(502, 'Ollama returned an empty answer');
+    if (!content.trim()) throw new AiUpstreamError(502, 'Ollama returned an empty answer');
     return { content, model: data.model ?? body.model, usage: { prompt: data.prompt_eval_count ?? 0, completion: data.eval_count ?? 0 } };
   }
 
