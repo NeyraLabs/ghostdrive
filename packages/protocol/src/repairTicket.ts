@@ -142,7 +142,8 @@ function wellFormed(b: RepairTicketBody): boolean {
   if (b.unlinkable !== undefined && typeof b.unlinkable !== 'boolean') return false;
   const seen = new Set<number>();
   for (const s of b.shards) {
-    if (!isInt(s.index) || seen.has(s.index) || !isInt(s.segmentCount, 1) || !isHex(s.root, 32)) return false;
+    // the vault names a shard by a uint32 and the leaf packs the index as one: a larger index wraps onto another shard
+    if (!isInt(s.index) || s.index > 0xff_ff_ff_ff || seen.has(s.index) || !isInt(s.segmentCount, 1) || !isHex(s.root, 32)) return false;
     if (s.dealId !== null && !isUint(s.dealId)) return false;
     seen.add(s.index);
   }
