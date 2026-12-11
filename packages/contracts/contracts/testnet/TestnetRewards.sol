@@ -31,6 +31,7 @@ contract TestnetRewards is Ownable2Step, Pausable {
     error NotATestnet();
     error ZeroAddress();
     error NotAwarder();
+    error ZeroRoot();
     error InvalidProof();
     error NothingToClaim();
 
@@ -50,6 +51,7 @@ contract TestnetRewards is Ownable2Step, Pausable {
 
     function setRoot(bytes32 root_, uint256 declaredTotal_) external {
         if (msg.sender != awarder) revert NotAwarder();
+        if (root_ == bytes32(0)) revert ZeroRoot();
         root = root_;
         declaredTotal = declaredTotal_;
         emit RootSet(root_, declaredTotal_);

@@ -62,4 +62,16 @@ describe('TestnetRewards', () => {
     await rewards.write.setAwarder([stranger!.account.address], { account: bob!.account });
     assert.equal((await rewards.read.awarder()).toLowerCase(), stranger!.account.address.toLowerCase());
   });
+
+  it('refuses a zero root, which would wipe the published claims', async () => {
+    const { rewards } = await setup();
+    const a = alice!.account.address;
+    const t = buildClaimsTree(new Map([[a, 36n * E], [bob!.account.address, 1n * E]]));
+    await rewards.write.setRoot([t.root, t.total], { account: awarder!.account });
+
+    const zeroRoot = `0x${'0'.repeat(64)}` as const;
+    await assert.rejects(rewards.write.setRoot([zeroRoot, 123n], { account: awarder!.account }), /ZeroRoot/);
+    assert.equal((await rewards.read.root()).toLowerCase(), t.root.toLowerCase());
+    assert.equal(await rewards.read.declaredTotal(), t.total);
+  });
 });
