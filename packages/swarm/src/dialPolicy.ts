@@ -17,12 +17,15 @@ const IP4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 export function ip4Private(ip: string): boolean {
   const m = IP4.exec(ip);
   if (!m) return false;
-  const [a, b] = [Number(m[1]), Number(m[2])];
+  const [a, b, c] = [Number(m[1]), Number(m[2]), Number(m[3])];
   return a === 0 || a === 10 || a === 127 || a >= 224
     || (a === 100 && b >= 64 && b <= 127)
     || (a === 169 && b === 254)
     || (a === 172 && b >= 16 && b <= 31)
-    || (a === 192 && b === 168);
+    || (a === 192 && b === 168)
+    // AS112 anycast DNS (192.31.196.0/24 AS112-v4, 192.175.48.0/24 direct delegation): a shared anycast
+    // service address, not a relay host, and no certificate covers it
+    || (a === 192 && ((b === 31 && c === 196) || (b === 175 && c === 48)));
 }
 
 /** Loopback, unique-local, link-local, unspecified and IPv4-mapped private IPv6. */
