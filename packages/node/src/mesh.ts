@@ -290,7 +290,17 @@ export async function pipe(stream: Stream, socket: Socket): Promise<void> {
   try {
     for await (const chunk of stream) {
       if (socket.destroyed) break;
-      if (!socket.write(chunk.subarray())) await once(socket, 'drain');
+      if (!socket.write(chunk.subarray())) {
+        // Wait for room, but not past the socket's end: a client that goes away while the buffer
+        // is full never drains, and waiting only for 'drain' would hang this pipe (and hold the
+        // stream) for good.
+        await new Promise<void>((resolve) => {
+          const done = (): void => { socket.off('drain', done); socket.off('close', done); resolve(); };
+          socket.once('drain', done);
+          socket.once('close', done);
+        });
+        if (socket.destroyed) break;
+      }
     }
     socket.end();
   } catch {
