@@ -56,10 +56,16 @@ async function writeProbeState(repoPath: string, s: ProbeState): Promise<void> {
 
 /** A pin's health for Drive: when one of its shards last passed a probe, and how many providers passed in a day. */
 export function pinHealth(state: ProbeState, setId: string, now = Date.now()): { verifiedAt: number | null; providersOk: number; providersProbed: number } {
-  const mine = Object.entries(state.shards).filter(([k]) => k.startsWith(`${setId}:`)).map(([, v]) => v);
+  // An outcome dated after `now` (the clock was set back since the probe, or the state file is
+  // damaged) is not evidence yet: counted, it would report a verification in the future and keep
+  // its provider "recently ok" for as long as the date is ahead, however stale the real probes are.
+  const mine = Object.entries(state.shards).filter(([k]) => k.startsWith(`${setId}:`))
+    .map(([, v]) => ({ provider: v.provider, history: v.history.filter((o) => Number.isFinite(o.at) && o.at <= now) }));
   const passes = mine.flatMap((s) => s.history.filter((o) => o.ok).map((o) => o.at));
-  const recent = mine.filter((s) => s.history.length && now - s.history[s.history.length - 1]!.at < 86_400_000);
-  const ok = new Set(recent.filter((s) => s.history[s.history.length - 1]!.ok).map((s) => s.provider));
+  const latest = (s: (typeof mine)[number]): ProbeOutcome | undefined =>
+    s.history.reduce<ProbeOutcome | undefined>((a, o) => (!a || o.at >= a.at ? o : a), undefined);
+  const recent = mine.filter((s) => { const l = latest(s); return !!l && now - l.at < 86_400_000; });
+  const ok = new Set(recent.filter((s) => latest(s)!.ok).map((s) => s.provider));
   return { verifiedAt: passes.length ? Math.max(...passes) : null, providersOk: ok.size, providersProbed: new Set(recent.map((s) => s.provider)).size };
 }
 
