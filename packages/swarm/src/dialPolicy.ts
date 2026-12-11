@@ -49,6 +49,11 @@ export function pageMayDial(addr: string): boolean {
   }
   if (proto === 'ip4') return !ip4Private(host);
   if (proto === 'ip6') return !ip6Private(host);
-  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') {
+    // A DNS component can carry an IP literal (/dns4/10.0.0.1/…): judge it as the address it is,
+    // trailing dot and all, not as a name the suffix check waves through.
+    const bare = host.endsWith('.') ? host.slice(0, -1) : host;
+    return !ip4Private(bare) && !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  }
   return false;
 }
