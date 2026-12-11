@@ -293,7 +293,12 @@ export class StorageBroker {
   /** A block from the hot cache, else from any Filecoin copy by its byte range, checked and cached again. */
   async block(cid: string): Promise<Uint8Array | undefined> {
     const hot = await this.hot.get(cid);
-    if (hot) return hot;
+    if (hot) {
+      if (await verifyBlock(hot, cid)) return hot;
+      // A damaged hot copy is not the block: drop it and read the Filecoin copy below (checked there too),
+      // instead of serving bytes that do not hash to the CID under an immutable cache header.
+      await this.hot.delete(cid).catch(() => undefined);
+    }
     const at = this.index.get(cid);
     if (!at) return undefined;
     for (const copy of at.segment.copies) {
