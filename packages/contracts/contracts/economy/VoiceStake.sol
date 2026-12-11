@@ -55,6 +55,13 @@ contract VoiceStake is IVoiceGate, ReentrancyGuard {
 
     constructor(IERC20 token_, IKernelBoardTimes board_, address governance_, uint256 minStake_, uint32 minUnlockDelay_) {
         if (address(token_) == address(0) || address(board_) == address(0) || governance_ == address(0)) revert ZeroAddress();
+        // Itself as the board would trap every stake: `requestUnlock` reads the board's voting
+        // period and founding close from itself, where neither function exists, so an unlock could
+        // never start. Itself as token or governance likewise can never work (locking would pull
+        // from itself; only itself could call `setParams`). All three are immutable.
+        if (address(token_) == address(this) || address(board_) == address(this) || governance_ == address(this)) {
+            revert ZeroAddress();
+        }
         _checkParams(minStake_, minUnlockDelay_);
         token = token_;
         board = board_;
