@@ -188,7 +188,13 @@ export class InboundRateLimiter {
   private readonly hits = new Map<string, number[]>();
   refused = 0;
 
-  constructor(readonly perSecond = INBOUND_PER_SECOND, private readonly now: () => number = Date.now) {}
+  readonly perSecond: number;
+
+  constructor(perSecond = INBOUND_PER_SECOND, private readonly now: () => number = Date.now) {
+    // A NaN limit (a mistyped config value parsed as a number) compared false against every count, so the
+    // limiter let everyone through; an unusable limit falls back to the default instead of failing open.
+    this.perSecond = Number.isFinite(perSecond) && perSecond > 0 ? perSecond : INBOUND_PER_SECOND;
+  }
 
   /** Records one attempt from `key`; true when it must be refused. */
   hit(key: string): boolean {
