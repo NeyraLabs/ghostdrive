@@ -76,6 +76,10 @@ describe('sharing', () => {
     expect(await openFromSender(sealed, alice)).toEqual(k);
     await expect(openFromSender(sealed, mallory)).rejects.toThrow();
   });
+  it('refuses to seal a content key that is not 32 bytes, which openFromSender would reject', async () => {
+    const alice = await generateIdentityKeyPair();
+    await expect(sealForRecipient(randomBytes(16), alice.publicKeyJwk)).rejects.toThrow(/content key must be 32 bytes/);
+  });
   it('base64url round-trips', () => {
     for (let n = 0; n < 10; n++) {
       const b = randomBytes(n);
