@@ -55,6 +55,7 @@ if (chainId === 1 || chainId === 8453) { console.error('refusing: testnet only')
 const suite = process.env.SUITE === 'v6' ? 'v6' : 'v5';
 const cfg = suite === 'v6' ? loadSuiteConfigV6() : loadSuiteConfigV5();
 const recordName = process.env.DEPLOYMENT_NAME ?? `${chainId}-${suite}`;
+if (!/^[A-Za-z0-9][\w-]*$/.test(recordName)) { console.error(`refusing DEPLOYMENT_NAME "${recordName}": a record name is one file name under deployments/, not a path`); process.exit(2); }
 const record = parse<{ contracts: Record<string, { address: Address }>; guardian: Address }>(readFileSync(new URL(`../deployments/${recordName}.json`, import.meta.url), 'utf8'));
 const token = record.contracts.token?.address;
 const safe = record.guardian;

@@ -22,7 +22,9 @@ const chainId = await publicClient.getChainId();
 if (chainId === 1 || chainId === 8453) { console.error('the faucet is for testnets only'); process.exit(2); }
 const local = process.env.DEPLOY_LOCAL === '1';
 
-const file = new URL(`../deployments/${process.env.DEPLOYMENT_NAME ?? chainId}.json`, import.meta.url);
+const recordName = process.env.DEPLOYMENT_NAME ?? String(chainId);
+if (!/^[A-Za-z0-9][\w-]*$/.test(recordName)) { console.error(`refusing DEPLOYMENT_NAME "${recordName}": a record name is one file name under deployments/, not a path`); process.exit(2); }
+const file = new URL(`../deployments/${recordName}.json`, import.meta.url);
 const record = local ? null : parse<DeploymentRecord>(readFileSync(file, 'utf8'));
 const contracts = (record?.contracts ?? {}) as Record<string, { address: `0x${string}` } | undefined>;
 if (!local && !contracts.token) { console.error('no token in the deployment record'); process.exit(2); }

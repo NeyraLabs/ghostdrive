@@ -12,6 +12,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { network } from 'hardhat';
 
 const name = process.env.DEPLOYMENT_NAME ?? '84532-v6';
+if (!/^[A-Za-z0-9][\w-]*$/.test(name)) { console.error(`refusing DEPLOYMENT_NAME "${name}": a record name is one file name under deployments/, not a path`); process.exit(2); }
 const suitePath = new URL(`../deployments/${name}.json`, import.meta.url);
 const recordPath = new URL(`../deployments/${name}-repair.json`, import.meta.url);
 if (existsSync(recordPath)) { console.error(`already deployed for ${name}: ${JSON.parse(readFileSync(recordPath, 'utf8')).repairVault}`); process.exit(2); }
