@@ -234,7 +234,7 @@ export class RewardLedger {
   constructor(opts: LedgerOptions = {}) {
     this.operators = opts.operators ? new Set(opts.operators) : null;
     this.escrows = opts.escrows ? new Set([...opts.escrows].map((e) => e.toLowerCase())) : null;
-    this.revokedAt = opts.revokedAt ?? new Map();
+    this.revokedAt = new Map(opts.revokedAt);
   }
   private readonly revokedAt: ReadonlyMap<string, number>;
   private readonly scores = new Map<string, Score>();
