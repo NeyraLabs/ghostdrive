@@ -203,5 +203,8 @@ describe('@ghostdrive/sdk', () => {
     expect(slugify('')).toBe('memory');
     expect(keywordScore('when does the lease end', 'The lease runs until 30 June 2027.')).toBeCloseTo(0.5, 2);
     expect(keywordScore('lease end', 'nothing here')).toBe(0);
+    // a title or tag with a line break stays in the one-line header recall parses back, not in the recalled text
+    expect(memoryMarkdown('Lease\nrenewal', 'The lease runs until 2027.', ['home\noffice', 'lisbon, portugal', '']))
+      .toBe('# Lease renewal\ntags: home office, lisbon portugal\n\nThe lease runs until 2027.\n');
   });
 });

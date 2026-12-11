@@ -139,7 +139,10 @@ export function slugify(s: string): string {
 
 /** The body `remember` writes: a Markdown file with the title as heading and optional tags in the header. */
 export function memoryMarkdown(title: string, text: string, tags?: readonly string[]): string {
-  return `# ${title}\n${tags?.length ? `tags: ${tags.join(', ')}\n` : ''}\n${text}\n`;
+  // the heading and the tags line are single lines recall parses back, so flatten any line breaks (and tag commas)
+  const heading = title.replace(/\s+/g, ' ').trim();
+  const cleanTags = tags?.map((t) => t.replace(/[,\s]+/g, ' ').trim()).filter(Boolean);
+  return `# ${heading}\n${cleanTags?.length ? `tags: ${cleanTags.join(', ')}\n` : ''}\n${text}\n`;
 }
 
 /** Function words that carry no memory of their own; a question's "when does the" should not match every note. */
