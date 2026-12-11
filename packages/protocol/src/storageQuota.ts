@@ -281,8 +281,8 @@ export class StorageLedger {
     }
   }
 
-  /** The blocks one Ghost ID keeps, with their sizes. */
-  blocksOf(id: string): ReadonlyMap<string, number> { return this.owners.get(id)?.blocks ?? new Map<string, number>(); }
+  /** The blocks one Ghost ID keeps, with their sizes: a copy, so a caller cannot rewrite the ledger's own map. */
+  blocksOf(id: string): ReadonlyMap<string, number> { return new Map(this.owners.get(id)?.blocks ?? []); }
 
   /** Bytes kept by everyone together, each block once. */
   totalBytes(): number { let n = 0; for (const b of this.kept()) n += b.size; return n; }

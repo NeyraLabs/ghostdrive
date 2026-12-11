@@ -123,3 +123,18 @@ describe('buying space', () => {
     expect(again.usage(A)).toEqual(l.usage(A));
   });
 });
+
+describe('storage ledger blocksOf', () => {
+  it('hands out a copy: mutating it cannot inject or drop blocks behind the quota and holder counts', () => {
+    const l = new StorageLedger({ freeBytes: 1000 });
+    const a = 'a'.repeat(52);
+    const cid = `bafkrei${'a'.repeat(52)}`;
+    l.admit(a, [{ cid, size: 400 }]);
+    const handed = l.blocksOf(a) as Map<string, number>;
+    handed.set(`bafkrei${'b'.repeat(52)}`, 999_999);
+    handed.delete(cid);
+    expect([...l.blocksOf(a)]).toEqual([[cid, 400]]);
+    expect(l.usage(a)).toMatchObject({ usedBytes: 400, blocks: 1 });
+    expect(l.holders(cid)).toBe(1);
+  });
+});
