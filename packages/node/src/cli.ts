@@ -565,6 +565,7 @@ program.command('erasure <cap>')
   .option('--m <n>', 'parity shards per stripe (providers that may be lost)', '4')
   .option('--out <file>', 'also write the layout JSON here (keep it with the deal: it is how lost blocks are rebuilt)')
   .action(async (cap: string, o: { k: string; m: string; out?: string }) => {
+    if (!/^\d+$/.test(o.k) || !/^\d+$/.test(o.m)) throw new Error('--k and --m are whole decimal shard counts');
     const { blocksOf, planErasure, StorageTree, VerifyingBlockstore } = await import('@ghostdrive/protocol');
     const { FsBlockstore } = await import('./fsBlockstore.js');
     const { join } = await import('node:path');
@@ -972,6 +973,7 @@ program.command('store <cap>')
   .option('--challenges <n>', 'challenges per epoch (2–64)', '32')
   .option('--name <name>', 'label for `ghostdrive stores`')
   .action(async (cap: string, o: { k: string; m: string; epochs: string; epochBlocks: string; price: string; stake: string; challenges: string; name?: string }) => {
+    if (!/^\d+$/.test(o.k) || !/^\d+$/.test(o.m)) throw new Error('--k and --m are whole decimal shard counts');
     const { blocksOf, planErasure, VerifyingBlockstore } = await import('@ghostdrive/protocol');
     const { FsBlockstore } = await import('./fsBlockstore.js');
     const { join } = await import('node:path');
