@@ -66,12 +66,19 @@ export class ProviderHealth {
     return out;
   }
 
-  toJSON(): { out: Record<string, number> } { return { out: Object.fromEntries(this.until) }; }
+  toJSON(): { out: Record<string, number>; streak: Record<string, number> } {
+    return { out: Object.fromEntries(this.until), streak: Object.fromEntries(this.streak) };
+  }
 
   static from(j: unknown): ProviderHealth {
     const h = new ProviderHealth();
-    const out = (j as { out?: Record<string, unknown> } | null)?.out ?? {};
-    for (const [id, t] of Object.entries(out)) if (/^\d+$/.test(id) && typeof t === 'number') h.until.set(id, t);
+    const state = j as { out?: Record<string, unknown>; streak?: Record<string, unknown> } | null;
+    for (const [id, t] of Object.entries(state?.out ?? {})) if (/^\d+$/.test(id) && typeof t === 'number') h.until.set(id, t);
+    // The streak too: two failures, a restart, and two more used to start the count again, so a provider that kept
+    // failing across restarts was never left out.
+    for (const [id, n] of Object.entries(state?.streak ?? {})) {
+      if (/^\d+$/.test(id) && typeof n === 'number' && Number.isInteger(n) && n > 0) h.streak.set(id, n);
+    }
     return h;
   }
 }
