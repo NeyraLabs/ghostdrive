@@ -457,9 +457,13 @@ program.command('add <file>').description('encrypt and store a file (any size; a
     const repo = await openRepo(repoPath());
     const path = resolve(file);
     const st = await fstat(path);
-    // One upload session per (file, size, mtime): running the same add again continues where it stopped.
+    // One upload session per (file, size, mtime, name, MIME type, key policy): the same add again resumes.
     const recordDir = join(repo.path, 'uploads-cli');
-    const record = join(recordDir, `${createHash('sha256').update(`${path}\0${st.size}\0${st.mtimeMs}`).digest('hex').slice(0, 32)}.json`);
+    // The name, MIME type and key policy belong to the session the daemon created: re-running with a
+    // different --name/--mime/--convergent must start its own upload, not finish the first run's.
+    const name = o.name ?? basename(file);
+    const policy = o.convergent ? 'convergent' : 'random';
+    const record = join(recordDir, `${createHash('sha256').update(`${path}\0${st.size}\0${st.mtimeMs}\0${name}\0${o.mime}\0${policy}`).digest('hex').slice(0, 32)}.json`);
     await mkdir(recordDir, { recursive: true, mode: 0o700 });
     let id: string | null = null;
     try { id = (JSON.parse(await readFile(record, 'utf8')) as { id: string }).id; } catch { /* new upload */ }
@@ -470,7 +474,7 @@ program.command('add <file>').description('encrypt and store a file (any size; a
     }
     if (!id) {
       const created = (await (await api(repo, 'POST', '/v1/uploads', {
-        size: st.size, name: o.name ?? basename(file), mime: o.mime, policy: o.convergent ? 'convergent' : 'random',
+        size: st.size, name, mime: o.mime, policy,
       })).json()) as { id: string };
       id = created.id;
       await writeFile(record, JSON.stringify({ id }), { mode: 0o600 });
