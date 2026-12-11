@@ -98,6 +98,16 @@ if (step === 'propose') {
   const safeTxHash = hashTypedData({ domain, types: SAFE_TX_TYPES, primaryType: 'SafeTx', message });
   const onchain = await publicClient.readContract({ address: safe, abi: SAFE, functionName: 'getTransactionHash', args: [message.to, message.value, message.data, message.operation, message.safeTxGas, message.baseGas, message.gasPrice, message.gasToken, message.refundReceiver, message.nonce] });
   if (onchain !== safeTxHash) throw new Error(`safeTxHash mismatch: ${onchain} vs ${safeTxHash}`);
+  // Never overwrite a proposed tx with a different one: owners may already be signing the recorded
+  // safeTxHash, and a re-run always makes a new hash (the mint deadline is now + 7 days), so
+  // overwriting would orphan every signature collected for the recorded proposal.
+  if (existsSync(txFile)) {
+    const prev = parse<{ safeTxHash?: string }>(readFileSync(txFile, 'utf8'));
+    if (prev.safeTxHash?.toLowerCase() !== safeTxHash.toLowerCase()) {
+      console.error(`deployments/${chainId}-${suite}-pool-tx.json already proposes ${prev.safeTxHash}; refusing to overwrite it with ${safeTxHash} (move it aside first if that proposal was never signed)`);
+      process.exit(2);
+    }
+  }
   writeFileSync(txFile, stringify({
     what: `Seed Uniswap v3 tDRIVE/${cfg.pool.quoteSymbol} ${p.fee / 10_000}% from the Safe: ${amount} wei tDRIVE, ticks ${p.tickLower}..${p.tickUpper}, start tick ${p.tick} ($${cfg.pool.priceUsd} at ${cfg.pool.quoteSymbol} $${cfg.pool.ethUsd})`,
     safe, chainId, safeTxHash, domain, primaryType: 'SafeTx', message, position: p, deadline,
