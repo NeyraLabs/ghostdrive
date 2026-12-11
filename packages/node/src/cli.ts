@@ -1474,6 +1474,12 @@ tunnelCmd.command('add <name>').description('listen on 127.0.0.1:<local> and for
   });
 tunnelCmd.command('remove <name>').action(async (name: string) => {
   const repo = await openRepo(repoPath());
+  // a mistyped name removed nothing but was reported removed, so the tunnel the user meant to close
+  // kept listening on its local port after the restart they were told to do
+  if (!repo.config.meshTunnels.some((t) => t.name === name)) {
+    const known = repo.config.meshTunnels.map((t) => t.name);
+    throw new Error(`no tunnel ${name}${known.length ? ` (tunnels: ${known.join(', ')})` : ' (no tunnels yet)'}; nothing removed`);
+  }
   await setConfig(repo.path, { meshTunnels: repo.config.meshTunnels.filter((t) => t.name !== name) });
   print(`tunnel ${name} removed; restart the daemon to apply`);
 });
