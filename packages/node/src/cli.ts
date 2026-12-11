@@ -1056,8 +1056,11 @@ program.command('pin <cap>')
 ownerCmd.command('retry').description('ask every provider that refused an offer again on the next keeper pass (within about 75 s), instead of waiting out its cooldown')
   .action(async () => {
     const repo = await openRepo(repoPath());
-    const host = repo.config.apiHost === '0.0.0.0' ? '127.0.0.1' : repo.config.apiHost;
-    const status = await fetch(`http://${host}:${repo.config.apiPort}/v1/status`, { headers: { authorization: `Bearer ${repo.apiToken}` } })
+    // Like api(): the listener proves it holds this repository's token before the token is sent to it.
+    const target = apiTarget(repo);
+    const proof = await proveApi(target, repo.apiToken);
+    if (proof === 'foreign') throw new Error(`the program on ${target.address} is not this repository's daemon (it did not prove it holds the token), so the token was not sent`);
+    const status = proof === 'down' ? null : await fetch(`${target.base}/v1/status`, { headers: { authorization: `Bearer ${repo.apiToken}` } })
       .then(async (r) => (r.ok ? await r.json() as { keeper?: { running?: boolean } } : null), () => null);
     const problem = retryProblem(status);
     if (problem) throw new Error(problem);
