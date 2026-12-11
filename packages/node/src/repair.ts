@@ -163,6 +163,13 @@ export async function shardRoots(publicClient: PublicClient, escrow: Address, se
 
 /** Funds the vault budget and writes the ticket's body; the daemon signs it and hands it to the delegates. */
 export async function openRepair(o: OpenRepairOptions): Promise<SetRepair> {
+  // Refuse an unusable or mismatched chainId before anything is sent: it is only copied into the
+  // ticket body after the approve and the vault `open` have landed, and verifyRepairTicket refuses
+  // a ticket whose chainId is not a positive integer — a funded budget no delegate will ever keep.
+  // A chainId naming another chain than the wallet's sends delegates to the wrong chain the same way.
+  if (!Number.isSafeInteger(o.chainId) || o.chainId < 1) throw new Error('repair chainId must be a positive integer');
+  const walletChainId = o.walletClient?.chain?.id;
+  if (walletChainId !== undefined && walletChainId !== o.chainId) throw new Error(`repair chainId ${o.chainId} does not match the wallet chain ${walletChainId}`);
   const { publicClient, walletClient, set } = o;
   const shards = await shardRoots(publicClient, o.escrow, set);
   const rootsHash = await repairRootsHash(shards);
