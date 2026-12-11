@@ -56,7 +56,18 @@ export const randomSecret = (): Uint8Array => secp256k1.utils.randomSecretKey();
 export const claimPublicKey = (claimSecret: Uint8Array): Uint8Array => secp256k1.getPublicKey(claimSecret, true);
 
 /** `stealth:0x…` for a claim key, the form `payoutOf` returns when the contributor wants notes. */
-export const stealthPayout = (claimPub: Uint8Array | Hex): string => `${STEALTH_PREFIX}${toHex(bytesOf(claimPub))}`;
+export function stealthPayout(claimPub: Uint8Array | Hex): string {
+  // Only the form parseStealthPayout reads back: a 33-byte compressed point, spelled canonically. Anything else
+  // (a short key, an uncompressed key, hex with a trailing nibble or non-hex pairs bytesOf would silently drop
+  // or zero) would be stored as a payout string the epoch then refuses, stranding the contributor's rewards.
+  if (typeof claimPub === 'string' && !/^0x[0-9a-fA-F]{66}$/.test(claimPub)) {
+    throw new Error('a stealth payout is stealth:0x + a 33-byte compressed claim key');
+  }
+  const bytes = bytesOf(claimPub);
+  if (bytes.length !== 33) throw new Error('a stealth payout is stealth:0x + a 33-byte compressed claim key');
+  secp256k1.Point.fromBytes(bytes).assertValidity();
+  return `${STEALTH_PREFIX}${toHex(bytes)}`;
+}
 
 /** The compressed claim key inside a `stealth:` payout string, or null when the string is not one. Throws when malformed. */
 export function parseStealthPayout(payout: string): Uint8Array | null {
