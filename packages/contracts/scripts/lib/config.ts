@@ -135,6 +135,13 @@ export function loadSuiteConfig(overrides: {
 
   const quorumBps = net.governance.quorumBps[timingProfile];
   if (quorumBps === undefined) throw new Error(`no quorum for timing ${timingProfile}`);
+  // DriveGovernor's quorum denominator is 10,000 bps: a quorum outside 1-10,000 is refused by the governor
+  // (or can never be reached), and a fractional one only throws a bare RangeError from BigInt below.
+  if (!Number.isInteger(quorumBps) || quorumBps < 1 || quorumBps > 10_000) throw new Error(`quorum for timing ${timingProfile} must be 1-10,000 bps`);
+  // ReserveVault runs with a treasury period, so its period cap must be positive (0 reverts BadParams at
+  // construction, mid-deploy); over 10,000 bps the cap exceeds the whole treasury and limits nothing.
+  const periodCapBps = net.treasury.periodCapBps;
+  if (!Number.isInteger(periodCapBps) || periodCapBps < 1 || periodCapBps > 10_000) throw new Error('treasury periodCapBps must be 1-10,000 bps');
   const registry = overrides.registry !== null && net.registry ? {
     publishers: net.registry.publishers.map((a) => getAddress(a)),
     publisherThreshold: BigInt(net.registry.publisherThreshold),
@@ -157,7 +164,7 @@ export function loadSuiteConfig(overrides: {
     t,
     proposalThreshold: BigInt(net.governance.proposalThresholdDrive) * WEI,
     quorumBps: BigInt(quorumBps),
-    treasuryPeriodCap: (amounts.treasury * BigInt(net.treasury.periodCapBps)) / 10_000n,
+    treasuryPeriodCap: (amounts.treasury * BigInt(periodCapBps)) / 10_000n,
     market: {
       token: net.market.token,
       minStake: BigInt(net.market.minStake) * (net.market.token === 'usdc' ? 10n ** 6n : WEI),
