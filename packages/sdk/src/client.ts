@@ -254,8 +254,11 @@ export class Files {
     const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
     const mime = opts.mime ?? (typeof content === 'string' ? 'text/plain' : 'application/octet-stream');
     const q = `name=${encodeURIComponent(name)}&mime=${encodeURIComponent(mime)}${opts.policy ? `&policy=${opts.policy}` : ''}`;
-    const r = await (await this.gd.call('POST', `/v1/add?${q}`, undefined, bytes)).json() as { cap: string; cid: string; size: number };
-    return { cap: r.cap, cid: r.cid, name, size: r.size };
+    // The node's reply carries the name it actually stored under (it answers `name`, plus `renamed` when a
+    // keep-new write was kept beside a file already there; the MCP client already reports that name). The SDK
+    // discarded it and reported the name it asked for, so Kept.name could disagree with stat/list.
+    const r = await (await this.gd.call('POST', `/v1/add?${q}`, undefined, bytes)).json() as { cap: string; cid: string; size: number; name?: string };
+    return { cap: r.cap, cid: r.cid, name: typeof r.name === 'string' && r.name ? r.name : name, size: r.size };
   }
 
   /** The bytes of a file, by capability, with the MIME type the manifest records. */
