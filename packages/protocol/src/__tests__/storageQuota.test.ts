@@ -123,3 +123,19 @@ describe('buying space', () => {
     expect(again.usage(A)).toEqual(l.usage(A));
   });
 });
+
+describe('storage ledger events', () => {
+  it('hands out a copy: mutating it cannot forge or drop events in the ledger log', () => {
+    const l = new StorageLedger({ freeBytes: 1000 });
+    const a = 'a'.repeat(52);
+    const cid = `bafkrei${'a'.repeat(52)}`;
+    l.admit(a, [{ cid, size: 400 }]);
+    const handed = l.events() as { t: string; owner: string; bytes: number; ref: string }[];
+    handed.push({ t: 'grant', owner: a, bytes: 999_999, ref: 'forged' });
+    handed.splice(0, 1);
+    expect(l.events()).toHaveLength(1);
+    expect(l.events()[0]).toMatchObject({ t: 'put', owner: a });
+    expect(l.usage(a)).toMatchObject({ usedBytes: 400, quotaBytes: 1000 });
+    expect(StorageLedger.replay(l.events(), { freeBytes: 1000 }).usage(a)).toEqual(l.usage(a));
+  });
+});
