@@ -97,3 +97,22 @@ describe('DealIntake: token and size bounds', () => {
     expect((await make(base(ESCROW, 4n, 300n, 8), 2n).consider(offer)).reason).not.toMatch(/epoch length/);
   });
 });
+
+describe('DealIntake.stop: a failing unhandle does not skip the rest', () => {
+  it('removes the preflight and provider-id handlers even when removing the offer handler fails', async () => {
+    const handled = new Set(['offer', 'preflight', 'provider-id']);
+    const node = {
+      unhandle: async (protocol: string) => {
+        if (protocol.includes('deal-offer')) throw new Error('unhandle failed');
+        handled.delete(protocol.includes('deal-preflight') ? 'preflight' : 'provider-id');
+      },
+    };
+    const i = new DealIntake({
+      node: node as never, service: { dealIds: [] } as never, publicClient: {} as never,
+      walletClient: { account: { address: '0x00000000000000000000000000000000000000aa' } } as never, escrow: ESCROW,
+      acceptedTokens: [ESCROW],
+    });
+    await expect(i.stop()).rejects.toThrow('unhandle failed');
+    expect([...handled]).toEqual(['offer']);
+  });
+});

@@ -261,9 +261,14 @@ export class DealIntake {
   }
 
   async stop(): Promise<void> {
-    await this.opts.node.unhandle(DEAL_OFFER_PROTOCOL);
-    await this.opts.node.unhandle(DEAL_PREFLIGHT_PROTOCOL);
-    await this.opts.node.unhandle(PROVIDER_ID_PROTOCOL);
+    // Every handler comes off even when one unhandle fails: stopping at the first failure would leave
+    // the intake still answering preflights (and proving its provider id) after its caller stopped it.
+    let failed = false;
+    let first: unknown;
+    for (const protocol of [DEAL_OFFER_PROTOCOL, DEAL_PREFLIGHT_PROTOCOL, PROVIDER_ID_PROTOCOL]) {
+      try { await this.opts.node.unhandle(protocol); } catch (err) { if (!failed) { failed = true; first = err; } }
+    }
+    if (failed) throw first;
   }
 
   private async serve(stream: Stream): Promise<void> {
