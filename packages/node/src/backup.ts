@@ -20,7 +20,9 @@ export const BACKUP_DOCS: readonly string[] = BACKUP_DOC_IDS;
 export class FsSnapshotStore implements SnapshotStore {
   constructor(private readonly dir: string) {}
   private file(name: string): string {
-    if (!/^[\w.-]+$/.test(name)) throw new Error(`bad snapshot name ${name}`);
+    // '.' and '..' pass the character check but name the directory itself and its parent, not a file in it:
+    // a write then left its temp file beside the snapshot directory and failed renaming over a directory.
+    if (!/^[\w.-]+$/.test(name) || name === '.' || name === '..') throw new Error(`bad snapshot name ${name}`);
     return join(this.dir, name);
   }
   async read(name: string): Promise<Uint8Array | undefined> {
