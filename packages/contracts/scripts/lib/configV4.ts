@@ -73,6 +73,18 @@ export function loadSuiteConfigV4(overrides: Parameters<typeof loadSuiteConfig>[
   const us = v4.utilitySplitBps;
   if (us.storage + us.compute + us.retrieval + us.learning !== 10_000) throw new Error('v4: utility split must sum to 10,000 bps');
   const b = v4.staking.bounds;
+  const staking = {
+    nodeBond: BigInt(v4.staking.nodeBondDrive) * WEI,
+    evaluatorBond: BigInt(v4.staking.evaluatorBondDrive) * WEI,
+    unstakeDelay: BigInt(delay),
+    bounds: [BigInt(b.minDelay), BigInt(b.maxDelay), BigInt(b.minBondDrive) * WEI, BigInt(b.maxBondDrive) * WEI] as [bigint, bigint, bigint, bigint],
+  };
+  // StakingVault refuses inverted bounds and a delay/bond outside them (OutOfBounds); refuse here, before any of the suite is deployed.
+  const [minDelay, maxDelay, minBond, maxBond] = staking.bounds;
+  if (minDelay < 0n || minBond < 0n || minDelay > maxDelay || minBond > maxBond
+    || staking.unstakeDelay < minDelay || staking.unstakeDelay > maxDelay
+    || staking.nodeBond < minBond || staking.nodeBond > maxBond
+    || staking.evaluatorBond < staking.nodeBond || staking.evaluatorBond > maxBond) throw new Error('v4: staking delay and bonds must lie within their bounds, evaluator at least the node bond');
   const ecAmounts = splitByParts(amounts.earlyContributors, base.earlyContributors.map((r) => r.amount));
   const earlyContributors = base.earlyContributors.map((r, i) => ({ beneficiary: r.beneficiary, amount: ecAmounts[i]! }));
   const cfg: Omit<SuiteConfigV4, 'hash'> = {
@@ -82,12 +94,7 @@ export function loadSuiteConfigV4(overrides: Parameters<typeof loadSuiteConfig>[
     tranches: tranches as [bigint, bigint, bigint, bigint],
     thresholds: thr.map(BigInt) as [bigint, bigint, bigint, bigint],
     spacing: BigInt(spacing),
-    staking: {
-      nodeBond: BigInt(v4.staking.nodeBondDrive) * WEI,
-      evaluatorBond: BigInt(v4.staking.evaluatorBondDrive) * WEI,
-      unstakeDelay: BigInt(delay),
-      bounds: [BigInt(b.minDelay), BigInt(b.maxDelay), BigInt(b.minBondDrive) * WEI, BigInt(b.maxBondDrive) * WEI],
-    },
+    staking,
     baselineBytes: BigInt(baseline),
     feeSplit: [BigInt(fs.treasury), BigInt(fs.stakers), BigInt(fs.liquidity)],
     utilitySplitBps: us,
