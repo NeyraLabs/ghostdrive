@@ -645,12 +645,14 @@ providerCmd.command('setup').description('set the chain RPC and the StorageEscro
     const { cohortLabel } = await import('@ghostdrive/protocol');
     const operator = o.operator === undefined ? undefined : cohortLabel(o.operator);
     if (o.operator !== undefined && !operator) throw new Error('--operator: 1–48 letters, digits, dots, dashes or underscores');
+    const { providerSetup } = await import('./provider.js');
+    const setup = providerSetup(o.rpc, o.escrow, o.registry); // before provider.json: a mistyped escrow must not drop the saved deals
     const repo = await openRepo(repoPath());
-    const cfg = (await readProviderConfig(repo)) ?? { rpcUrl: o.rpc, escrow: o.escrow, deals: [] };
+    const cfg = (await readProviderConfig(repo)) ?? { rpcUrl: setup.rpcUrl, escrow: setup.escrow, deals: [] };
     // Deal ids belong to one escrow contract; a new escrow starts its own numbering, so the old list would collide.
-    const moved = cfg.escrow.toLowerCase() !== o.escrow.toLowerCase() && cfg.deals.length > 0;
+    const moved = cfg.escrow.toLowerCase() !== setup.escrow.toLowerCase() && cfg.deals.length > 0;
     await writeProviderConfig(repo, {
-      ...cfg, rpcUrl: o.rpc, escrow: o.escrow, deals: moved ? [] : cfg.deals, ...(o.registry ? { registry: o.registry } : {}),
+      ...cfg, rpcUrl: setup.rpcUrl, escrow: setup.escrow, deals: moved ? [] : cfg.deals, ...(setup.registry ? { registry: setup.registry } : {}),
       ...(operator ? { operator } : {}),
     });
     print(`saved.${moved ? ` ${cfg.deals.length} deal(s) of the previous escrow dropped.` : ''} Set GHOSTDRIVE_PROVIDER_KEY in the daemon environment (never stored on disk).`);
