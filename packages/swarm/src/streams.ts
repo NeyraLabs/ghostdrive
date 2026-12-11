@@ -17,6 +17,8 @@ export interface OpenStreamOptions {
 /** A stream for `protocol` on an open connection to `peer` (direct first), dialling only when there is none. */
 /** Peers we tried to reach directly, and when: one try per peer every UPGRADE_EVERY_MS. */
 const upgradeTried = new Map<string, number>();
+/** Peers whose address lookup / direct dial is still in flight, so concurrent streams share one attempt. */
+const upgradeOpening = new Set<string>();
 const UPGRADE_EVERY_MS = 5 * 60_000;
 
 /**
@@ -29,12 +31,16 @@ export function upgradeDirect(node: Libp2p, peer: PeerId, now = Date.now()): boo
   const tried = upgradeTried.get(id);
   if (tried !== undefined && now - tried < UPGRADE_EVERY_MS) return false;
   if (node.getConnections(peer).some((c) => c.status === 'open' && c.limits == null)) return false;
-  upgradeTried.set(id, now);
+  if (upgradeOpening.has(id)) return false;
+  upgradeOpening.add(id);
   void node.peerStore.get(peer).then((p) => {
     const direct = p.addresses.map((a) => a.multiaddr).filter((m) => m.toString().includes('/webrtc'));
-    if (direct.length) return node.dial(direct, { signal: AbortSignal.timeout(15_000) });
-    return undefined;
-  }).catch(() => undefined);
+    // No WebRTC address known yet (identify may not have delivered one): that is not an attempt, so it must not
+    // burn the retry window — the next stream asks again once an address is known. The lookup is local.
+    if (!direct.length) return undefined;
+    upgradeTried.set(id, now);
+    return node.dial(direct, { signal: AbortSignal.timeout(15_000) });
+  }).catch(() => undefined).finally(() => upgradeOpening.delete(id));
   return true;
 }
 
