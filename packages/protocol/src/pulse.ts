@@ -55,6 +55,7 @@ export function isTicket(t: unknown): t is string {
 
 /** Checks a join: a 32-byte hex ticket, a known method, and enough work. */
 export function verifyPulseJoin(j: unknown, bits = PULSE_WORK_BITS): j is PulseJoin {
+  if (!Number.isInteger(bits) || bits < 0 || bits > 256) return false;
   if (!j || typeof j !== 'object') return false;
   const { ticket, method, nonce } = j as Record<string, unknown>;
   if (!isTicket(ticket) || !PULSE_METHODS.includes(method as PulseMethod)) return false;
@@ -64,6 +65,8 @@ export function verifyPulseJoin(j: unknown, bits = PULSE_WORK_BITS): j is PulseJ
 
 /** Finds the nonce for a ticket, yielding to the page every `slice` hashes so the interface never stalls. */
 export async function solvePulseWork(ticket: string, bits = PULSE_WORK_BITS, slice = 4096, signal?: AbortSignal): Promise<number> {
+  if (!Number.isInteger(bits) || bits < 0 || bits > 256) throw new RangeError('pulse work bits must be an integer in [0, 256]');
+  if (!Number.isSafeInteger(slice) || slice < 1) throw new RangeError('pulse work slice must be a positive integer');
   for (let nonce = 0; ; nonce++) {
     if (leadingZeroBits(workHash(ticket, nonce)) >= bits) return nonce;
     if (nonce % slice === slice - 1) {
