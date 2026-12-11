@@ -104,6 +104,8 @@ export interface GhostNodeOptions {
 
 export class GhostNode {
   private reprovideTimer: NodeJS.Timeout | undefined;
+  /** The one shutdown in flight (or done), so a second stop() does not stop everything twice. */
+  private stopping: Promise<void> | undefined;
   /** Stops releasing relay reservations of peers that left (relayReservations.ts). */
   private stopReservationRelease: (() => void) | undefined;
   private stopRedial: (() => void) | undefined;
@@ -308,15 +310,27 @@ export class GhostNode {
     this.reprovideTimer.unref();
   }
 
-  async stop(): Promise<void> {
-    if (this.reprovideTimer) clearInterval(this.reprovideTimer);
-    this.stopReservationRelease?.();
-    this.stopRedial?.();
-    this.outbox.stop();
-    await this.messenger.stop().catch(() => undefined);
-    await this.rendezvous?.stop().catch(() => undefined);
-    for (const stop of this.hostStops) await (async () => stop())().catch(() => undefined);
-    await this.exchange.stop().catch(() => undefined);
+  stop(): Promise<void> {
+    // One shutdown, shared by every caller: a second stop() (a signal handler racing a test's cleanup, say)
+    // must not run the host stops or stop libp2p again. A failed shutdown may be retried.
+    this.stopping ??= this.shutdown().catch((err: unknown) => { this.stopping = undefined; throw err; });
+    return this.stopping;
+  }
+
+  private async shutdown(): Promise<void> {
+    if (this.reprovideTimer) { clearInterval(this.reprovideTimer); this.reprovideTimer = undefined; }
+    // Each step is isolated: one that throws (a timer stop, the outbox) must not abort the rest of the
+    // shutdown and leave libp2p listening.
+    const step = async (fn: (() => Promise<void> | void) | undefined): Promise<void> => {
+      if (fn) await (async () => fn())().catch(() => undefined);
+    };
+    await step(this.stopReservationRelease); this.stopReservationRelease = undefined;
+    await step(this.stopRedial); this.stopRedial = undefined;
+    await step(() => { this.outbox.stop(); });
+    await step(async () => { await this.messenger.stop(); });
+    await step(async () => { await this.rendezvous?.stop(); });
+    for (const stop of this.hostStops.splice(0)) await step(stop);
+    await step(async () => { await this.exchange.stop(); });
     await this.libp2p.stop();
   }
 }
