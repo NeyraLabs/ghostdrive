@@ -102,7 +102,12 @@ const less = (a: Uint8Array, b: Uint8Array): boolean => {
 const strip = (h: string): string => h.replace(/^0x/i, '').toLowerCase();
 
 /** The leaf tag of a unique-replica shard: its segment count as 32 bytes (hex, no 0x), which whitening keeps. */
-export const segmentTag = (segmentCount: number | bigint): string => BigInt(segmentCount).toString(16).padStart(64, '0');
+export const segmentTag = (segmentCount: number | bigint): string => {
+  const n = BigInt(segmentCount);
+  // A count outside uint256 has no 32-byte tag: -1 would spell '000…00-1', past 2^256 a longer string.
+  if (n < 0n || n >= 2n ** 256n) throw new RangeError('segment count must fit in uint256');
+  return n.toString(16).padStart(64, '0');
+};
 
 /**
  * Whether a delegate pads its rebuilds (an unlinkable pin): the ticket says so, or, for a ticket issued before the flag,
@@ -142,7 +147,7 @@ function wellFormed(b: RepairTicketBody): boolean {
   if (b.unlinkable !== undefined && typeof b.unlinkable !== 'boolean') return false;
   const seen = new Set<number>();
   for (const s of b.shards) {
-    if (!isInt(s.index) || seen.has(s.index) || !isInt(s.segmentCount, 1) || !isHex(s.root, 32)) return false;
+    if (!isInt(s.index) || s.index > 0xff_ff_ff_ff || seen.has(s.index) || !isInt(s.segmentCount, 1) || !isHex(s.root, 32)) return false;
     if (s.dealId !== null && !isUint(s.dealId)) return false;
     seen.add(s.index);
   }
@@ -150,6 +155,8 @@ function wellFormed(b: RepairTicketBody): boolean {
 }
 
 export async function repairLeaf(root: string, index: number): Promise<Uint8Array> {
+  // The leaf packs the index as uint32: 2^32 would wrap onto shard 0's leaf, -1 onto 2^32-1's.
+  if (!Number.isInteger(index) || index < 0 || index > 0xff_ff_ff_ff) throw new RangeError('shard index must fit in uint32');
   const r = fromHex(strip(root));
   if (r.length !== 32) throw new Error('a shard root is 32 bytes');
   return sha256(cat(new Uint8Array([0x02]), r, u32(index)));
@@ -190,9 +197,15 @@ export async function repairProof(shards: readonly Pick<RepairShard, 'root' | 'i
 }
 
 export async function verifyRepairProof(rootsHash: string, root: string, index: number, proof: readonly string[]): Promise<boolean> {
-  let h = await repairLeaf(root, index);
-  for (const s of proof) h = await node(h, fromHex(strip(s)));
-  return toHex(h) === strip(rootsHash);
+  try {
+    let h = await repairLeaf(root, index);
+    for (const s of proof) {
+      const sib = fromHex(strip(s));
+      if (sib.length !== 32) return false;
+      h = await node(h, sib);
+    }
+    return toHex(h) === strip(rootsHash);
+  } catch { return false; }
 }
 
 export async function signRepairTicket(id: Signer, body: RepairTicketBody): Promise<SignedRepairTicket> {
