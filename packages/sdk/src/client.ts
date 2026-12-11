@@ -323,6 +323,9 @@ export class Messages {
 
   /** Delete handled messages from the node's inbox. */
   async remove(ids: readonly string[]): Promise<void> {
+    // A bare string is iterable too, so one id passed without its array was deleted character by character,
+    // asking the node to drop inbox entries named by each letter. Refuse anything that is not an array.
+    if (!Array.isArray(ids)) throw new GhostdriveError('message ids must be an array of ids, e.g. messages.remove([id])');
     for (const id of ids) await this.gd.call('DELETE', `/v1/inbox/${encodeURIComponent(id)}`);
   }
 }

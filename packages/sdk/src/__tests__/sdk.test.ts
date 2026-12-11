@@ -198,6 +198,15 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('messages.remove refuses a single id as a bare string instead of deleting it character by character', async () => {
+    const seen: string[] = [];
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async (input: RequestInfo | URL) => { seen.push(new URL(String(input)).pathname); return new Response('{}'); }) as typeof fetch });
+    await expect(fake.messages.remove('abc' as never)).rejects.toThrow(/array/);
+    expect(seen).toEqual([]);
+    await fake.messages.remove(['a', 'b']);
+    expect(seen).toEqual(['/v1/inbox/a', '/v1/inbox/b']);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
