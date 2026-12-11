@@ -167,6 +167,11 @@ function u64be(n: bigint): Uint8Array { return u256be(n).subarray(24); }
  */
 export async function challengeIndex(beacon: Uint8Array, dealId: bigint, epoch: bigint, j: number, segmentCount: number): Promise<number> {
   if (beacon.length !== 32) throw new RangeError('beacon must be 32 bytes');
+  // The packed layout has fixed widths: a value outside them would wrap onto another deal, epoch or challenge
+  // (dealId -1 hashes as 2^256-1, j 256 as j 0).
+  if (dealId < 0n || dealId >= 2n ** 256n) throw new RangeError('dealId must fit in uint256');
+  if (epoch < 0n || epoch >= 2n ** 64n) throw new RangeError('epoch must fit in uint64');
+  if (!Number.isInteger(j) || j < 0 || j > 255) throw new RangeError('challenge index j must fit in uint8');
   const buf = new Uint8Array(32 + 32 + 8 + 1);
   buf.set(beacon, 0);
   buf.set(u256be(dealId), 32);
