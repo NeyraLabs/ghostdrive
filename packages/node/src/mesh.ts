@@ -114,9 +114,21 @@ export class Mesh {
     return true;
   }
 
-  /** The devices connected over the mesh right now. */
+  /** The devices connected over the mesh right now: one entry per device, however many connections it proved itself on. */
   peers(): { peer: string; epoch: number; since: number }[] {
-    return [...this.trusted.values()].map((t) => ({ peer: t.peer, epoch: t.epoch, since: t.at }));
+    // `trusted` is keyed by connection, and one device can hold several at once (direct and relayed, inbound
+    // and outbound): listing connections made that device appear once per connection. Keep its earliest
+    // `since`, and the epoch of its most recent proof.
+    const byPeer = new Map<string, { peer: string; epoch: number; since: number; latest: number }>();
+    for (const t of this.trusted.values()) {
+      const have = byPeer.get(t.peer);
+      if (!have) byPeer.set(t.peer, { peer: t.peer, epoch: t.epoch, since: t.at, latest: t.at });
+      else {
+        have.since = Math.min(have.since, t.at);
+        if (t.at >= have.latest) { have.latest = t.at; have.epoch = t.epoch; }
+      }
+    }
+    return [...byPeer.values()].map(({ peer, epoch, since }) => ({ peer, epoch, since }));
   }
 
   private async state(): Promise<MeshState & { readonly moved: boolean }> {
