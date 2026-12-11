@@ -10,9 +10,13 @@ import {VestingWalletCliff} from "@openzeppelin/contracts/finance/VestingWalletC
 ///         the standard timelock (3 days; proposer = DriveGovernor) and the high-risk timelock
 ///         (9 days in total; proposer = the standard timelock, extra delay 6 days). Executors: anyone.
 contract DriveTimelock is TimelockController {
+    error ZeroMinDelay();
+
     constructor(uint256 minDelay, address[] memory proposers, address[] memory executors, address admin)
         TimelockController(minDelay, proposers, executors, admin)
-    {}
+    {
+        if (minDelay == 0) revert ZeroMinDelay();
+    }
 }
 
 /// @title Early-contributor vesting
