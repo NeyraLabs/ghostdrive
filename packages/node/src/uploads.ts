@@ -102,7 +102,8 @@ export class UploadSessions {
     if (!ID.test(id)) throw new UploadError(404, 'no such upload');
     let meta: UploadMeta;
     try { meta = JSON.parse(await readFile(this.meta(id), 'utf8')) as UploadMeta; } catch { throw new UploadError(404, 'no such upload'); }
-    const done = await readFile(this.done(id), 'utf8').then((t) => JSON.parse(t) as UploadResult, () => null);
+    // A torn .done (the daemon died writing it, before the part was removed) is no result: the upload can complete again.
+    const done = await readFile(this.done(id), 'utf8').then((t) => { try { return JSON.parse(t) as UploadResult; } catch { return null; } }, () => null);
     if (done) return { ...meta, offset: meta.size, result: done };
     const offset = (await stat(this.part(id)).catch(() => null))?.size;
     if (offset === undefined) throw new UploadError(404, 'no such upload');
