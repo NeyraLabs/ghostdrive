@@ -326,10 +326,12 @@ export class DocStore {
     const gather = async (want: readonly string[]): Promise<void> => {
       await Promise.all(want.filter((cid) => !gathered.has(cid)).map(async (cid) => {
         const carried = remote.inline?.[cid];
-        if (typeof carried === 'string') {
+        // Inline blocks are capped (INLINE_MAX_BYTES in total): a longer string is not decoded at all,
+        // so a remote head cannot make this device allocate an unbounded block. It is fetched instead.
+        if (typeof carried === 'string' && carried.length <= Math.ceil((INLINE_MAX_BYTES * 4) / 3)) {
           try {
             const bytes = base64urlDecode(carried);
-            if ((await cidOf(bytes)) === cid) { gathered.set(cid, bytes); return; }
+            if (bytes.length <= INLINE_MAX_BYTES && (await cidOf(bytes)) === cid) { gathered.set(cid, bytes); return; }
           } catch { /* a bad inline copy is fetched instead */ }
         }
         const got = await blocks.get(cid);
