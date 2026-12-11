@@ -97,3 +97,34 @@ describe('DealIntake: token and size bounds', () => {
     expect((await make(base(ESCROW, 4n, 300n, 8), 2n).consider(offer)).reason).not.toMatch(/epoch length/);
   });
 });
+
+describe('DealIntake: a reverted stake approve stops the accept', () => {
+  it('does not send acceptDeal when the approve receipt reverted', async () => {
+    const provider = '0x00000000000000000000000000000000000000aa';
+    const calls: string[] = [];
+    const deal = [ESCROW, provider, ESCROW, `0x${'11'.repeat(32)}`, 10n, 4n, 10n, 0n, 100n, 5n, 0n, 0n, 0, 0, 8] as const;
+    const i = new DealIntake({
+      node: {} as never,
+      service: {
+        dealIds: [], local: { has: async () => false, delete: async () => undefined },
+        prepare: async () => ({ root: '11'.repeat(32), segmentCount: 10, bytes: 1 }),
+        addDeal: () => { calls.push('addDeal'); },
+      } as never,
+      publicClient: {
+        readContract: async ({ functionName }: { functionName: string }) => (functionName === 'BLOCK_SECONDS' ? 0n : deal),
+        waitForTransactionReceipt: async () => ({ status: 'reverted' }),
+        getTransactionCount: async () => 0,
+      } as never,
+      walletClient: {
+        account: { address: provider }, chain: undefined,
+        writeContract: async ({ functionName }: { functionName: string }) => { calls.push(functionName); return `0x${'aa'.repeat(32)}`; },
+      } as never,
+      escrow: ESCROW, acceptedTokens: [ESCROW], maxStake: 10n,
+    });
+    const r = await i.consider(JSON.stringify({ v: 1, escrow: ESCROW, dealId: '7', cap: 'drive3:x' }));
+    expect(r.accepted).toBe(false);
+    expect(r.reason).toBe('stake approve reverted');
+    expect(r.code).toBe('accept');
+    expect(calls).toEqual(['approve']);
+  });
+});
