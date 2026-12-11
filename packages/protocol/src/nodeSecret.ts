@@ -76,11 +76,22 @@ export function kekFilePath(): string | null {
 
 /** The operator's KEK: GHOSTDRIVE_NODE_KEK, else the file kekFilePath() names. */
 function operatorKek(): Buffer | null {
-  const direct = hexKey(process.env.GHOSTDRIVE_NODE_KEK ?? '');
-  if (direct) return direct;
+  // A KEK the operator named but mistyped must stop the node, never quietly fall through to another
+  // store: on a headless machine that fall-through is the plaintext `file` store, so a typo in
+  // GHOSTDRIVE_NODE_KEK would leave the vault key unsealed while the operator believes it sealed.
+  const direct = (process.env.GHOSTDRIVE_NODE_KEK ?? '').trim();
+  if (direct) {
+    const kek = hexKey(direct);
+    if (!kek) throw new Error('GHOSTDRIVE_NODE_KEK does not hold 64 hex characters');
+    return kek;
+  }
   const file = kekFilePath();
   if (!file) return null;
-  try { return hexKey(readFileSync(file, 'utf8')); } catch { return null; }
+  let raw: string;
+  try { raw = readFileSync(file, 'utf8'); } catch { throw new Error(`the node KEK file ${file} cannot be read`); }
+  const kek = hexKey(raw);
+  if (!kek) throw new Error(`the node KEK file ${file} does not hold 64 hex characters`);
+  return kek;
 }
 
 /** The KEK of one store: read it, or keep a new one. */
