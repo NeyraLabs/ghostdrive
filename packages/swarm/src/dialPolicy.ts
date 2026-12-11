@@ -49,6 +49,13 @@ export function pageMayDial(addr: string): boolean {
   }
   if (proto === 'ip4') return !ip4Private(host);
   if (proto === 'ip6') return !ip6Private(host);
-  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') {
+    // .ku, .te, .ti and .uu are New Nations alternative-root names (for peoples without an
+    // ISO country code, peered through OpenNIC), not DNS delegations: no public relay answers
+    // under them in the DNS a page resolves through, and no certificate covers them, trailing
+    // dot or not, like .onion and the other alternative names.
+    return !/(^|\.)(local|lan|internal|localhost)$/i.test(host)
+      && !/(^|\.)(ku|te|ti|uu)\.?$/i.test(host);
+  }
   return false;
 }
