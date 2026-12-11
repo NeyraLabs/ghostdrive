@@ -153,7 +153,11 @@ export class SubnetLimiter {
   refused = 0;
 
   constructor(opts: SubnetLimiterOptions = {}) {
-    this.maxPerSubnet = opts.maxPerSubnet ?? DEFAULT_MAX_PER_SUBNET;
+    // An unusable cap (NaN from a mistyped config value, zero, negative, infinite) must not decide
+    // who may connect: NaN compared false against every count, so even the first connection from a
+    // subnet was refused, and zero or less refused them all. Fall back to the default instead.
+    const cap = opts.maxPerSubnet;
+    this.maxPerSubnet = cap !== undefined && Number.isFinite(cap) && cap > 0 ? cap : DEFAULT_MAX_PER_SUBNET;
     this.limitPrivate = opts.limitPrivate ?? false;
   }
 
