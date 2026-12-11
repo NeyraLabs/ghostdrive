@@ -38,12 +38,22 @@ if (chainId !== cfg.base.chainId) { console.error(`connected to chain ${chainId}
 
 const owners = (process.env.SAFE_OWNERS ?? '').split(',').map((a) => a.trim()).filter(Boolean);
 if (owners.length < cfg.safe.threshold || owners.some((a) => !isAddress(a))) { console.error(`SAFE_OWNERS must list at least ${cfg.safe.threshold} addresses`); process.exit(2); }
-const ownerList = owners.map((a) => getAddress(a));
+let ownerList = owners.map((a) => getAddress(a));
 if (new Set(ownerList).size !== ownerList.length) { console.error('SAFE_OWNERS has a repeated address'); process.exit(2); }
 for (const a of [cfg.safe.singletonL2, cfg.safe.proxyFactory, cfg.safe.fallbackHandler]) {
   const code = await publicClient.getCode({ address: a });
   if (!code || code === '0x') { console.error(`no Safe contract at ${a} on chain ${chainId}`); process.exit(2); }
 }
+
+// A re-run reuses the recorded saltNonce for the same owners and threshold, so it never makes a second Safe.
+const recFile = new URL(`../deployments/${chainId}-v5-safe.json`, import.meta.url);
+const rec = existsSync(recFile) ? JSON.parse(readFileSync(recFile, 'utf8')) as { owners?: string[]; threshold?: number; saltNonce?: string } : null;
+const same = rec?.saltNonce && rec.threshold === cfg.safe.threshold && rec.owners?.length === ownerList.length
+  && ownerList.every((o) => rec.owners!.some((r) => r.toLowerCase() === o.toLowerCase()));
+// The initializer, and so the CREATE2 address a recorded saltNonce lands at, depends on the owner ORDER:
+// a re-run listing the same owners in another order must reproduce the recorded Safe, not compute a
+// different address from its salt (which then fails the vanity check below and finds no Safe at all).
+if (same) ownerList = rec!.owners!.map((a) => getAddress(a));
 
 const initializer = encodeFunctionData({
   abi: SAFE_ABI, functionName: 'setup',
@@ -56,11 +66,6 @@ const me = getAddress(deployer.account.address);
 
 console.log(`Safe ${cfg.safe.threshold} of ${ownerList.length}: ${ownerList.join(', ')}`);
 const t0 = Date.now();
-// A re-run reuses the recorded saltNonce for the same owners and threshold, so it never makes a second Safe.
-const recFile = new URL(`../deployments/${chainId}-v5-safe.json`, import.meta.url);
-const rec = existsSync(recFile) ? JSON.parse(readFileSync(recFile, 'utf8')) as { owners?: string[]; threshold?: number; saltNonce?: string } : null;
-const same = rec?.saltNonce && rec.threshold === cfg.safe.threshold && rec.owners?.length === ownerList.length
-  && ownerList.every((o) => rec.owners!.some((r) => r.toLowerCase() === o.toLowerCase()));
 const { salt, address } = same
   ? (() => { const salt = pad(`0x${BigInt(rec.saltNonce!).toString(16)}`, { size: 32 }); return { salt, address: create2Address(cfg.safe.proxyFactory, effectiveSalt('safe', me, chainId, salt, initializerHash), initCodeHash) }; })()
   : await mineSalt({ mode: 'safe', factory: cfg.safe.proxyFactory, sender: me, chainId, initCodeHash, initializerHash, target: cfg.vanity });
