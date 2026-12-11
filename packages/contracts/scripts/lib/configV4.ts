@@ -40,6 +40,12 @@ export interface SuiteConfigV4 {
   hash: `0x${string}`;
 }
 
+/** A typo'd or invented key is refused by name instead of silently ignored: the hash would not reflect it either. */
+const refuseUnknownKeys = (where: string, obj: unknown, known: readonly string[]): void => {
+  if (!obj || typeof obj !== 'object') return;
+  for (const k of Object.keys(obj)) if (k !== '$comment' && !known.includes(k)) throw new Error(`${where}: unknown config key "${k}"`);
+};
+
 const pcmToWei = (pcm: number | bigint): bigint => {
   const p = BigInt(pcm);
   if ((SUPPLY * p) % PCM !== 0n) throw new Error(`${p} pcm leaves dust`);
@@ -49,6 +55,12 @@ const pcmToWei = (pcm: number | bigint): bigint => {
 export function loadSuiteConfigV4(overrides: Parameters<typeof loadSuiteConfig>[0] & { v4?: V4File } = {}): SuiteConfigV4 {
   const base = loadSuiteConfig(overrides);
   const v4 = overrides.v4 ?? (JSON.parse(readFileSync(new URL('../../config/v4.json', import.meta.url), 'utf8')) as V4File);
+  refuseUnknownKeys('v4', v4, ['supplyDrive', 'pools', 'tablePools', 'liquidityTranchesPcm', 'liquidityThresholds', 'liquiditySpacing', 'staking', 'growthGate', 'feeSplitBps', 'utilitySplitBps']);
+  refuseUnknownKeys('v4 staking', v4.staking, ['nodeBondDrive', 'evaluatorBondDrive', 'unstakeDelay', 'bounds']);
+  refuseUnknownKeys('v4 staking bounds', v4.staking?.bounds, ['minDelay', 'maxDelay', 'minBondDrive', 'maxBondDrive']);
+  refuseUnknownKeys('v4 growthGate', v4.growthGate, ['baselineBytes']);
+  refuseUnknownKeys('v4 feeSplitBps', v4.feeSplitBps, ['treasury', 'stakers', 'liquidity']);
+  refuseUnknownKeys('v4 utilitySplitBps', v4.utilitySplitBps, ['storage', 'compute', 'retrieval', 'learning']);
   if (BigInt(v4.supplyDrive) * WEI !== SUPPLY) throw new Error('supply must be 369,000,000 DRIVE');
   let pcm = 0n;
   const amounts = {} as Record<PoolKeyV4, bigint>;
