@@ -166,6 +166,8 @@ contract MiningVault is EIP712 {
         emit GuardianSet(guardian_);
         // Bound at genesis: this vault never accepts a root that does not name the anchored registry head.
         if (registryAnchor_ != address(0)) {
+            // The vault has no latestHead: bound to itself, every proposal would revert for ever.
+            if (registryAnchor_ == address(this)) revert ZeroAddress();
             registryAnchor = registryAnchor_;
             emit RegistryAnchorSet(registryAnchor_);
         }
@@ -413,7 +415,7 @@ contract MiningVault is EIP712 {
 
     /// @notice Binds the vault to a RegistryAnchor; from then on only anchored proposals are accepted. Once.
     function setRegistryAnchor(address anchor) external onlyAdmin {
-        if (anchor == address(0)) revert ZeroAddress();
+        if (anchor == address(0) || anchor == address(this)) revert ZeroAddress();
         if (registryAnchor != address(0)) revert AnchorAlreadySet();
         registryAnchor = anchor;
         emit RegistryAnchorSet(anchor);
