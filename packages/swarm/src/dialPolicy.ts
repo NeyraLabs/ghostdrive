@@ -25,12 +25,14 @@ export function ip4Private(ip: string): boolean {
     || (a === 192 && b === 168);
 }
 
-/** Loopback, unique-local, link-local, unspecified and IPv4-mapped private IPv6. */
+/** Loopback, unique-local, link-local, reserved a000::/3, unspecified and IPv4-mapped private IPv6. */
 export function ip6Private(ip: string): boolean {
   const l = ip.toLowerCase();
   if (l === '::' || l === '::1') return true;
   const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(l);
   if (mapped) return ip4Private(mapped[1]!);
+  const first = parseInt(l.split(':')[0] || '0', 16);
+  if (first >= 0xa000 && first <= 0xbfff) return true; // a000::/3, reserved by the IETF
   return /^f[cd][0-9a-f]{0,2}:/.test(l) || /^fe[89ab][0-9a-f]?:/.test(l);
 }
 
