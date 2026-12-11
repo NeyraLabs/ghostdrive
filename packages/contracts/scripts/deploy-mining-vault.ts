@@ -23,14 +23,26 @@ const publicClient = await viem.getPublicClient();
 const chainId = await publicClient.getChainId();
 
 const need = (k: string): string => { const v = process.env[k]; if (!v) { console.error(`set ${k}`); process.exit(2); } return v; };
+// A whole number from the environment, as decimal text: BigInt() alone read `0x10` as 16 (a reserve,
+// threshold or challenge window nobody named), turned a blank into 0, and threw a bare SyntaxError on `1e3`.
+const decimalEnv = (k: string, fallback?: string): bigint => {
+  const v = (process.env[k] ?? fallback ?? '').trim();
+  if (!/^\d+$/.test(v)) { console.error(`${k} must be a positive decimal whole number`); process.exit(2); }
+  return BigInt(v);
+};
 const token = (process.env.MINING_TOKEN ?? (chainId === 8453 ? DRIVE_ON_BASE : need('MINING_TOKEN'))) as `0x${string}`;
-const reserve = BigInt(need('MINING_RESERVE_DRIVE')) * WEI;
+const reserveDrive = decimalEnv('MINING_RESERVE_DRIVE');
+if (reserveDrive < 1n) { console.error('MINING_RESERVE_DRIVE must be a positive decimal whole number'); process.exit(2); }
+const reserve = reserveDrive * WEI;
 const start = BigInt(Math.floor(Date.parse(need('MINING_START')) / 1000));
 const admin = need('MINING_ADMIN') as `0x${string}`; // the DAO timelock; set at construction, before funding
 const guardian = need('MINING_GUARDIAN') as `0x${string}`;
 const evaluators = need('MINING_EVALUATORS').split(',').map((s) => s.trim() as `0x${string}`);
-const threshold = BigInt(process.env.MINING_THRESHOLD ?? '2');
-const window = BigInt(process.env.MINING_CHALLENGE_DAYS ?? '7') * 86_400n;
+const threshold = decimalEnv('MINING_THRESHOLD', '2');
+if (threshold < 1n || threshold > BigInt(evaluators.length)) { console.error(`MINING_THRESHOLD must be 1–${evaluators.length} (the evaluators named)`); process.exit(2); }
+const challengeDays = decimalEnv('MINING_CHALLENGE_DAYS', '7');
+if (challengeDays < 1n || challengeDays > 30n) { console.error('MINING_CHALLENGE_DAYS must be 1–30 (MiningVault\'s challenge window)'); process.exit(2); }
+const window = challengeDays * 86_400n;
 if (Number.isNaN(Number(start))) { console.error('MINING_START is not a date'); process.exit(2); }
 
 const kind = need('MINING_VAULT');
