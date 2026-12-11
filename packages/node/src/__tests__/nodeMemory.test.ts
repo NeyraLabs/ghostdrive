@@ -56,7 +56,8 @@ describe('memory on the node', () => {
     const put = await node.drive.putFile(new TextEncoder().encode('Parking: bay 17 in the underground garage.'), { name: 'parking.txt', mime: 'text/plain' });
     files.push({ cid: put.cap.cid, capString: put.capString, name: 'parking.txt', mime: 'text/plain', size: 42, chunks: 1, created: 4 });
 
-    const memory = new NodeMemory({ keys, docs, reader: node.reader, listFiles: async () => files, store, embedder: fake, settleMs: 50 });
+    let listFails = false;
+    const memory = new NodeMemory({ keys, docs, reader: node.reader, listFiles: async () => { if (listFails) throw new Error('vault doc unavailable'); return files; }, store, embedder: fake, settleMs: 50 });
     await memory.start();
     await wait(150);
     await memory.reindex();
@@ -73,6 +74,13 @@ describe('memory on the node', () => {
     await wait(150);
     await memory.reindex();
     expect((await memory.search('lease lisbon june', 1, 0.1))[0]?.chunk.text).toContain('2028');
+
+    // A failed file listing is not an empty vault: the index it already has is kept, and the error is reported.
+    listFails = true;
+    await memory.reindex();
+    expect(memory.stats.error).toContain('vault doc unavailable');
+    expect((await memory.search('parking garage bay', 1, 0.1))[0]?.chunk.ref).toBe(`file:${put.cap.cid}`);
+    listFails = false;
     await memory.stop();
     expect(store.files.size).toBe(1);
     const again = new NodeMemory({ keys, docs, reader: node.reader, listFiles: async () => files, store, embedder: fake, settleMs: 50 });
@@ -92,4 +100,23 @@ describe('memory on the node', () => {
     const off = await fetch(`${apiUrl}/v1/search`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: 'x' }) });
     expect(off.status).toBe(503);
   }, 30_000);
+
+  it('a file that cannot be read is retried on the next pass, not remembered as unreadable', async () => {
+    let reads = 0;
+    const put = await node.drive.putFile(new TextEncoder().encode('unreadable for now'), { name: 'notes.txt', mime: 'text/plain' });
+    const entry = { cid: put.cap.cid, capString: put.capString, name: 'notes.txt', mime: 'text/plain', size: 18, chunks: 1, created: 1 } as VaultEntry;
+    const memory = new NodeMemory({
+      keys: { keyId: 'k' } as never,
+      docs: { get: async () => ({}), onChange: () => () => undefined } as never,
+      reader: { get: async () => { reads++; throw new Error('block unavailable'); } } as never,
+      listFiles: async () => [entry],
+      store: new MemorySnapshotStore(), embedder: fake, settleMs: 50,
+    });
+    await memory.reindex();
+    expect(memory.stats.sources).toBe(0);
+    expect(memory.stats.error).toContain('could not read 1 file');
+    const afterFirst = reads;
+    await memory.reindex();
+    expect(reads).toBeGreaterThan(afterFirst); // tried again, not skipped as already indexed
+  });
 });
