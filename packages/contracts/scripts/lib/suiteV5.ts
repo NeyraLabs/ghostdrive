@@ -38,6 +38,7 @@ export async function deploySuiteV5(env: SuiteEnv & { artifacts: { readArtifact(
   const me = getAddress(deployer.account.address);
   const b = cfg.base;
   if (record.configHash !== cfg.hash) throw new Error('the deployment record was made under another config; start a new record');
+  if (record.chainId !== b.chainId) throw new Error(`the record is for chain ${record.chainId}, the config is for ${b.chainId}`);
   if (getAddress(record.deployer) !== me) throw new Error(`the record belongs to deployer ${record.deployer}, not ${me}`);
   if ((await publicClient.getChainId()) !== record.chainId) throw new Error('wrong chain for this record');
   const factory = record.factory;
