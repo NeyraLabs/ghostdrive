@@ -68,6 +68,7 @@ contract RegistryAnchor is EIP712 {
     error CountNotIncreasing();
     error CountStepTooLarge();
     error ZeroProofHash();
+    error ZeroHead();
     error ZeroAddress();
     error BadSigners();
     error TooManySignatures();
@@ -165,6 +166,9 @@ contract RegistryAnchor is EIP712 {
         if (count <= latestCount) revert CountNotIncreasing();
         if (count - latestCount > MAX_COUNT_STEP) revert CountStepTooLarge();
         if (proofHash == bytes32(0)) revert ZeroProofHash();
+        // Zero is the genesis sentinel (latestHead before any checkpoint, and the base of the first):
+        // anchoring it would leave latestHead indistinguishable from nothing anchored.
+        if (head == bytes32(0)) revert ZeroHead();
         if (signatures.length > _signers.length) revert TooManySignatures();
 
         bytes32 message = digest(head, count, baseHead, baseCount, proofHash);
