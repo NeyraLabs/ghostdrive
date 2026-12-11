@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import {
@@ -7,7 +8,7 @@ import {
 } from 'viem';
 import { emissionTable, firstYearTable } from '../../protocol/src/emission.ts';
 import { SUPPLY } from '../scripts/lib/config.ts';
-import { loadSuiteConfigV4 } from '../scripts/lib/configV4.ts';
+import { loadSuiteConfigV4, type V4File } from '../scripts/lib/configV4.ts';
 import { checkSuiteV4, deploySuiteV4, newRecordV4 } from '../scripts/lib/suiteV4.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -83,6 +84,17 @@ async function proposeAndFinalize(v: any, p: Proposal, signers = [ev1, ev2]) {
 // ── the whole suite, end to end ──────────────────────────────────────────────────────────────────────────────
 
 describe('suite v4 end to end on the deploy script', () => {
+  it('the suite config refuses staking params StakingVault would reject, before anything is deployed', () => {
+    const v4 = JSON.parse(readFileSync(new URL('../config/v4.json', import.meta.url), 'utf8')) as V4File;
+    // StakingVault reverts OutOfBounds for each of these; the loader used to accept them all.
+    for (const staking of [
+      { ...v4.staking, nodeBondDrive: '1' },
+      { ...v4.staking, evaluatorBondDrive: '1000' },
+      { ...v4.staking, unstakeDelay: { ...v4.staking.unstakeDelay, rehearsal: 3599 } },
+      { ...v4.staking, bounds: { ...v4.staking.bounds, minDelay: 7_776_001 } },
+    ]) assert.throws(() => loadSuiteConfigV4({ v4: { ...v4, staking } }), /staking delay and bonds/);
+  });
+
   it('stake → vote → pay with fee → fee rewards → mining epoch with the gate → a tranche gated by wallets', async () => {
     const cfg = loadSuiteConfigV4({
       chainId,

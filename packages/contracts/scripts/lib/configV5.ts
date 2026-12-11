@@ -90,6 +90,18 @@ export function loadSuiteConfigV5(overrides: Parameters<typeof loadSuiteConfig>[
   if (us.storage + us.compute + us.retrieval + us.learning !== 10_000) throw new Error('v5: utility split must sum to 10,000 bps');
   if (v5.pool.tickUpper % v5.pool.tickSpacing !== 0) throw new Error('v5: tickUpper must be a multiple of the tick spacing');
   const b = v5.staking.bounds;
+  const staking = {
+    nodeBond: BigInt(v5.staking.nodeBondDrive) * WEI,
+    evaluatorBond: BigInt(v5.staking.evaluatorBondDrive) * WEI,
+    unstakeDelay: BigInt(delay),
+    bounds: [BigInt(b.minDelay), BigInt(b.maxDelay), BigInt(b.minBondDrive) * WEI, BigInt(b.maxBondDrive) * WEI] as [bigint, bigint, bigint, bigint],
+  };
+  // StakingVault/LockStaking refuse inverted bounds and a delay/bond outside them (OutOfBounds); refuse here, before any of the suite is deployed.
+  const [minDelay, maxDelay, minBond, maxBond] = staking.bounds;
+  if (minDelay < 0n || minBond < 0n || minDelay > maxDelay || minBond > maxBond
+    || staking.unstakeDelay < minDelay || staking.unstakeDelay > maxDelay
+    || staking.nodeBond < minBond || staking.nodeBond > maxBond
+    || staking.evaluatorBond < staking.nodeBond || staking.evaluatorBond > maxBond) throw new Error('v5: staking delay and bonds must lie within their bounds, evaluator at least the node bond');
   const ecAmounts = splitByParts(amounts.earlyContributors, base.earlyContributors.map((r) => r.amount));
   const earlyContributors = base.earlyContributors.map((r, i) => ({ beneficiary: r.beneficiary, amount: ecAmounts[i]! }));
   const cfg: Omit<SuiteConfigV5, 'hash'> = {
@@ -110,12 +122,7 @@ export function loadSuiteConfigV5(overrides: Parameters<typeof loadSuiteConfig>[
       singletonL2: getAddress(v5.safe.singletonL2), proxyFactory: getAddress(v5.safe.proxyFactory),
       fallbackHandler: getAddress(v5.safe.fallbackHandler), multiSendCallOnly: getAddress(v5.safe.multiSendCallOnly), threshold: v5.safe.threshold,
     },
-    staking: {
-      nodeBond: BigInt(v5.staking.nodeBondDrive) * WEI,
-      evaluatorBond: BigInt(v5.staking.evaluatorBondDrive) * WEI,
-      unstakeDelay: BigInt(delay),
-      bounds: [BigInt(b.minDelay), BigInt(b.maxDelay), BigInt(b.minBondDrive) * WEI, BigInt(b.maxBondDrive) * WEI],
-    },
+    staking,
     baselineBytes: BigInt(baseline),
     feeSplit: [BigInt(fs.treasury), BigInt(fs.stakers), BigInt(fs.liquidity)],
     utilitySplitBps: us,
