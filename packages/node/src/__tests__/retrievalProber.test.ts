@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -143,6 +143,25 @@ describe('retrieval prober', () => {
     expect(scores[0]).toMatchObject({ provider: target.provider, owners: 3, availability: 1, sufficient: true });
     // the proposed hot rating waits for the minimum age; nothing here changes the hot list
     expect(ratings[0]!.qualifies).toBe(false);
+  });
+});
+
+describe('retrieval prober lifecycle', () => {
+  it('does not reschedule a probe that finishes after stop()', async () => {
+    vi.useFakeTimers();
+    try {
+      const prober = new RetrievalProber({
+        libp2p: {} as never, identity: {} as never, repoPath: await dir(), targets: () => [],
+        fetchManyFrom: async () => new Map(), rand: () => 0, // the minimum gap, five minutes
+      });
+      prober.start();
+      vi.advanceTimersByTime(5 * 60_000); // the probe timer fires; its completion is still queued
+      prober.stop();
+      await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
