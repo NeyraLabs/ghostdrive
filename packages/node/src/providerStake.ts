@@ -54,6 +54,24 @@ export function stakePlan(
   return { state, topUp: state === 'listed' || gap < 0n ? 0n : gap };
 }
 
+/** The numeric terms of a `provider register`, as the registry takes them (price and stake uint128, capacity uint32
+ * and at least 1 GiB, stake at least 1: MIN_STAKE is never 0). Checked before any transaction: these used to be parsed
+ * only inside the register call, after the stake approve was already broadcast, so a mistyped --price, --capacity or
+ * --stake left a live allowance behind and no listing. */
+export function registerTerms(price: string, capacity: string, stake: string): { price: bigint; capacity: number; stake: bigint } {
+  const uint128 = (flag: string, value: string): bigint => {
+    if (!/^\d+$/.test(value) || BigInt(value) > 2n ** 128n - 1n) throw new Error(`${flag} is a whole number of token units that fits in uint128`);
+    return BigInt(value);
+  };
+  const p = uint128('--price', price);
+  const st = uint128('--stake', stake);
+  if (st === 0n) throw new Error('--stake is a whole number of token units, 1 or more');
+  if (!/^\d+$/.test(capacity) || BigInt(capacity) < 1n || BigInt(capacity) > 4_294_967_295n) {
+    throw new Error('--capacity is a whole number of GiB from 1 to 4294967295');
+  }
+  return { price: p, capacity: Number(capacity), stake: st };
+}
+
 export interface StakeWatchOptions {
   readonly publicClient: PublicClient;
   /** The provider's own wallet: its bond is its own money. */

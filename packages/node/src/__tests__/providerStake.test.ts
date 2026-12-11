@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { StakeWatch, stakePlan } from '../providerStake.js';
+import { StakeWatch, registerTerms, stakePlan } from '../providerStake.js';
 
 const MIN = 100_000_000n; // 100 tUSDC
 const BPS = 1_000n; // a slash takes 10 % of the bond
@@ -96,5 +96,24 @@ describe('stake watch', () => {
     for (let i = 0; i < 3; i++) { await w.check(); c.st.stake = MIN - 3_600n; } // slashed again after each restake
     expect(c.writes.filter((x) => x === 'addStake')).toHaveLength(2);
     expect(lines.some((l) => /staying unlisted/.test(l))).toBe(true);
+  });
+});
+
+describe('registerTerms', () => {
+  it('refuses a price, capacity or stake the registry cannot take, before any approve', () => {
+    for (const price of ['-1', '1.5', '0x10', '', String(2n ** 128n)]) {
+      expect(() => registerTerms(price, '100', '1000')).toThrow(/--price is a whole number/);
+    }
+    for (const capacity of ['0', '-1', '1.5', 'abc', '4294967296']) {
+      expect(() => registerTerms('10', capacity, '1000')).toThrow(/--capacity is a whole number of GiB/);
+    }
+    for (const stake of ['0', '-5', '1.5', String(2n ** 128n)]) {
+      expect(() => registerTerms('10', '100', stake)).toThrow(/--stake is a whole number/);
+    }
+  });
+  it('keeps terms the registry takes, at the edges', () => {
+    expect(registerTerms('0', '1', '1')).toEqual({ price: 0n, capacity: 1, stake: 1n });
+    expect(registerTerms(String(2n ** 128n - 1n), '4294967295', String(2n ** 128n - 1n)))
+      .toEqual({ price: 2n ** 128n - 1n, capacity: 4294967295, stake: 2n ** 128n - 1n });
   });
 });
