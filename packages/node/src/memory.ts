@@ -92,6 +92,7 @@ export class NodeMemory {
   readonly stats: NodeMemoryStats = { passages: 0, sources: 0, pending: 0, indexing: false, lastIndexed: 0, error: null };
   private timer: ReturnType<typeof setTimeout> | undefined;
   private off: (() => void) | null = null;
+  private started = false;
   private running: Promise<void> = Promise.resolve();
   private dirty = false;
 
@@ -101,6 +102,10 @@ export class NodeMemory {
   private snapshotName(): string { return `memory-${this.opts.keys.keyId}.sealed`; }
 
   async start(): Promise<void> {
+    // Starting again would subscribe to document changes a second time and overwrite `off`, so stop()
+    // could only unsubscribe the latest and the first subscription would keep scheduling reindexes.
+    if (this.started) return;
+    this.started = true;
     try {
       const sealed = await this.opts.store.read(this.snapshotName());
       if (sealed) {
@@ -109,12 +114,18 @@ export class NodeMemory {
         if (index.model === MEMORY_MODEL && index.dim === MEMORY_DIM) this.index = index;
       }
     } catch { /* damaged or old: rebuild */ }
-    this.count();
-    this.off = this.opts.docs.onChange((docId) => { if (docId === NOTES_DOC || docId === CHAT_DOC || docId === FILES_DOC_ID || docId === MAIL_DOC) this.schedule(); });
-    this.schedule();
+    try {
+      this.count();
+      this.off = this.opts.docs.onChange((docId) => { if (docId === NOTES_DOC || docId === CHAT_DOC || docId === FILES_DOC_ID || docId === MAIL_DOC) this.schedule(); });
+      this.schedule();
+    } catch (err) {
+      this.started = false;
+      throw err;
+    }
   }
 
   async stop(): Promise<void> {
+    this.started = false;
     this.off?.(); this.off = null;
     if (this.timer) clearTimeout(this.timer);
     await this.running.catch(() => undefined);
