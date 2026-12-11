@@ -268,8 +268,15 @@ export class Files {
     return new TextDecoder().decode((await this.read(cap)).bytes);
   }
 
-  stat(cap: string): Promise<{ name: string; mime: string; size: number; chunks: number; blocks: number }> {
-    return this.gd.json('POST', '/v1/stat', { cap });
+  async stat(cap: string): Promise<{ name: string; mime: string; size: number; chunks: number; blocks: number }> {
+    const r = await this.gd.json<{ name?: unknown; mime?: unknown; size?: unknown; chunks?: unknown; blocks?: unknown } | null>('POST', '/v1/stat', { cap });
+    // A success body that is not a stat (null, {}, a negative or fractional count) used to resolve with
+    // undefined fields for callers to size buffers and progress bars by.
+    if (!r || typeof r !== 'object' || Array.isArray(r) || typeof r.name !== 'string' || typeof r.mime !== 'string'
+      || ![r.size, r.chunks, r.blocks].every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0)) {
+      throw new GhostdriveError('the Ghostdrive node answered POST /v1/stat with a malformed file stat (no name/mime/size/chunks/blocks of the promised shapes)');
+    }
+    return { name: r.name, mime: r.mime, size: r.size as number, chunks: r.chunks as number, blocks: r.blocks as number };
   }
 
   /** Files in the vault, newest first; `query` filters by name (case-insensitive substring). */
