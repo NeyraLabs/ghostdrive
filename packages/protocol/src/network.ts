@@ -13,7 +13,7 @@ export const PUBLIC_RELAYS: readonly string[] = [
 /** Bootstrap list from a comma-separated setting: empty → the public relays, "off" → none, otherwise exactly that. */
 export function bootstrapFrom(setting: string | undefined): string[] {
   const v = (setting ?? '').trim();
-  if (v === 'off') return [];
+  if (v.toLowerCase() === 'off') return [];
   if (!v) return [...PUBLIC_RELAYS];
   return v.split(',').map((s) => s.trim()).filter(Boolean);
 }
