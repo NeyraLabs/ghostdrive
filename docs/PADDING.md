@@ -35,7 +35,7 @@ Measured with `npx tsx packages/protocol/bench/padding.ts` on real Automerge edi
 | channel | samples | mean bytes, unpadded | mean bytes, padded | overhead | distinct lengths before → after |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | doc change blocks (typing, 400 edits) | 400 | 148 | 256 | +73% | 16 → 1 |
-| doc snapshots (10 → 100 notes) | 10 | 865 | 1280 | +48% | 10 → 3 |
+| doc snapshots (1 → 10 notes) | 10 | 865 | 1280 | +48% | 10 → 3 |
 | docsync frames (1–6 docs, inline changes) | 200 | 1936 | 2888 | +49% | 136 → 3 |
 | mail messages (20–4000 chars) | 60 | 3313 | 4983 | +50% | 60 → 3 |
 

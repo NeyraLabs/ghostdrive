@@ -37,7 +37,7 @@ async function main(): Promise<void> {
     docRow.padded.push((await k.sealDoc('notes:v1', c, { pad: true })).length);
   }
   rows.push(docRow);
-  const snapRow: Row = { channel: 'doc snapshots (10 → 100 notes)', plain: [], padded: [] };
+  const snapRow: Row = { channel: 'doc snapshots (1 → 10 notes)', plain: [], padded: [] };
   for (const s of snapshots) {
     snapRow.plain.push((await k.sealDoc('notes:v1', s, { pad: false })).length);
     snapRow.padded.push((await k.sealDoc('notes:v1', s, { pad: true })).length);
