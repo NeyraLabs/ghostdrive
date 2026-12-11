@@ -344,7 +344,11 @@ export function createApiServer(node: GhostNode, token: string, options: ApiOpti
           const by = url.searchParams.get('by') === 'connector' ? 'a connector' : 'an agent';
           const keepNew = url.searchParams.get('keep') === 'new';
           const mime = url.searchParams.get('mime') ?? 'application/octet-stream';
-          const policy = url.searchParams.get('policy') === 'convergent' ? 'convergent' : 'random';
+          const askedPolicy = url.searchParams.get('policy');
+          if (askedPolicy !== null && askedPolicy !== 'convergent' && askedPolicy !== 'random') {
+            throw new HttpError(400, '"policy" must be "convergent" or "random"');
+          }
+          const policy = askedPolicy === 'convergent' ? 'convergent' : 'random';
           const data = await readBody(req, MAX_UPLOAD_BYTES);
           // the name is chosen after the body arrived, right before the write, so the window for a racing write is short
           const name = keepNew ? freeFileName(asked, [
