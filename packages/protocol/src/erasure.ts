@@ -278,7 +278,10 @@ export class ErasureBlockstore implements Blockstore {
     if (layout.v !== 1) throw new RangeError(`unsupported erasure layout v${String(layout.v)}`);
     checkParams(layout.k, layout.m);
     for (const stripe of layout.stripes) {
-      for (const cid of [...stripe.data, ...stripe.parity]) this.stripeOf.set(cid, { stripe, k: layout.k });
+      // Snapshot the stripe: mutating the caller's layout afterwards must not rewrite
+      // the CIDs and sizes a later repair rebuilds from.
+      const snapshot: Stripe = { data: [...stripe.data], sizes: [...stripe.sizes], parity: [...stripe.parity] };
+      for (const cid of [...snapshot.data, ...snapshot.parity]) this.stripeOf.set(cid, { stripe: snapshot, k: layout.k });
     }
   }
 
