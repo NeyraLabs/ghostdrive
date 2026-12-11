@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import {
-  encodeAbiParameters, encodeFunctionData, getAddress, keccak256, parseEther, parseSignature, stringToHex, toHex, zeroAddress, zeroHash,
+  encodeAbiParameters, encodeFunctionData, getAddress, getContractAddress, keccak256, parseEther, parseSignature, stringToHex, toHex, zeroAddress, zeroHash,
   type Address, type Hex,
 } from 'viem';
 
@@ -179,6 +179,21 @@ describe('FeeRouter and FeeVault: 3.69% in the same transaction, split 50/30/20'
     await usdc.write.mint([addr(alice), 10_000_000_000n]);
     return { drive, usdc, staking, vault, router };
   }
+
+  it('refuses itself as controller, treasury or staking, so the split cannot brick or trap', async () => {
+    const { staking } = await feeUnit();
+    // the address the next deploy from the deployer will land at
+    const next = async () => getContractAddress({
+      from: addr(deployer),
+      nonce: BigInt(await publicClient.getTransactionCount({ address: addr(deployer) })),
+    });
+    await assert.rejects(
+      viem.deployContract('FeeVault', [await next(), addr(treasury), staking.address, [5000n, 3000n, 2000n]]), /ZeroAddress/);
+    await assert.rejects(
+      viem.deployContract('FeeVault', [addr(controller), await next(), staking.address, [5000n, 3000n, 2000n]]), /ZeroAddress/);
+    await assert.rejects(
+      viem.deployContract('FeeVault', [addr(controller), addr(treasury), await next(), [5000n, 3000n, 2000n]]), /ZeroAddress/);
+  });
 
   it('pay: the seller gets 96.31%, the vault 3.69%, nothing stays in the router', async () => {
     const { usdc, vault, router } = await feeUnit();
