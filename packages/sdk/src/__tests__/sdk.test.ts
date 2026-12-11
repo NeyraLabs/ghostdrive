@@ -198,6 +198,19 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('files.add refuses a policy that is not convergent or random instead of smuggling query parameters', async () => {
+    const seen: string[] = [];
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async (input: RequestInfo | URL) => { seen.push(String(input)); return new Response('{"cap":"c","cid":"i","size":2}'); }) as typeof fetch });
+    await expect(fake.files.add('a.txt', 'hi', { policy: 'convergent&keep=new' as never })).rejects.toThrow(/policy must be/);
+    await expect(fake.files.add('a.txt', 'hi', { policy: 'CONVERGENT' as never })).rejects.toThrow(/policy must be/);
+    await expect(fake.files.add('a.txt', 'hi', { policy: '' as never })).rejects.toThrow(/policy must be/);
+    expect(seen).toEqual([]);
+    await fake.files.add('a.txt', 'hi', { policy: 'convergent' });
+    const params = new URL(seen[0]!).searchParams;
+    expect(params.get('policy')).toBe('convergent');
+    expect(params.get('keep')).toBeNull();
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

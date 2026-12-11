@@ -251,9 +251,16 @@ export class Files {
 
   /** Store a file (text or bytes); returns its read capability. Up to 1 GB in one call. */
   async add(name: string, content: string | Uint8Array, opts: { mime?: string; policy?: 'convergent' | 'random' } = {}): Promise<Kept> {
+    // The policy went into the query string unencoded and unchecked: a JavaScript caller passing
+    // 'convergent&keep=new' smuggled a second parameter past the typed surface (the node then kept the file
+    // beside an existing one under a different name), and a typo like 'CONVERGENT' was silently stored with a
+    // random key by the node, losing the deduplication the caller asked for. Refuse anything else here.
+    if (opts.policy !== undefined && opts.policy !== 'convergent' && opts.policy !== 'random') {
+      throw new GhostdriveError(`policy must be "convergent" or "random", not ${JSON.stringify(opts.policy)}`);
+    }
     const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
     const mime = opts.mime ?? (typeof content === 'string' ? 'text/plain' : 'application/octet-stream');
-    const q = `name=${encodeURIComponent(name)}&mime=${encodeURIComponent(mime)}${opts.policy ? `&policy=${opts.policy}` : ''}`;
+    const q = `name=${encodeURIComponent(name)}&mime=${encodeURIComponent(mime)}${opts.policy ? `&policy=${encodeURIComponent(opts.policy)}` : ''}`;
     const r = await (await this.gd.call('POST', `/v1/add?${q}`, undefined, bytes)).json() as { cap: string; cid: string; size: number };
     return { cap: r.cap, cid: r.cid, name, size: r.size };
   }
