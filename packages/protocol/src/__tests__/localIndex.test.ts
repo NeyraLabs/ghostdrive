@@ -113,4 +113,15 @@ describe('LocalIndex', () => {
     const again = await LocalIndex.open({ keys, store, sqlite });
     expect(again.count()).toBe(1);
   });
+
+  it('finds a name by a two-character query containing an astral character', async () => {
+    const idx = await LocalIndex.open({ keys: await ring(7), store: new MemorySnapshotStore(), sqlite });
+    idx.upsert([entry(1, 'a\u{1F600}b.txt'), entry(2, 'plain.txt')]);
+    // 'a' + emoji is 2 characters but 3 UTF-16 units; the trigram index needs 3 characters.
+    expect(idx.list({ query: 'a\u{1F600}' }).map((e) => e.name)).toEqual(['a\u{1F600}b.txt']);
+    expect(idx.count('a\u{1F600}')).toBe(1);
+    idx.replaceNotes([{ id: 'n', title: 'Trip', body: 'see a\u{1F600}b soon', updated: 1 }]);
+    expect(idx.searchNotes('a\u{1F600}')).toEqual(['n']);
+    await idx.close();
+  });
 });
