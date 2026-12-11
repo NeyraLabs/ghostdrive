@@ -9,10 +9,10 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseEther } from 'viem';
-import { buildWaveTree } from './lib/waves.ts';
+import { buildWaveTree, waveNumber } from './lib/waves.ts';
 
-const wave = BigInt(process.env.WAVE ?? '0');
-if (wave < 1n) { console.error('set WAVE (1-based)'); process.exit(2); }
+let wave: bigint;
+try { wave = waveNumber(process.env.WAVE); } catch (err) { console.error(err instanceof Error ? err.message : String(err)); process.exit(2); }
 const path = process.env.WAVE_INPUT;
 if (!path) { console.error('set WAVE_INPUT'); process.exit(2); }
 const rows = JSON.parse(readFileSync(path, 'utf8')) as Record<string, string>;
