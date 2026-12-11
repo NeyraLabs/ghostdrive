@@ -73,6 +73,7 @@ export const receiptHash = (r: EvidenceReceipt): Promise<string> => hashOf({ kin
 
 /** Rules that make a receipt's claim possible at all. Throws ReceiptError. */
 export function checkReceiptClaim(b: ReceiptBody): void {
+  if (b.schema !== 'receipt_v1') throw new ReceiptError('not a receipt_v1 body');
   if (!PROCESSING_MODES.includes(b.processing_mode)) throw new ReceiptError('unknown processing mode');
   const level = evidenceLevelOf(b.event_type);
   if (level > maxEvidenceLevel(b.processing_mode)) {
