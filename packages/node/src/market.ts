@@ -191,6 +191,12 @@ export const REPUTATION_WINDOW_BLOCKS = 200_000n;
  */
 export async function readReputation(client: PublicClient, escrow: Address, fromBlock?: bigint, chunk = 10_000n): Promise<Map<string, Reputation>> {
   const latest = await client.getBlockNumber();
+  // A start block outside the chain is a caller bug, not an empty history: in the future the scan loop below
+  // would never run and every provider would silently read as brand new (reliability 0.5, failures erased);
+  // below zero it would ask the RPC for negative ranges and halve the chunk against a nonsense error.
+  if (fromBlock !== undefined && (fromBlock < 0n || fromBlock > latest)) {
+    throw new RangeError(`fromBlock must be between 0 and the latest block ${latest}, got ${fromBlock}`);
+  }
   let from = fromBlock ?? (latest > REPUTATION_WINDOW_BLOCKS ? latest - REPUTATION_WINDOW_BLOCKS : 0n);
   const logs: Awaited<ReturnType<typeof client.getContractEvents<typeof ESCROW_EVENTS_ABI>>> = [];
   let step = chunk;
