@@ -648,12 +648,19 @@ providerCmd.command('setup').description('set the chain RPC and the StorageEscro
     const repo = await openRepo(repoPath());
     const cfg = (await readProviderConfig(repo)) ?? { rpcUrl: o.rpc, escrow: o.escrow, deals: [] };
     // Deal ids belong to one escrow contract; a new escrow starts its own numbering, so the old list would collide.
-    const moved = cfg.escrow.toLowerCase() !== o.escrow.toLowerCase() && cfg.deals.length > 0;
-    await writeProviderConfig(repo, {
+    const escrowChanged = cfg.escrow.toLowerCase() !== o.escrow.toLowerCase();
+    const moved = escrowChanged && cfg.deals.length > 0;
+    const next: ProviderConfig = {
       ...cfg, rpcUrl: o.rpc, escrow: o.escrow, deals: moved ? [] : cfg.deals, ...(o.registry ? { registry: o.registry } : {}),
       ...(operator ? { operator } : {}),
-    });
-    print(`saved.${moved ? ` ${cfg.deals.length} deal(s) of the previous escrow dropped.` : ''} Set GHOSTDRIVE_PROVIDER_KEY in the daemon environment (never stored on disk).`);
+    };
+    // A ProviderRegistry is bound to one escrow for good (its ESCROW is immutable), so a saved registry belongs
+    // to the previous escrow: keeping it when the escrow moves and no --registry is given would point
+    // `provider register` and `market` at a registry for another escrow.
+    const droppedRegistry = escrowChanged && !o.registry && !!cfg.registry;
+    if (droppedRegistry) delete next.registry;
+    await writeProviderConfig(repo, next);
+    print(`saved.${moved ? ` ${cfg.deals.length} deal(s) of the previous escrow dropped.` : ''}${droppedRegistry ? ' The previous registry was dropped (it belongs to the previous escrow); pass --registry <address> for the new one.' : ''} Set GHOSTDRIVE_PROVIDER_KEY in the daemon environment (never stored on disk).`);
   });
 
 providerCmd.command('offers')
