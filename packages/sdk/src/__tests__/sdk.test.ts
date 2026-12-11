@@ -198,6 +198,13 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('messages.send refuses a non-string recipient or text instead of sealing it or crashing', async () => {
+    for (const bad of [null, undefined, 42, {}]) {
+      await expect(gd.messages.send(bad as never, 'hi')).rejects.toThrow(/recipient Ghost ID string/);
+      await expect(gd.messages.send('ghost1', bad as never)).rejects.toThrow(/message text must be a string/);
+    }
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

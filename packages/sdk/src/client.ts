@@ -291,6 +291,11 @@ export class Messages {
 
   /** Seal a text (and optionally a file capability) to a Ghost ID and hand it to the node for delivery. */
   async send(to: string, text: string, opts: { boxKey?: string; cap?: string } = {}): Promise<{ id: string; state: string; detail?: string }> {
+    // A recipient or text that is not a string (null from an unset field, a number, an object) used to
+    // travel into the lookup and the seal, to be coerced or to crash there as a bare TypeError. Refuse
+    // both here, by name, before any key or node work.
+    if (typeof to !== 'string') throw new GhostdriveError('a recipient Ghost ID string is required, e.g. messages.send(ghostId, text)');
+    if (typeof text !== 'string') throw new GhostdriveError('the message text must be a string');
     const keys = this.need();
     const [identity, mailbox] = await Promise.all([keys.identity(), keys.mailbox()]);
     let boxKey = opts.boxKey;
