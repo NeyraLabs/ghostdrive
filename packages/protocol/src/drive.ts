@@ -246,7 +246,7 @@ export async function verifyFile(store: Blockstore, cap: ReadCap | string): Prom
     try {
       const block = await store.get(ref.cid);
       if (block === undefined) missing.push(ref.cid);
-      else if (block.length !== ref.size) corrupt.push(ref.cid);
+      else if (block.length !== ref.size || (await cidOf(block)) !== ref.cid) corrupt.push(ref.cid);
     } catch {
       corrupt.push(ref.cid);
     }
