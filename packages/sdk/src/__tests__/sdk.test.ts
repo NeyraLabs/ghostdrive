@@ -198,6 +198,17 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('files.add refuses content over the one-shot 1 GB limit before sending anything', async () => {
+    const seen: string[] = [];
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async (input: RequestInfo | URL) => { seen.push(String(input)); return new Response('{"cap":"c","cid":"i","size":2}'); }) as typeof fetch });
+    // a length without the allocation: the guard reads the length, and nothing is sent for the fake body to be read from
+    const sized = (n: number): Uint8Array => { const b = new Uint8Array(1); Object.defineProperty(b, 'length', { value: n }); return b; };
+    await expect(fake.files.add('big.bin', sized(1024 * 1024 * 1024 + 1))).rejects.toThrow(/1 GB/);
+    expect(seen).toEqual([]);
+    await fake.files.add('big.bin', sized(1024 * 1024 * 1024));
+    expect(seen.length).toBe(1);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
