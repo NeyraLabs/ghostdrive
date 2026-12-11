@@ -250,3 +250,22 @@ describe('the node in the vault\u2019s device list', () => {
     off();
   }, 30_000);
 });
+
+describe('keepNodeDevice', () => {
+  it('runs again when the identity document changes while a registration is still busy', async () => {
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const register = (async () => { calls++; if (calls === 1) await gate; }) as unknown as typeof registerNodeDevice;
+    let onChange: ((id: string) => void) | undefined;
+    const docs = { onChange: (fn: (id: string) => void) => { onChange = fn; return () => undefined; } } as unknown as DocStore;
+    const off = keepNodeDevice(docs, {} as never, register, () => undefined);
+    expect(calls).toBe(1);
+    onChange!('identity:v1'); // a merge drops the record after the busy run read the document
+    release();
+    await until(async () => calls === 2);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(calls).toBe(2); // once more, not a loop
+    off();
+  });
+});
