@@ -92,6 +92,8 @@ export interface BlockExchangeOptions {
   readonly onServed?: (peer: string, cid: string, bytes: number) => void;
   /** Peers this device serves nothing to (devices the person revoked); also settable later as `refuse`. */
   readonly refuse?: (peer: string) => boolean;
+  /** How long one served reply may wait for the peer to read it (default 30 s, as on the want-list path; tests shorten it). */
+  readonly serveWriteTimeoutMs?: number;
 }
 
 export class BlockExchange {
@@ -115,6 +117,7 @@ export class BlockExchange {
    * only a move to new words locks out a stolen device for good.
    */
   refuse: ((peer: string) => boolean) | undefined;
+  private readonly serveWriteTimeoutMs: number;
 
   constructor(
     private readonly node: Libp2p,
@@ -128,6 +131,7 @@ export class BlockExchange {
     this.protocols = options.protocols ?? [BLOCK_PROTOCOL_V11, BLOCK_PROTOCOL];
     this.onServed = options.onServed;
     this.refuse = options.refuse;
+    this.serveWriteTimeoutMs = options.serveWriteTimeoutMs ?? 30_000;
   }
 
   async start(): Promise<void> {
@@ -176,7 +180,8 @@ export class BlockExchange {
     const lp = lpStream(stream, { maxDataLength: MAX_FRAME });
     try {
       const req = await lp.read({ signal: AbortSignal.timeout(10_000) });
-      await lp.write(await this.answer(new TextDecoder().decode(req.subarray()), peer));
+      // As on the want-list path: a peer that never reads its block must not hold this inbound stream for good.
+      await lp.write(await this.answer(new TextDecoder().decode(req.subarray()), peer), { signal: AbortSignal.timeout(this.serveWriteTimeoutMs) });
       await stream.close();
     } catch (err) {
       stream.abort(err instanceof Error ? err : new Error(String(err)));
