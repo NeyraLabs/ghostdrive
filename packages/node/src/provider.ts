@@ -54,6 +54,24 @@ export const STORAGE_ESCROW_ABI = [
 
 const STATUS_ACTIVE = 1;
 
+/** The chain settings of a `provider setup`, checked before provider.json is written: the escrow and registry are
+ * contract addresses (never the zero address) and the RPC is an http(s) URL the daemon's http transport can dial.
+ * These used to be stored verbatim, so a mistyped escrow was accepted as a move to a new escrow — dropping every
+ * saved deal from provider.json — and only failed later, in the daemon, as a contract call to a non-address. */
+export function providerSetup(rpc: string, escrow: string, registry?: string): { rpcUrl: string; escrow: string; registry?: string } {
+  let url: URL;
+  try { url = new URL(rpc); } catch { throw new Error(`--rpc is an http(s) JSON-RPC URL, got "${rpc}"`); }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`--rpc is an http(s) JSON-RPC URL, got "${rpc}"`);
+  const address = (flag: string, value: string): string => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(value) || /^0x0{40}$/.test(value)) throw new Error(`${flag} is a contract address, got "${value}"`);
+    return value;
+  };
+  return {
+    rpcUrl: rpc, escrow: address('--escrow', escrow),
+    ...(registry ? { registry: address('--registry', registry) } : {}),
+  };
+}
+
 /**
  * A deal this node serves. Either a whole file (`cap`: only its manifest is decrypted, to list the blocks), or one
  * shard of an erasure-coded file (`shard`: shard `index` of every stripe in `layout`, see ghostdrive erasure). A shard
