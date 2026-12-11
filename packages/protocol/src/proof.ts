@@ -74,7 +74,7 @@ export async function selfAudit(store: Blockstore, sampleSize = 32): Promise<Aud
     const j = Math.floor(Math.random() * (i + 1));
     [all[i], all[j]] = [all[j] as string, all[i] as string];
   }
-  const sample = all.slice(0, sampleSize);
+  const sample = all.slice(0, Math.max(0, Math.floor(sampleSize)));
   const failed: string[] = [];
   for (const cid of sample) {
     try {
