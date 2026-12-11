@@ -97,3 +97,22 @@ describe('DealIntake: token and size bounds', () => {
     expect((await make(base(ESCROW, 4n, 300n, 8), 2n).consider(offer)).reason).not.toMatch(/epoch length/);
   });
 });
+
+describe('DealIntake preflight: a top-up is seen on the next ask, cache or not', () => {
+  it('does not keep answering a cached gas refusal after refreshGas sees the wallet topped up', async () => {
+    const provider = '0x00000000000000000000000000000000000000aa';
+    let low = true;
+    let toppedUp = false;
+    const i = new DealIntake({
+      node: {} as never, service: { dealIds: [] } as never,
+      publicClient: { readContract: async () => 0n } as never,
+      walletClient: { account: { address: provider } } as never, escrow: ESCROW, acceptedTokens: [ESCROW],
+      gasRefusal: () => (low ? 'low gas' : null), gasStamp: () => (low ? 'low' : 'ok'),
+      refreshGas: async () => { if (toppedUp) low = false; },
+    });
+    const q = JSON.stringify({ v: 1, escrow: ESCROW, token: ESCROW, segmentCount: 1, epochs: '4', epochBlocks: '10', challenges: 8, pricePerEpoch: '1', stake: '0' });
+    expect(await i.preflight(q)).toEqual({ ok: false, reason: 'low gas', retryAfterMs: 600_000, code: 'gas' });
+    toppedUp = true; // the wallet was topped up; only a refresh can see it
+    expect(await i.preflight(q)).toEqual({ ok: true });
+  });
+});
