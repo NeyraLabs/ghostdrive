@@ -145,3 +145,14 @@ describe('readReputation on a public RPC', () => {
     await expect(readReputation(client as never, '0x0000000000000000000000000000000000000001', 0n)).rejects.toThrow('no');
   });
 });
+
+describe('peerIdOf: a malformed peer segment is unaddressable', () => {
+  it('rejects spaces and dots in the peer segment, and selectProviders skips such a listing', () => {
+    expect(peerIdOf('/ip4/192.0.2.1/tcp/4001/p2p/12D3KooWPeer1')).toBe('12D3KooWPeer1');
+    expect(peerIdOf('/ip4/192.0.2.1/tcp/4001/p2p/not a peer')).toBeNull();
+    expect(peerIdOf('/ip4/192.0.2.1/tcp/4001/p2p/peer.with.dots')).toBeNull();
+    const bad = listing({ endpoint: '/ip4/198.51.1.10/tcp/4001/p2p/not a peer', pricePerGiBEpoch: 1n });
+    const good = listing({ pricePerGiBEpoch: 9n });
+    expect(selectProviders([bad, good], new Map(), { count: 1, shardGiB: 1 }).map((p) => p.address)).toEqual([good.address]);
+  });
+});
