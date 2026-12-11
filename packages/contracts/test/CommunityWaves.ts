@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import { zeroAddress } from 'viem';
+import { buildWaveTree } from '../scripts/lib/waves.ts';
 
 const { viem } = await network.create();
 const [admin, publisher, guardian, next, stranger] = await viem.getWalletClients();
@@ -12,6 +13,16 @@ async function waves() {
     token.address, 1_000_000n, 0n, 86_400n, 3_600n, admin!.account.address, publisher!.account.address, guardian!.account.address,
   ]);
 }
+
+describe('community wave tree', () => {
+  it('refuses a zero-address row, which could never claim but would count against the lifetime cap', () => {
+    assert.throws(
+      () => buildWaveTree(1n, new Map<string, bigint>([[zeroAddress, 5n], ['0x1111111111111111111111111111111111111111', 5n]])),
+      /zero address/);
+    // a zero-amount row is dropped before the check, so it does not refuse the wave
+    assert.equal(buildWaveTree(1n, new Map<string, bigint>([[zeroAddress, 0n], ['0x1111111111111111111111111111111111111111', 5n]])).total, 5n);
+  });
+});
 
 describe('CommunityWaves admin handover', () => {
   it('is two-step: nothing changes until the named admin accepts', async () => {

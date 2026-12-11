@@ -2,7 +2,7 @@
  * Merkle tree for one CommunityWaves wave: leaf = keccak256(keccak256(abi.encode(wave, account, amount))), sorted-pair
  * hashing as OpenZeppelin's MerkleProof (the same pairing as miningClaims.ts).
  */
-import { concat, encodeAbiParameters, getAddress, keccak256, type Address, type Hex } from 'viem';
+import { concat, encodeAbiParameters, getAddress, keccak256, zeroAddress, type Address, type Hex } from 'viem';
 
 export const waveLeaf = (wave: bigint, account: string, amount: bigint): Hex =>
   keccak256(keccak256(encodeAbiParameters([{ type: 'uint256' }, { type: 'address' }, { type: 'uint256' }], [wave, getAddress(account), amount])));
@@ -21,6 +21,9 @@ export interface WaveTree {
 export function buildWaveTree(wave: bigint, amounts: ReadonlyMap<string, bigint>): WaveTree {
   const rows = [...amounts].map(([a, v]) => [getAddress(a), v] as const).filter(([, v]) => v > 0n);
   if (rows.length === 0) throw new Error('a wave needs at least one claim');
+  // A zero-address row can never be claimed (the token transfer to it reverts), yet its amount would
+  // count in the wave total and against the lifetime cap for good; refuse it instead of publishing it.
+  if (rows.some(([a]) => a === zeroAddress)) throw new Error('a wave cannot pay the zero address');
   if (new Set(rows.map(([a]) => a)).size !== rows.length) throw new Error('duplicate account');
   const leaves = rows.map(([a, v]) => ({ a, v, leaf: waveLeaf(wave, a, v) })).sort((x, y) => (x.leaf.toLowerCase() < y.leaf.toLowerCase() ? -1 : 1));
   const layers: Hex[][] = [leaves.map((l) => l.leaf)];
