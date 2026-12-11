@@ -278,7 +278,8 @@ export function createMcpServer(api: NodeApi, opts: McpOptions = {}): McpServer 
         const opened = await openMessage(it.envelope, { ghostId: identity.ghostId, mailbox });
         out.push({ id: it.id, from: it.envelope.from, ...opened.body, receivedAt: it.receivedAt });
       } catch {
-        out.push({ id: it.id, from: it.envelope.from, error: 'could not open' });
+        // a damaged inbox file can parse without an envelope at all: that item is an error entry, not the whole inbox
+        out.push({ id: it.id, from: it.envelope?.from, error: 'could not open' });
       }
     }
     return text({ count: out.length, messages: out });
