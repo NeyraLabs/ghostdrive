@@ -198,6 +198,16 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('call refuses a path without its leading slash instead of dialling a longer host name with the token', async () => {
+    const seen: string[] = [];
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async (input: RequestInfo | URL) => { seen.push(String(input)); return new Response('{}'); }) as typeof fetch });
+    await expect(fake.call('GET', 'v1/status')).rejects.toThrow(/API path/);
+    await expect(fake.call('GET', '//other.example/v1/status')).rejects.toThrow(/API path/);
+    expect(seen).toEqual([]);
+    await fake.call('GET', '/v1/status');
+    expect(seen).toEqual(['https://node.example/v1/status']);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
