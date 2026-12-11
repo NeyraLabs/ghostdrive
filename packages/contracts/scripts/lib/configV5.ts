@@ -62,6 +62,7 @@ export function loadSuiteConfigV5(overrides: Parameters<typeof loadSuiteConfig>[
   const v5 = overrides.v5 ?? (JSON.parse(readFileSync(new URL('../../config/v5.json', import.meta.url), 'utf8')) as V5File);
   const proposalThreshold = v5.governance ? parseEther(v5.governance.proposalThresholdDrive) : loaded.proposalThreshold;
   if (proposalThreshold <= 0n) throw new Error('v5: the proposal threshold must be positive');
+  if (proposalThreshold > SUPPLY) throw new Error('v5: the proposal threshold exceeds the total supply');
   const base = { ...loaded, proposalThreshold };
   if (BigInt(v5.supplyDrive) * WEI !== SUPPLY) throw new Error('supply must be 369,000,000 DRIVE');
   if (Object.keys(v5.pools).some((k) => !(POOL_KEYS_V5 as readonly string[]).includes(k))) throw new Error('v5: unknown pool');

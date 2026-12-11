@@ -141,6 +141,8 @@ export function loadSuiteConfig(overrides: {
     fixture: net.registry.fixture,
   } : undefined;
   if (registry && (registry.publisherThreshold < 1n || registry.publisherThreshold > BigInt(registry.publishers.length))) throw new Error('bad publisher threshold');
+  const proposalThreshold = BigInt(net.governance.proposalThresholdDrive) * WEI;
+  if (proposalThreshold > SUPPLY) throw new Error('proposal threshold exceeds the total supply');
   const cfg: Omit<SuiteConfig, 'hash'> = {
     ...(registry ? { registry } : {}),
     chainId: overrides.chainId ?? net.chainId,
@@ -155,7 +157,7 @@ export function loadSuiteConfig(overrides: {
     ...(roles.expectedDeployer ? { expectedDeployer: getAddress(roles.expectedDeployer) } : {}),
     earlyContributors,
     t,
-    proposalThreshold: BigInt(net.governance.proposalThresholdDrive) * WEI,
+    proposalThreshold,
     quorumBps: BigInt(quorumBps),
     treasuryPeriodCap: (amounts.treasury * BigInt(net.treasury.periodCapBps)) / 10_000n,
     market: {

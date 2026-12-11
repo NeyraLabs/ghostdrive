@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { loadSuiteConfig, SUPPLY } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
@@ -43,5 +44,22 @@ describe('suite v5 on the deploy script', () => {
     assert.equal(await s.token.read.balanceOf([addr(bob)]), parseEther('36.9'));
     await assert.rejects(s.faucet.write.drip(as(bob)), /TooSoon/);
     assert.equal(await s.token.read.balanceOf([s.faucet.address]), parseEther('3690000') - parseEther('36.9'));
+  });
+});
+
+describe('proposal threshold supply bound', () => {
+  const json = (name: string) => JSON.parse(readFileSync(new URL(`../config/${name}`, import.meta.url), 'utf8'));
+  it('refuses a threshold past the total supply in the base and v5 loaders', () => {
+    const net = json('testnet.json');
+    net.governance.proposalThresholdDrive = '369000001';
+    assert.throws(() => loadSuiteConfig({ testnet: net }), /proposal threshold exceeds the total supply/);
+    const v5 = json('v5.json');
+    v5.governance = { proposalThresholdDrive: '369000000.000000000000000001' };
+    assert.throws(() => loadSuiteConfigV5({ v5 }), /proposal threshold exceeds the total supply/);
+  });
+  it('still loads a threshold of exactly the supply', () => {
+    const v5 = json('v5.json');
+    v5.governance = { proposalThresholdDrive: '369000000' };
+    assert.equal(loadSuiteConfigV5({ v5 }).proposalThreshold, SUPPLY);
   });
 });
