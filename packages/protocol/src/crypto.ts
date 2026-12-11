@@ -457,6 +457,8 @@ async function ecdhShared(privateKey: CryptoKey, publicKeyJwk: JsonWebKey): Prom
 
 /** Seal a content key to a recipient's P-256 public key (ephemeral ECDH + HKDF + AES-GCM). */
 export async function sealForRecipient(contentKey: Uint8Array, recipientPublicKeyJwk: JsonWebKey): Promise<SealedKey> {
+  // openFromSender only accepts a 32-byte key: refuse here instead of sealing a key nobody can open
+  if (contentKey.length !== KEY_LENGTH) throw new CryptoError('content key must be 32 bytes');
   const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
   const key = await ecdhShared(eph.privateKey, recipientPublicKeyJwk);
   const sealed = await aesGcmEncrypt(key, randomBytes(IV_LENGTH), contentKey, AAD_SHARE);
