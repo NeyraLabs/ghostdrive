@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Drive, readFile, verifyFile, blocksOf, randomOrder } from '../drive.js';
 import { KeyRing, randomBytes } from '../crypto.js';
 import { MemoryBlockstore, VerifyingBlockstore, TieredBlockstore, BlockVerificationError } from '../blockstore.js';
-import { formatCap, parseCap } from '../manifest.js';
+import { decodeManifest, encodeManifest, formatCap, parseCap } from '../manifest.js';
 import { answerChallenge, createChallenge, selfAudit, verifyProof } from '../proof.js';
 import { VaultIndex, MemoryVaultKV } from '../vault.js';
 import { cidOf, IPFS_LEAF_MAX, bytesEqual } from '../index.js';
@@ -268,5 +268,23 @@ describe('deduplication across versions (protocol v3.1 per-chunk keys)', () => {
     const res = await drive.putFile(data, { policy: 'random' });
     expect(res.manifest.chunks.every((c) => c.k === undefined)).toBe(true);
     expect(bytesEqual((await readFile(store, res.cap)).bytes, data)).toBe(true);
+  });
+});
+
+
+describe('manifest chunking parameters', () => {
+  it('refuses parameters the chunker itself would refuse', async () => {
+    const { drive } = await setup();
+    const res = await drive.putFile(new TextEncoder().encode('hello'), { name: 'hello.txt' });
+    for (const chunking of [
+      { algo: 'gear-cdc-v1' as const, min: 1, avg: 3, max: 2 },
+      { algo: 'gear-cdc-v1' as const, min: 4096, avg: 2048, max: 8192 },
+      { algo: 'gear-cdc-v1' as const, min: 1024, avg: 3000, max: 4096 },
+    ]) {
+      const bad = { ...res.manifest, chunking };
+      expect(() => encodeManifest(bad)).toThrow(/chunking/);
+      expect(() => decodeManifest(new TextEncoder().encode(JSON.stringify(bad)))).toThrow(/chunking/);
+    }
+    expect(decodeManifest(encodeManifest(res.manifest))).toEqual(res.manifest);
   });
 });
