@@ -198,6 +198,15 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+
+  it('files.add refuses a malformed success response instead of returning an undefined capability', async () => {
+    const bodies = ['{}', 'null', '{"cap":"","cid":"cid","size":2}', '{"cap":"cap","cid":"cid","size":-1}',
+      '{"cap":"cap","cid":7,"size":2}', '{"cap":"cap","cid":"cid","size":2}'];
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => new Response(bodies.shift())) as typeof fetch });
+    for (let i = 0; i < 5; i++) await expect(remote.files.add('a.txt', 'hi')).rejects.toThrow(/malformed stored-file/);
+    await expect(remote.files.add('a.txt', 'hi')).resolves.toEqual({ cap: 'cap', cid: 'cid', name: 'a.txt', size: 2 });
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
