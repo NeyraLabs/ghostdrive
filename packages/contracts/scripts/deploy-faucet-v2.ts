@@ -30,6 +30,9 @@ if (!local && !contracts.token) { console.error('no token in the deployment reco
 const token = local ? (await viem.deployContract('MockToken')).address : contracts.token!.address;
 const drip = parseEther(process.env.FAUCET_DRIP ?? '369');
 const fund = parseEther(process.env.FAUCET_FUND ?? '0');
+// A negative FAUCET_FUND would fall through the fund > 0n checks below and silently fund nothing, and a
+// negative FAUCET_DRIP can never encode as the uint256 amount: refuse both before deploying or recording.
+if (drip < 0n || fund < 0n) { console.error('FAUCET_DRIP and FAUCET_FUND must not be negative'); process.exit(2); }
 console.log(`network ${networkName} (chain ${chainId})${local ? ' — LOCAL REHEARSAL' : ''}, deployer ${deployer.account.address}, token ${token}`);
 
 let faucet = contracts.faucetV2?.address;
