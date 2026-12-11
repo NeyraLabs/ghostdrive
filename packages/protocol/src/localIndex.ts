@@ -290,13 +290,14 @@ export class LocalIndex {
   searchNotes(query: string, limit = 200): string[] {
     this.assertOpen();
     const q = query.trim();
+    const capped = Math.max(0, Math.floor(limit)); // SQLite reads a negative LIMIT as no limit at all
     const rows = q.length >= 3
       ? this.db.selectObjects(
         `SELECT n.id FROM notes_fts JOIN notes n ON n.rowid = notes_fts.rowid
-         WHERE notes_fts MATCH ? ORDER BY n.updated DESC LIMIT ?`, [`"${q.replace(/"/g, '""')}"`, limit])
+         WHERE notes_fts MATCH ? ORDER BY n.updated DESC LIMIT ?`, [`"${q.replace(/"/g, '""')}"`, capped])
       : this.db.selectObjects(
         "SELECT id FROM notes WHERE title LIKE ?1 ESCAPE '\\' OR body LIKE ?1 ESCAPE '\\' ORDER BY updated DESC LIMIT ?2",
-        [likePattern(q), limit]);
+        [likePattern(q), capped]);
     return rows.map((r) => r.id as string);
   }
 
