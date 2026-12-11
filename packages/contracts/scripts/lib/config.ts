@@ -132,6 +132,9 @@ export function loadSuiteConfig(overrides: {
   const earlyContributors = ecRows.map((r, i) => ({ beneficiary: getAddress(r.beneficiary), amount: ecAmounts[i]! }));
   if (earlyContributors.reduce((s, r) => s + r.amount, 0n) !== amounts.earlyContributors) throw new Error('early contributors leave dust');
   if (earlyContributors.length > 26) throw new Error('at most 26 early-contributor wallets (Genesis MAX_ROWS = 32)');
+  // Every early-contributor vesting shares the same cliff and duration, so a repeated beneficiary is never two
+  // different grants: it is a copy-paste row that would pay one wallet twice and the intended wallet nothing.
+  if (new Set(earlyContributors.map((r) => r.beneficiary)).size !== earlyContributors.length) throw new Error('duplicate early-contributor beneficiary');
 
   const quorumBps = net.governance.quorumBps[timingProfile];
   if (quorumBps === undefined) throw new Error(`no quorum for timing ${timingProfile}`);
