@@ -176,6 +176,11 @@ describe('@ghostdrive/sdk', () => {
     const noKeys = await connectLocal({ repo, withoutKeys: true });
     await expect(noKeys.messages.inbox()).rejects.toThrow(/vault keys/);
     await expect(connectLocal({ repo: join(dir, 'nowhere') })).rejects.toThrow(/ghostdrive init/);
+    const emptyToken = join(dir, 'empty-token');
+    await mkdir(emptyToken, { recursive: true });
+    await writeFile(join(emptyToken, 'api.token'), '  \n');
+    await writeFile(join(emptyToken, 'config.json'), JSON.stringify({ apiHost: '127.0.0.1', apiPort: port }));
+    await expect(connectLocal({ repo: emptyToken, withoutKeys: true })).rejects.toThrow(/api.token is empty/);
   });
 
   it('connectLocal opens a node whose key is sealed', async () => {
