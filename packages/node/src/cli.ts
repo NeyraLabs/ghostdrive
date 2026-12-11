@@ -1407,6 +1407,15 @@ aiCmd.command('set').description('configure the model host')
   .option('--model <name>', 'model name, e.g. qwen3.5:4b')
   .option('--key <apiKey>', 'API key for an openai endpoint (stored in config.json, mode 0600)')
   .action(async (o: { kind?: string; url?: string; model?: string; key?: string }) => {
+    if (o.url !== undefined) {
+      // `localhost:11434` (no scheme) parses as scheme `localhost:` and `ftp://…` cannot be fetched at all:
+      // either was saved verbatim and only surfaced later as an unreachable model host
+      let u: URL | null = null;
+      try { u = new URL(o.url.trim()); } catch { /* refused below */ }
+      if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password || u.search || u.hash) {
+        throw new Error('--url is the http(s) address of the model host, e.g. http://127.0.0.1:11434 or https://api.example.com/v1 (it was not saved)');
+      }
+    }
     const repo = await openRepo(repoPath());
     const kind = o.kind === 'openai' ? 'openai' : o.kind === 'ollama' ? 'ollama' : repo.config.ai.kind;
     const ai = {
