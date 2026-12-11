@@ -18,12 +18,12 @@ function fraction(s: string): [bigint, bigint] {
 
 function isqrt(n: bigint): bigint {
   if (n < 2n) return n;
-  let x = BigInt(Math.floor(Math.sqrt(Number(n))));
-  for (;;) {
-    const y = (x + n / x) >> 1n;
-    if (y >= x && x * x <= n && (x + 1n) * (x + 1n) > n) return x;
-    x = y;
-  }
+  // Newton iteration from a power of two above the root: exact at any size, unlike a Number seed,
+  // which is Infinity (and throws when converted to a bigint) once the price ratio passes ~1e308.
+  let x = 1n << BigInt((n.toString(2).length + 1) >> 1);
+  let y = (x + n / x) >> 1n;
+  while (y < x) { x = y; y = (x + n / x) >> 1n; }
+  return x;
 }
 
 /** Quote-token units per tDRIVE unit (tDRIVE has 18 decimals) as a fraction: price in USD over the quote's USD price. */

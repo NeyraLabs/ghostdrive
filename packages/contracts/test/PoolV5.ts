@@ -48,4 +48,10 @@ describe('v5 pool launch maths', () => {
     const price = Number(p.sqrtPriceX96) ** 2 / 2 ** 192;
     assert.ok(Math.abs(price / 1.25e13 - 1) < 1e-9, String(price));
   });
+
+  it('the sqrt price stays exact at an extreme price instead of crashing on Infinity', () => {
+    // a price ratio of 1e400: past the Number range, where a Number-seeded isqrt throws
+    assert.equal(sqrtPriceX96Of('1' + '0'.repeat(400), '1'), 10n ** 200n * 2n ** 96n);
+    assert.equal(sqrtPriceX96Of('1', '0.' + '0'.repeat(399) + '1'), 10n ** 200n * 2n ** 96n);
+  });
 });
