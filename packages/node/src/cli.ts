@@ -690,6 +690,7 @@ providerCmd.command('add-shard <dealId> <layoutFile>')
   .description('serve one shard of an erasure-coded file (see `ghostdrive erasure`); no key is needed, lost shards are rebuilt from the other providers')
   .requiredOption('--index <n>', 'this provider\'s shard index (0 … k+m-1)')
   .action(async (dealId: string, layoutFile: string, o: { index: string }) => {
+    if (!/^\d+$/.test(o.index)) throw new Error('--index is a whole decimal shard index (0 … k+m-1)');
     const { shardBlocks } = await import('@ghostdrive/protocol');
     const repo = await openRepo(repoPath());
     const cfg = await readProviderConfig(repo);
