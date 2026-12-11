@@ -31,8 +31,10 @@ export const CREW_DOC = 'crew:v1';
 export const CONSENT_DOC = 'consent:v1';
 
 // Every synced document of a vault, the core's own and those of products built on the protocol, in the order the
-// documents have always had; the array stays inside this block because it names product documents.
-export const VAULT_DOCS: readonly string[] = [
+// documents have always had; the array stays inside this block because it names product documents. Frozen, like the
+// two lists derived from it: `readonly` is compile-time only, and a caller that pushed or sorted in place would make
+// live sync disagree with the backup and move snapshots taken at load.
+export const VAULT_DOCS: readonly string[] = Object.freeze([
   'profile:v1', 'notes:v1', FILES_DOC, 'wise:v1', CONSENT_DOC, 'chat:v1', 'identity:v1', 'contacts:v1', GROUPS_DOC, GHOST_DOC,
   CALENDAR_DOC, NOTION_DOC, MAIL_DOC, MOVE_DOC, CALLS_DOC, 'rooms:v1', 'library:v1', KNOWLEDGE_DOC, APPLICATIONS_DOC,
   CONTRIBUTIONS_DOC, 'city:v1', 'keeper:v1', AGENT_DOC, HOUSE_DOC, INBOX_DOC, CREW_DOC,
@@ -41,11 +43,11 @@ export const VAULT_DOCS: readonly string[] = [
   ACCESS_DOC,
   PASS_DOC,
   'radar:v1',
-];
+]);
 // ── end of the identifiers reserved for products built on the protocol ─────────────────────────────────────────────
 
 /** What a backup node mirrors: every synced document plus the sealed settings. */
-export const BACKUP_DOC_IDS: readonly string[] = [...VAULT_DOCS, SETTINGS_DOC];
+export const BACKUP_DOC_IDS: readonly string[] = Object.freeze([...VAULT_DOCS, SETTINGS_DOC]);
 
 /** What a move to new words carries over: the synced documents (not the move record itself) plus the settings. */
-export const MOVE_DOC_IDS: readonly string[] = [...VAULT_DOCS.filter((id) => id !== MOVE_DOC), SETTINGS_DOC];
+export const MOVE_DOC_IDS: readonly string[] = Object.freeze([...VAULT_DOCS.filter((id) => id !== MOVE_DOC), SETTINGS_DOC]);
