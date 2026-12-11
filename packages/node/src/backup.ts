@@ -5,7 +5,7 @@
  * The node can read the file list because it holds the user's root; run it only on a machine the user controls.
  */
 
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import * as Automerge from '@automerge/automerge';
@@ -29,8 +29,13 @@ export class FsSnapshotStore implements SnapshotStore {
   async write(name: string, bytes: Uint8Array): Promise<void> {
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
     const tmp = `${this.file(name)}.${randomBytes(6).toString('hex')}.tmp`;
-    await writeFile(tmp, bytes, { mode: 0o600 });
-    await rename(tmp, this.file(name));
+    try {
+      await writeFile(tmp, bytes, { mode: 0o600 });
+      await rename(tmp, this.file(name));
+    } catch (err) {
+      await rm(tmp, { force: true }).catch(() => undefined);
+      throw err;
+    }
   }
 }
 
