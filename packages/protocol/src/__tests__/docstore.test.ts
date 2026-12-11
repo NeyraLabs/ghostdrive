@@ -54,6 +54,21 @@ describe('DocStore', () => {
     expect((await a.store.get<Notes>('notes:v1')).n1!.body).toBe('hello world');
   });
 
+  it('a merge whose head record could not be written is not applied, so trying again merges it', async () => {
+    const a = await device(3); const b = await device(3);
+    await a.store.change<Notes>('notes:v1', (d) => { d.n1 = { title: 'Plan', body: 'hello' }; });
+    const head = await a.store.head('notes:v1');
+    const write = b.heads.write.bind(b.heads);
+    let fail = true;
+    b.heads.write = async (name: string, bytes: Uint8Array) => { if (fail) { fail = false; throw new Error('disk full'); } return write(name, bytes); };
+    await expect(b.store.importRemote(head, a.blocks)).rejects.toThrow('disk full');
+    expect(await b.store.get<Notes>('notes:v1')).toEqual({});
+    expect(await b.store.importRemote(head, a.blocks)).toBe(true);
+    expect((await b.store.get<Notes>('notes:v1')).n1?.body).toBe('hello');
+    const reopened = new DocStore({ automerge: Automerge, blocks: b.blocks, keys: b.keys, heads: b.heads });
+    expect((await reopened.get<Notes>('notes:v1')).n1?.body).toBe('hello');
+  });
+
   it('persists changes as encrypted blocks and reloads them', async () => {
     const a = await device();
     await a.store.change<Notes>('notes:v1', (d) => { d.n1 = { title: 'Groceries', body: 'milk' }; });
