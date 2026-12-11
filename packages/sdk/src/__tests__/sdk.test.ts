@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KeyRing, MemoryBlockstore } from '@ghostdrive/protocol';
 import { GhostNode, createApiServer } from '@ghostdrive/node';
-import { Ghostdrive, GhostdriveError, keywordScore, memoryMarkdown, slugify } from '../client.js';
+import { Ghostdrive, GhostdriveError, Messages, keywordScore, memoryMarkdown, slugify } from '../client.js';
 import { connectLocal } from '../node.js';
 
 let node: GhostNode;
@@ -196,6 +196,20 @@ describe('@ghostdrive/sdk', () => {
       process.env.GHOSTDRIVE_SECRET_STORE = before.store;
       if (before.kek === undefined) delete process.env.GHOSTDRIVE_NODE_KEK; else process.env.GHOSTDRIVE_NODE_KEK = before.kek;
     }
+  });
+
+  it('Messages refuses a client or keys that are not a Ghostdrive and a KeyRing instead of crashing in its methods', async () => {
+    for (const bad of [null, undefined, 'http://127.0.0.1:5369', 42, {}]) {
+      expect(() => new Messages(bad as never)).toThrow(/Messages needs a Ghostdrive client/);
+    }
+    for (const bad of ['root-material', 42, true, {}, { identity: async () => ({}) }, { identity: 1, mailbox: async () => ({}) }]) {
+      expect(() => new Messages(gd, bad as unknown as KeyRing)).toThrow(/Messages keys must be a KeyRing/);
+    }
+    expect(new Messages(gd)).toBeInstanceOf(Messages);
+    expect(gd.messages).toBeInstanceOf(Messages);
+    // null still means no keys, and messages then explain what is missing
+    await expect(new Messages(gd, null as unknown as KeyRing).inbox()).rejects.toThrow(/vault keys/);
+    expect(new Messages(gd, await KeyRing.fromRootMaterial(vaultRoot))).toBeInstanceOf(Messages);
   });
 
   it('helpers: slugs and keyword scores', () => {

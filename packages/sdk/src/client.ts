@@ -282,7 +282,20 @@ export class Files {
 }
 
 export class Messages {
-  constructor(private readonly gd: Ghostdrive, private readonly keys?: KeyRing) {}
+  constructor(private readonly gd: Ghostdrive, private readonly keys?: KeyRing) {
+    // Messages is exported, so a JavaScript caller can construct it directly: without a Ghostdrive
+    // client (null, a url string, a plain object) construction succeeded and send/inbox/remove then
+    // crashed on gd.call/gd.json, and keys that are not a KeyRing passed the truthiness check in
+    // need() and crashed on keys.identity -- all as bare TypeErrors naming neither Messages nor what
+    // it needs. Refuse both here, by name; null keys still mean no keys, and messages then explain
+    // what is missing.
+    if (!gd || typeof gd !== 'object' || Array.isArray(gd) || typeof gd.call !== 'function' || typeof gd.json !== 'function') {
+      throw new GhostdriveError('Messages needs a Ghostdrive client, e.g. new Messages(gd, keys) or gd.messages');
+    }
+    if (keys !== undefined && keys !== null && (typeof keys !== 'object' || typeof keys.identity !== 'function' || typeof keys.mailbox !== 'function')) {
+      throw new GhostdriveError('Messages keys must be a KeyRing, e.g. new Messages(gd, await KeyRing.fromRootMaterial(root)) or gd.messages');
+    }
+  }
 
   private need(): KeyRing {
     if (!this.keys) throw new GhostdriveError('messages need the vault keys: new Ghostdrive({ ..., keys }) or connectLocal() in Node');
