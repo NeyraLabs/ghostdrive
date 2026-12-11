@@ -28,7 +28,10 @@ export function canonicalJson(value: Json): string {
     if (!Number.isSafeInteger(value)) throw new ReceiptError('canonical JSON allows safe integers only');
     return String(value);
   }
-  if (Array.isArray(value)) return `[${(value as readonly Json[]).map((v) => canonicalJson(v)).join(',')}]`;
+  if (Array.isArray(value)) return `[${Array.from(value as readonly Json[], (v) => canonicalJson(v)).join(',')}]`;
+  if (typeof value !== 'object' || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
+    throw new ReceiptError('canonical JSON allows plain JSON values only');
+  }
   const o = value as { readonly [k: string]: Json };
   const keys = Object.keys(o).sort();
   return `{${keys.map((k) => {
