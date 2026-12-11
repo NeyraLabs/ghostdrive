@@ -1,8 +1,9 @@
 /** Prints the deployed bytecode size of every compiled contract (EIP-170 limit: 24,576 bytes). `npx tsx scripts/sizes.ts` */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('../artifacts/contracts', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../artifacts/contracts', import.meta.url)); // pathname keeps %20 etc. in checkout paths with spaces
 const rows: [string, number][] = [];
 const walk = (dir: string): void => {
   for (const name of readdirSync(dir)) {
