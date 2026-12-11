@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NotEnoughProvidersError, REPUTATION_WINDOW_BLOCKS, peerIdOf, readReputation, reliability, selectProviders, type ProviderListing, type Reputation } from '../market.js';
+import { NotEnoughProvidersError, REPUTATION_WINDOW_BLOCKS, peerIdOf, readListings, readReputation, reliability, selectProviders, type ProviderListing, type Reputation } from '../market.js';
 
 let n = 0;
 function listing(over: Partial<ProviderListing> & { ip?: string; peer?: string } = {}): ProviderListing {
@@ -120,7 +120,24 @@ describe('selectProviders', () => {
   });
 });
 
+describe('readListings', () => {
+  it('refuses a page size that cannot advance, instead of paging the registry forever', async () => {
+    let calls = 0;
+    const client = { readContract: async () => { calls += 1; return [[], []]; } };
+    await expect(readListings(client as never, '0x0000000000000000000000000000000000000001', 0n)).rejects.toThrow(RangeError);
+    await expect(readListings(client as never, '0x0000000000000000000000000000000000000001', -1n)).rejects.toThrow(RangeError);
+    expect(calls).toBe(0);
+  });
+});
+
 describe('readReputation on a public RPC', () => {
+  it('refuses a chunk size that cannot advance', async () => {
+    let calls = 0;
+    const client = { getBlockNumber: async () => 10n, getContractEvents: async () => { calls += 1; return []; } };
+    await expect(readReputation(client as never, '0x0000000000000000000000000000000000000001', 0n, 0n)).rejects.toThrow(RangeError);
+    expect(calls).toBe(0);
+  });
+
   it('scans in chunks, halves the chunk when the RPC refuses the range, and looks back one window by default', async () => {
     const ranges: [bigint, bigint][] = [];
     const client = {

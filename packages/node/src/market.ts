@@ -169,6 +169,7 @@ function regionText(b: `0x${string}`): string {
 
 /** Every listed provider in the registry. */
 export async function readListings(client: PublicClient, registry: Address, pageSize = 200n): Promise<ProviderListing[]> {
+  if (pageSize <= 0n) throw new RangeError(`pageSize must be positive, got ${pageSize}`);
   const out: ProviderListing[] = [];
   for (let offset = 0n; ; offset += pageSize) {
     const [addrs, info] = await client.readContract({ address: registry, abi: REGISTRY_ABI, functionName: 'listedPage', args: [offset, pageSize] });
@@ -190,6 +191,7 @@ export const REPUTATION_WINDOW_BLOCKS = 200_000n;
  * behaviour, not the chain's whole history.
  */
 export async function readReputation(client: PublicClient, escrow: Address, fromBlock?: bigint, chunk = 10_000n): Promise<Map<string, Reputation>> {
+  if (chunk <= 0n) throw new RangeError(`chunk must be positive, got ${chunk}`);
   const latest = await client.getBlockNumber();
   let from = fromBlock ?? (latest > REPUTATION_WINDOW_BLOCKS ? latest - REPUTATION_WINDOW_BLOCKS : 0n);
   const logs: Awaited<ReturnType<typeof client.getContractEvents<typeof ESCROW_EVENTS_ABI>>> = [];
