@@ -27,11 +27,27 @@ export interface FilecoinColdOptions {
   readonly log?: (line: string) => void;
 }
 
+/**
+ * Registrable domains are not always two labels: under a two-level public suffix (co.uk, com.au, …) the
+ * operator is three, and an IP literal is the whole host. Taking two labels there calls every UK provider
+ * one operator ("co.uk") and unrelated addresses that share their last two octets one too, so choosePair
+ * refuses pairs that are in fact two operators. A short list of the common suffixes, not the whole
+ * public-suffix list: an unlisted one only ever groups providers together, never splits one operator.
+ */
+const TWO_LEVEL_SUFFIXES = new Set([
+  'ac.id', 'ac.uk', 'co.id', 'co.il', 'co.in', 'co.jp', 'co.kr', 'co.nz', 'co.uk', 'co.za', 'com.ar', 'com.au',
+  'com.bd', 'com.br', 'com.cn', 'com.co', 'com.eg', 'com.gr', 'com.hk', 'com.kh', 'com.mx', 'com.my', 'com.ng',
+  'com.np', 'com.ph', 'com.pk', 'com.pl', 'com.pt', 'com.sg', 'com.tr', 'com.tw', 'com.ua', 'com.vn', 'net.au',
+  'or.id', 'org.au', 'org.uk',
+]);
+
 /** "calib2.ezpdpz.net" → "ezpdpz.net": the operator, as far as a URL can tell. */
 export function operatorOf(serviceUrl: string): string {
   try {
     const host = new URL(serviceUrl).hostname.toLowerCase();
-    return host.split('.').slice(-2).join('.');
+    const labels = host.split('.');
+    if (labels.length <= 2 || /^\d+\.\d+\.\d+\.\d+$/.test(host)) return host;
+    return labels.slice(TWO_LEVEL_SUFFIXES.has(labels.slice(-2).join('.')) ? -3 : -2).join('.');
   } catch { return serviceUrl; }
 }
 
