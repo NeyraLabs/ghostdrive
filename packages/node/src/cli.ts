@@ -1086,7 +1086,8 @@ repairCmd.command('on <id>')
   .option('--grace-hours <n>', 'how long your own node has to replace a lost shard before delegates do (default 2 for hot, 6 for cold)')
   .action(async (id: string, o: { budget?: string; days?: string; delegate?: string; graceHours?: string }) => {
     const { readOwnerConfig, mutateOwnerConfig } = await import('./owner.js');
-    const { openRepair } = await import('./repair.js');
+    const { openRepair, repairOnTerms } = await import('./repair.js');
+    const terms = repairOnTerms(o); // before the repo, the key or any chain client: a bad term sends nothing
     const { REPAIR_GRACE_HOT_MS } = await import('@ghostdrive/protocol');
     const { isAddress } = await import('viem');
     const repo = await openRepo(repoPath());
@@ -1109,9 +1110,8 @@ repairCmd.command('on <id>')
     const repair = await openRepair({
       publicClient: publicClient as never, walletClient: walletClient!, chainId, vault: cfg.repairVault, escrow: cfg.escrow, registry: cfg.registry,
       setId: set.id, name: set.name, set, extraDelegates: extra, send,
-      ...(o.budget ? { amount: BigInt(o.budget) } : {}),
-      ...(o.days ? { expiresAt: Math.floor(Date.now() / 1000) + Math.round(Number(o.days) * 86_400) } : {}),
-      ...(o.graceHours ? { graceMs: Math.round(Number(o.graceHours) * 3_600_000) } : set.tier === 'hot' ? { graceMs: REPAIR_GRACE_HOT_MS } : {}),
+      ...terms,
+      ...(terms.graceMs === undefined && set.tier === 'hot' ? { graceMs: REPAIR_GRACE_HOT_MS } : {}),
     });
     // written onto owner.json as it is after the transactions (a daemon may have written meanwhile)
     await mutateOwnerConfig(repo.path, (now) => {
