@@ -94,6 +94,8 @@ export class NodeMemory {
   private off: (() => void) | null = null;
   private running: Promise<void> = Promise.resolve();
   private dirty = false;
+  private stopped = false;
+  private lifecycle = 0;
 
   constructor(private readonly opts: NodeMemoryOptions) {}
 
@@ -101,6 +103,8 @@ export class NodeMemory {
   private snapshotName(): string { return `memory-${this.opts.keys.keyId}.sealed`; }
 
   async start(): Promise<void> {
+    const gen = ++this.lifecycle;
+    this.stopped = false;
     try {
       const sealed = await this.opts.store.read(this.snapshotName());
       if (sealed) {
@@ -109,14 +113,18 @@ export class NodeMemory {
         if (index.model === MEMORY_MODEL && index.dim === MEMORY_DIM) this.index = index;
       }
     } catch { /* damaged or old: rebuild */ }
+    if (gen !== this.lifecycle) return; // stopped while starting: do not subscribe or schedule after stop()
     this.count();
     this.off = this.opts.docs.onChange((docId) => { if (docId === NOTES_DOC || docId === CHAT_DOC || docId === FILES_DOC_ID || docId === MAIL_DOC) this.schedule(); });
     this.schedule();
   }
 
   async stop(): Promise<void> {
+    this.lifecycle += 1;
+    this.stopped = true;
     this.off?.(); this.off = null;
     if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
     await this.running.catch(() => undefined);
     await this.persist();
   }
@@ -127,6 +135,7 @@ export class NodeMemory {
   touch(): void { if (this.off) this.schedule(); }
 
   private schedule(): void {
+    if (this.stopped) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => { this.timer = undefined; void this.reindex(); }, this.opts.settleMs ?? 3_000);
     if (typeof this.timer === 'object' && 'unref' in this.timer) (this.timer as { unref(): void }).unref();
@@ -152,6 +161,7 @@ export class NodeMemory {
 
   /** Embeds what changed since the last pass and drops what is gone. Serialised; a call during a pass queues one more. */
   reindex(): Promise<void> {
+    if (this.stopped) return this.running; // stop() is final until the next start(): no pass, no snapshot write after it
     this.running = this.running.then(() => this.pass()).catch((err: unknown) => { this.stats.error = err instanceof Error ? err.message : String(err); });
     return this.running;
   }
