@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { upgradeDirect } from './streams.js';
+import { openStream, upgradeDirect } from './streams.js';
 
 const peer = { toString: () => '12D3peer' } as never;
 function node(conns: { limits: unknown }[], addrs: string[]) {
@@ -22,5 +22,17 @@ describe('reaching a relayed peer directly after first contact', () => {
     expect(upgradeDirect(n, peer, 1_000 + 5 * 60_000 + 1)).toBe(true);
     const direct = node([{ limits: undefined }], ['/webrtc']);
     expect(upgradeDirect(direct, { toString: () => 'other' } as never, 1_000)).toBe(false);
+  });
+
+  it('tries the next open connection when the first refuses a stream', async () => {
+    const stream = { id: 'second' };
+    const conns = [
+      { status: 'open', limits: null, newStream: async () => { throw new Error('stream limit'); } },
+      { status: 'open', limits: null, newStream: async () => stream },
+    ];
+    const dialProtocol = vi.fn(async () => { throw new Error('duplicate dial refused'); });
+    const n = { getConnections: () => conns, dialProtocol, peerStore: { get: async () => ({ addresses: [] }) } };
+    await expect(openStream(n as never, { toString: () => 'peer-2' } as never, '/ghostdrive/block/1.0.0')).resolves.toBe(stream);
+    expect(dialProtocol).not.toHaveBeenCalled();
   });
 });
