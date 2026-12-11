@@ -54,3 +54,25 @@ describe('endpoint ownership proof', () => {
     expect(await verifyProviderEndpoint(owner.libp2p, listing(w2.account.address, odd.addresses[0] as string), escrow)).toEqual({ operator: null });
   }, 30_000);
 });
+
+describe('verifyProviderEndpoint: a failed exchange aborts its stream', () => {
+  it('aborts instead of leaving the stream open when the write times out', async () => {
+    // A stream whose send never drains: lp.write waits for 'drain' until the caller's signal fires.
+    class StuckStream extends EventTarget {
+      readonly log = Object.assign(() => undefined, { error: () => undefined });
+      readonly remoteWriteStatus = 'writable';
+      readonly readBufferLength = 0;
+      aborted: Error | undefined;
+      send(): boolean { return false; }
+      push(): void { /* nothing arrives */ }
+      closeRead(): void { /* no-op */ }
+      async close(): Promise<void> { /* no-op */ }
+      abort(err: Error): void { this.aborted = err; }
+    }
+    const stream = new StuckStream();
+    const node = { dialProtocol: async () => stream };
+    const endpoint = '/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWGD49f4LkQfhfuLrE3G4yjkvqcF6yQYSaWW3wR93afAzK';
+    await expect(verifyProviderEndpoint(node as never, listing(escrow, endpoint), escrow, 50)).rejects.toThrow(EndpointProofError);
+    expect(stream.aborted).toBeInstanceOf(Error);
+  });
+});
