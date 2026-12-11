@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -167,5 +167,15 @@ describe('storage-only node', () => {
     process.env.GHOSTDRIVE_NODE_KEK_FILE = bad;
     try { await expect(openRepo(dir)).rejects.toThrow(new RegExp(`the file ${bad.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} does not hold`)); }
     finally { await rm(bad, { force: true }); }
+  });
+
+  it('tightens a loose api.token on open and refuses an empty one', async () => {
+    await initRepo(dir, { apiPort: 15999 });
+    await chmod(join(dir, 'api.token'), 0o644);
+    const repo = await openRepo(dir);
+    expect(repo.apiToken.length).toBeGreaterThan(0);
+    expect((await stat(join(dir, 'api.token'))).mode & 0o777).toBe(0o600);
+    await writeFile(join(dir, 'api.token'), '  \n');
+    await expect(openRepo(dir)).rejects.toThrow(/api\.token.*empty/);
   });
 });

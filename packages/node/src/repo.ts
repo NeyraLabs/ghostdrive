@@ -174,15 +174,20 @@ export async function openRepo(path: string = DEFAULT_REPO): Promise<Repo> {
   if (!isInitialized(path)) throw new Error(`no repository at ${path} — run \`ghostdrive init\``);
   await chmod(join(path, 'secret.key'), 0o600).catch(() => undefined);
   await chmod(join(path, 'config.json'), 0o600).catch(() => undefined);
+  await chmod(join(path, 'api.token'), 0o600).catch(() => undefined);
   const raw = JSON.parse(await readFile(join(path, 'config.json'), 'utf8')) as unknown;
   const config = parseConfig(raw);
   const { secret, store } = await readSecret(path, { storageOnly: config.storageOnly });
+  const apiToken = (await readFile(join(path, 'api.token'), 'utf8')).trim();
+  // An empty token is a known token: the bearer check would accept "Bearer " and every secret
+  // derived from it (agent token, connector link, node proof) is a publicly computable constant.
+  if (!apiToken) { secret.fill(0); throw new Error(`api.token in ${path} is empty — write a new random token into it before starting the node`); }
   const repo: Repo = {
     path,
     config,
     identitySeed: secret.slice(0, 32),
     vaultRoot: secret.slice(32, 64),
-    apiToken: (await readFile(join(path, 'api.token'), 'utf8')).trim(),
+    apiToken,
     secretStore: store,
   };
   secret.fill(0);
