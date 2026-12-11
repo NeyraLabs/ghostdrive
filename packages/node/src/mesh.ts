@@ -77,6 +77,8 @@ export class Mesh {
   /** Connections that passed the proof, by connection id. */
   private readonly trusted = new Map<string, { peer: string; epoch: number; at: number }>();
   private readonly servers: Server[] = [];
+  private started = false;
+  private starting: Promise<void> | null = null;
   private readonly log: (line: string) => void;
   private readonly onClose = (e: CustomEvent<Connection>): void => { this.trusted.delete(e.detail.id); };
 
@@ -84,13 +86,27 @@ export class Mesh {
     this.log = o.log ?? (() => undefined);
   }
 
+  /**
+   * Registers the mesh protocols. Starting an already-started mesh is a no-op and overlapping starts share the
+   * one registration: libp2p refuses a protocol it already handles, so a second `start()` used to throw even
+   * though the mesh was running (and a caller that raced the first start was told it had failed).
+   */
   async start(): Promise<void> {
-    this.o.libp2p.addEventListener('connection:close', this.onClose);
-    await this.o.libp2p.handle(MESH_AUTH_PROTOCOL, (stream, connection) => { void this.answer(stream, connection); }, { maxInboundStreams: 8, runOnLimitedConnection: true });
-    await this.o.libp2p.handle(TUNNEL_PROTOCOL, (stream, connection) => { void this.serveTunnel(stream, connection); }, { maxInboundStreams: 64, runOnLimitedConnection: true });
+    if (this.started) return;
+    if (this.starting) return this.starting;
+    this.starting = (async () => {
+      this.o.libp2p.addEventListener('connection:close', this.onClose);
+      await this.o.libp2p.handle(MESH_AUTH_PROTOCOL, (stream, connection) => { void this.answer(stream, connection); }, { maxInboundStreams: 8, runOnLimitedConnection: true });
+      await this.o.libp2p.handle(TUNNEL_PROTOCOL, (stream, connection) => { void this.serveTunnel(stream, connection); }, { maxInboundStreams: 64, runOnLimitedConnection: true });
+      this.started = true;
+    })();
+    try { await this.starting; } finally { this.starting = null; }
   }
 
   async stop(): Promise<void> {
+    // a stop that lands while start() is still registering waits for it, then unhandles what it registered
+    if (this.starting) await this.starting.catch(() => undefined);
+    this.started = false;
     this.o.libp2p.removeEventListener('connection:close', this.onClose);
     await this.o.libp2p.unhandle(MESH_AUTH_PROTOCOL).catch(() => undefined);
     await this.o.libp2p.unhandle(TUNNEL_PROTOCOL).catch(() => undefined);
