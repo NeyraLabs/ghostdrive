@@ -330,13 +330,20 @@ export function keepNodeDevice(
 ): () => void {
   let busy = false;
   let refused = false;
+  let pending = false;
   const run = (): void => {
-    if (busy || refused) return;
+    if (refused) return;
+    // a change that lands while a run is busy (a merge dropping the record after that run read the
+    // document) must not be dropped with it: run once more when the busy run settles
+    if (busy) { pending = true; return; }
     busy = true;
     void register(docs, node).catch((err: unknown) => {
       if (err instanceof MeshError) refused = true; // revoked: say it once, stop trying
       log(`mesh: ${err instanceof Error ? err.message : String(err)}`);
-    }).finally(() => { busy = false; });
+    }).finally(() => {
+      busy = false;
+      if (pending) { pending = false; run(); }
+    });
   };
   run();
   return docs.onChange((id) => { if (id === 'identity:v1') run(); });
