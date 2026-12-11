@@ -198,6 +198,19 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  // an error body that is not { error: string } escaped as a TypeError, "[object Object]" or an empty message
+  it('reports a malformed error body as the HTTP status, keeping the status on the GhostdriveError', async () => {
+    for (const body of ['null', '{"error":{"code":1}}', '{"error":""}']) {
+      const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => new Response(body, { status: 500, headers: { 'content-type': 'application/json' } })) as typeof fetch });
+      const err = await remote.status().catch((e) => e);
+      expect(err).toBeInstanceOf(GhostdriveError);
+      expect(err.message).toBe('HTTP 500');
+      expect(err.status).toBe(500);
+    }
+    const named = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => new Response('{"error":"vault is locked"}', { status: 423, headers: { 'content-type': 'application/json' } })) as typeof fetch });
+    await expect(named.status()).rejects.toThrow('vault is locked');
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

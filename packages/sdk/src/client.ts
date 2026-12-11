@@ -190,8 +190,8 @@ export class Ghostdrive {
       throw new GhostdriveError(`cannot reach the Ghostdrive node at ${this.base}; start it with \`ghostdrive daemon\` (${err instanceof Error ? err.message : String(err)})`);
     }
     if (!res.ok) {
-      const parsed = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new GhostdriveError(parsed.error ?? `HTTP ${res.status}`, res.status);
+      const parsed = (await res.json().catch(() => null)) as { error?: unknown } | null;
+      throw new GhostdriveError(typeof parsed?.error === 'string' && parsed.error ? parsed.error : `HTTP ${res.status}`, res.status);
     }
     return res;
   }
