@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Command } from 'commander';
 import {
-  applyCliPoints, cliPoint, registerCli, registerDaemonHook, registerKeyPolicy, registerMemorySources, registerMcpProvider, runDaemonHooks,
+  applyCliPoints, cliPoint, daemonShutdownOnce, registerCli, registerDaemonHook, registerKeyPolicy, registerMemorySources, registerMcpProvider, runDaemonHooks,
   keyPolicyFor, memoryExtraSourcesOf, memoryGroupsOf, mcpOptionsFor, type CliContext,
 } from '../extensions.js';
 import type { GhostNode } from '../host.js';
@@ -63,5 +63,19 @@ describe('extensions: providers', () => {
     registerKeyPolicy({ name: 'k', parse: (k) => k.startsWith('doc:'), maxBlobChars: 7, check: async () => ({ ok: false }) });
     expect(keyPolicyFor('doc:1')?.maxBlobChars).toBe(7);
     expect(keyPolicyFor('plain')).toBeUndefined();
+  });
+});
+
+describe('extensions: daemon shutdown once', () => {
+  it('runs the shutdown once however many signals arrive while it is running or after it finished', async () => {
+    let runs = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const shutdown = daemonShutdownOnce(async () => { runs += 1; await gate; });
+    const first = shutdown();
+    const second = shutdown();
+    release();
+    await Promise.all([first, second, shutdown()]);
+    expect(runs).toBe(1);
   });
 });
