@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Identity, MemoryBlockstore, ProbeBudget, planErasure, probeDay, shardBlocks, type ErasureLayout, type ProbeTarget } from '@ghostdrive/protocol';
@@ -143,6 +143,35 @@ describe('retrieval prober', () => {
     expect(scores[0]).toMatchObject({ provider: target.provider, owners: 3, availability: 1, sufficient: true });
     // the proposed hot rating waits for the minimum age; nothing here changes the hot list
     expect(ratings[0]!.qualifies).toBe(false);
+  });
+});
+
+describe('retrieval prober lifecycle', () => {
+  it('does not file a report that finishes signing after stop()', async () => {
+    const repo = await dir();
+    const provider = `0x${'a'.repeat(40)}`;
+    await writeFile(join(repo, 'probes.json'), JSON.stringify({
+      v: 1, shards: {}, seen: {}, reports: [],
+      tallies: { [String(probeDay(Date.now()))]: { [provider]: { ok: 1, fail: 0, lats: [1] } } },
+    }));
+    const real = await Identity.fromSeed(new Uint8Array(32).fill(7));
+    let release!: () => void; let entered!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const signing = new Promise<void>((r) => { entered = r; });
+    let filed = 0;
+    const prober = new RetrievalProber({
+      libp2p: {} as never, repoPath: repo, targets: () => [], fetchManyFrom: async () => new Map(),
+      identity: { ghostId: real.ghostId, sign: async (m) => { entered(); await gate; return real.sign(m); } },
+      rendezvous: { publish: async () => { filed += 1; return 1; }, collect: async () => [] },
+    });
+    const publishing = prober.publish();
+    await signing;
+    prober.stop();
+    release();
+    expect(await publishing).toBe(0);
+    expect(filed).toBe(0);
+    expect(prober.stats.published).toBe(0);
+    expect((await readProbeState(repo)).reports).toEqual([]);
   });
 });
 
