@@ -238,7 +238,20 @@ export class Ghostdrive {
     return { query, source: 'keyword', hits: scored.slice(0, k) };
   }
 
-  status(): Promise<NodeStatus> { return this.json<NodeStatus>('GET', '/v1/status'); }
+  async status(): Promise<NodeStatus> {
+    const r = await this.json<{ peerId?: unknown; addresses?: unknown; peers?: unknown; keyId?: unknown; exchange?: unknown } | null>('GET', '/v1/status');
+    // A success body that is valid JSON but not a status (null, {}, addresses as one string) used to resolve
+    // as a NodeStatus with undefined or mistyped fields, for callers to crash on later or trust as real.
+    if (!r || typeof r !== 'object' || Array.isArray(r) || typeof r.peerId !== 'string' || !r.peerId.trim()
+      || !Array.isArray(r.addresses) || r.addresses.some((a) => typeof a !== 'string')
+      || typeof r.peers !== 'number' || !Number.isInteger(r.peers) || r.peers < 0
+      || typeof r.keyId !== 'string' || !r.keyId.trim()
+      || !r.exchange || typeof r.exchange !== 'object' || Array.isArray(r.exchange)
+      || Object.values(r.exchange).some((v) => typeof v !== 'number' || !Number.isFinite(v))) {
+      throw new GhostdriveError(`the Ghostdrive node at ${this.base} answered GET /v1/status with a malformed status (no peerId/addresses/peers/keyId/exchange of the promised shapes)`);
+    }
+    return { peerId: r.peerId, addresses: r.addresses as string[], peers: r.peers, keyId: r.keyId, exchange: r.exchange as Record<string, number> };
+  }
 
   async identity(): Promise<NodeIdentity> {
     const r = await this.json<{ ghostId: string; boxKey: string }>('GET', '/v1/identity');
