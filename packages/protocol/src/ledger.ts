@@ -96,6 +96,7 @@ export interface Dispute {
 export function splitBudget(budget: bigint, weights: readonly bigint[]): bigint[] {
   const total = weights.reduce((a, b) => a + b, 0n);
   if (budget < 0n) throw new LedgerError('budget must not be negative');
+  if (weights.some((w) => w < 0n)) throw new LedgerError('weights must not be negative');
   if (total === 0n) return weights.map(() => 0n);
   const parts = weights.map((w) => (budget * w) / total);
   let left = budget - parts.reduce((a, b) => a + b, 0n);
