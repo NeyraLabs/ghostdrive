@@ -163,6 +163,10 @@ export class Ghostdrive {
   readonly messages: Messages;
 
   constructor(private readonly opts: GhostdriveOptions) {
+    // Options that are not an object (null forwarded from an unset config value, a bare url string, an
+    // array) used to crash on opts.url or opts.url.replace as a bare TypeError naming neither the
+    // constructor nor what it needs. Refuse them here, by name.
+    if (!opts || typeof opts !== 'object' || Array.isArray(opts)) throw new GhostdriveError('Ghostdrive options must be an object, e.g. new Ghostdrive({ url, token })');
     const here = loopbackTarget(opts.url) ?? (opts.local ? localTargetOf(opts.url) : null);
     this.proving = opts.prove ?? (here !== null || opts.local === true);
     // a node on this computer is always dialled at the one address its proof names (localhost as 127.0.0.1)

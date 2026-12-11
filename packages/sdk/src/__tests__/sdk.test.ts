@@ -198,6 +198,14 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('the constructor refuses options that are not an object instead of crashing on opts.url', () => {
+    for (const bad of [null, undefined, 'http://127.0.0.1:5369', 42, []]) {
+      expect(() => new Ghostdrive(bad as never)).toThrow(GhostdriveError);
+      expect(() => new Ghostdrive(bad as never)).toThrow(/options must be an object/);
+    }
+    expect(new Ghostdrive({ url: 'https://node.example', token: TOKEN })).toBeInstanceOf(Ghostdrive);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
