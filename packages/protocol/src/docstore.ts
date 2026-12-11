@@ -244,6 +244,24 @@ export class DocStore {
   }
 
   /**
+   * Records a merged document as a fresh snapshot. Until the head is written the merge is not recorded, so if
+   * that fails the document in memory goes back to what the head says (as in `commit`): the caller sees the
+   * error, and its retry merges again instead of finding the heads already here and never persisting them.
+   */
+  private async applyMerged(docId: string, l: Loaded, doc: Doc<unknown>, before: readonly string[]): Promise<void> {
+    const was = { changes: l.changes, snapshot: l.snapshot };
+    l.doc = doc;
+    try {
+      await this.compact(docId, l);
+    } catch (err) {
+      l.doc = this.am.clone(this.am.view(doc, [...before]), { actor: this.am.getActorId(doc) });
+      l.changes = was.changes;
+      if (was.snapshot === undefined) delete l.snapshot; else l.snapshot = was.snapshot;
+      throw err;
+    }
+  }
+
+  /**
    * The head record to announce to this user's other devices, with the newest change blocks inline (up to
    * {@link INLINE_MAX_BLOCKS} / {@link INLINE_MAX_BYTES}) so a device one edit behind needs no block fetch.
    */
@@ -304,8 +322,7 @@ export class DocStore {
       const doc = await this.mergeIncoming(l.doc, [saved]);
       const after = this.am.getHeads(doc);
       if (after.length === before.length && after.every((h, i) => h === before[i])) return false;
-      l.doc = doc;
-      await this.compact(docId, l);
+      await this.applyMerged(docId, l, doc, before);
       this.notify(docId, 'remote');
       return true;
     });
@@ -358,13 +375,15 @@ export class DocStore {
         const sealed = missing.map((cid) => gathered.get(cid));
         const opened: Uint8Array[] = [];
         for (let i = 0; i < missing.length; i++) opened.push(await this.opts.keys.openDoc(remote.docId, sealed[i] as Uint8Array));
-        const doc = await this.mergeIncoming(l.doc, opened);
-        for (const cid of missing) merged.add(cid);
         const before = this.am.getHeads(l.doc);
+        const doc = await this.mergeIncoming(l.doc, opened);
         const after = this.am.getHeads(doc);
-        if (after.length === before.length && after.every((h, i) => h === before[i])) return false;
-        l.doc = doc;
-        await this.compact(remote.docId, l);
+        if (after.length === before.length && after.every((h, i) => h === before[i])) {
+          for (const cid of missing) merged.add(cid);
+          return false;
+        }
+        await this.applyMerged(remote.docId, l, doc, before);
+        for (const cid of missing) merged.add(cid);
         this.notify(remote.docId, 'remote');
         return true;
       });
