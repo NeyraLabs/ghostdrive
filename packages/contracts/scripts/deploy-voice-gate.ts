@@ -78,9 +78,22 @@ const checks: [string, unknown, unknown][] = [
   ['stake.board', getAddress(await s.read.board()), getAddress(board)],
   ['stake.governance', getAddress(await s.read.governance()), getAddress(governance)],
   ['stake.minStake', await s.read.minStake(), minStake],
+  // A re-run keeps the recorded stake and faucet: if the env now asks for other terms, that must
+  // fail here, not silently print a proposal for contracts with the old terms (the faucet fund
+  // below is drip * 1000, whatever the recorded faucet actually drips).
+  ['stake.minUnlockDelay', await s.read.minUnlockDelay(), minUnlock],
 ];
+if (testnet && faucet) {
+  const f = await viem.getContractAt('TestDriveFaucet', faucet);
+  checks.push(
+    ['faucet.token', getAddress(await f.read.token()), getAddress(token)],
+    ['faucet.amount', await f.read.amount(), drip],
+    ['faucet.interval', await f.read.interval(), 86_400],
+  );
+}
 let failed = 0;
 for (const [n, got, want] of checks) { const ok = got === want; if (!ok) failed++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${n}`); }
+if (failed > 0) { console.error(`${failed} check(s) FAILED: the recorded contracts do not match this run's terms; no proposal printed`); process.exit(1); }
 
 const p = voiceGateProposal({
   board, stake, votingPeriod: Number(votingPeriod), cooldown: Number(cooldown), minVoices: Number(minVoices),
@@ -88,4 +101,3 @@ const p = voiceGateProposal({
 });
 console.log('\ngovernance proposal (submit it through the governance flow):');
 console.log(JSON.stringify({ targets: p.targets, values: p.values.map(String), calldatas: p.calldatas, description: p.description }, null, 2));
-if (failed > 0) process.exit(1);
