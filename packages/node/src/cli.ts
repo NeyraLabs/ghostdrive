@@ -1504,6 +1504,11 @@ program.command('send <ghostId> <text>').description("seal a message to a Ghost 
   .option('--at <when>', 'deliver at this time (ISO 8601, or "+2h", "+30m")')
   .option('--box <boxKey>', "the recipient's mailbox key if the swarm lookup cannot find it")
   .action(async (ghostId: string, text: string, opts: { at?: string; box?: string }) => {
+    // A blank recipient or text used to be sealed and queued as an empty message (the SDK refuses both;
+    // this command seals directly). Refuse before any lookup or sealing.
+    if (!ghostId.trim()) throw new Error('a recipient Ghost ID is required');
+    if (!text.trim()) throw new Error('nothing to send: the text is empty');
+    if (opts.box !== undefined && !opts.box.trim()) throw new Error('--box needs a mailbox key');
     const repo = await openRepo(repoPath());
     const keys = await KeyRing.fromRootMaterial(repo.vaultRoot);
     const [id, box] = await Promise.all([keys.identity(), keys.mailbox()]);
