@@ -46,6 +46,16 @@ describe('operator cohorts', () => {
     expect(cohortNote(assessCohorts([], { k: 1, m: 2 }), { k: 1, m: 2 })).toBe('Not placed yet.');
   });
 
+  it('does not call an under-placed file safe to lose an operator from', () => {
+    // RS(10,4) with only two shards placed, evenly spread: within the cap, but losing either
+    // operator leaves one shard, far short of the ten a rebuild needs
+    const risk = assessCohorts([{ index: 0, cohort: 'a' }, { index: 1, cohort: 'b' }], { k: 10, m: 4 });
+    expect(risk.compliant).toBe(true);
+    expect(risk.singleOperatorRisk).toBe(true);
+    expect(cohortNote(risk, { k: 10, m: 4 })).toMatch(/^Only 2 of 14 shards placed/);
+    expect(cohortNote(risk, { k: 10, m: 4 })).not.toMatch(/leaves enough to rebuild/);
+  });
+
   it('property: after moving the excess to new cohorts no cohort is over the cap, and no fewer moves would do', () => {
     const next = rng(369);
     for (let run = 0; run < 500; run++) {
