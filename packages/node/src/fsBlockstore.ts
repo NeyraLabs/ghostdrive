@@ -23,8 +23,14 @@ export class FsBlockstore implements Blockstore {
     const dir = join(file, '..');
     await mkdir(dir, { recursive: true });
     const tmp = `${file}.${randomBytes(6).toString('hex')}.tmp`;
-    await writeFile(tmp, bytes, { mode: 0o600 });
-    await rename(tmp, file);
+    try {
+      await writeFile(tmp, bytes, { mode: 0o600 });
+      await rename(tmp, file);
+    } finally {
+      // A failed write or rename must not leave its temp copy behind: keys() ignores .tmp files, so
+      // nothing would ever clean them up and each retry would leak another copy of the block.
+      await rm(tmp, { force: true }).catch(() => undefined);
+    }
   }
 
   async get(cid: string): Promise<Uint8Array | undefined> {
@@ -38,8 +44,9 @@ export class FsBlockstore implements Blockstore {
 
   async has(cid: string): Promise<boolean> {
     try {
-      await stat(this.path(cid));
-      return true;
+      // A directory at the block's path is not the block: counting it made put() a silent no-op
+      // while get() threw EISDIR, so the block could never be stored or served.
+      return (await stat(this.path(cid))).isFile();
     } catch {
       return false;
     }
