@@ -76,6 +76,15 @@ export class NotEnoughProvidersError extends Error {
 export function selectProviders(
   listings: readonly ProviderListing[], reputation: ReadonlyMap<string, Reputation>, opts: SelectOptions,
 ): ProviderListing[] {
+  // A negative price cap filters out every provider and reads as an empty market (the CLI's
+  // `--max-price -1`); a reliability floor outside 0..1 either admits repeatedly failing providers
+  // (below 0) or, as NaN, compares false against everyone. Refuse both by name.
+  if (opts.maxPricePerGiBEpoch !== undefined && opts.maxPricePerGiBEpoch < 0n) {
+    throw new RangeError(`maxPricePerGiBEpoch must not be negative, got ${opts.maxPricePerGiBEpoch}`);
+  }
+  if (opts.minReliability !== undefined && !(opts.minReliability >= 0 && opts.minReliability <= 1)) {
+    throw new RangeError(`minReliability must be between 0 and 1, got ${opts.minReliability}`);
+  }
   const minRel = opts.minReliability ?? 0.5;
   const rep = (p: ProviderListing) => reputation.get(p.address.toLowerCase());
   const eligible = listings
