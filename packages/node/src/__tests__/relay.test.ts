@@ -76,6 +76,7 @@ describe('public relay', () => {
     expect(announce).toEqual(['/dns4/relay.example.com/tcp/443/tls/ws', '/dns4/relay.example.com/tcp/4369']);
     expect(() => publicAnnounce('203.0.113.7', 4369)).toThrow(/DNS name/);
     expect(() => publicAnnounce('not a host', 4369)).toThrow(/DNS name/);
+    for (const port of [0, 65_536, -1, 1.5]) expect(() => publicAnnounce('relay.example.com', port)).toThrow(/port/);
     const repo = await initRepo(dir, { announce, mdns: false });
     const written = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8')) as { announce: string[]; mdns: boolean };
     expect(written.announce).toEqual(announce);

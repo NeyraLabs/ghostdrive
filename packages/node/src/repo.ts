@@ -110,6 +110,7 @@ export function publicAnnounce(host: string, tcpPort: number): string[] {
   const h = host.trim().toLowerCase();
   // Labels of letters, digits and hyphens, a dot between them, and a top-level label of letters: a name, not an IP.
   if (!/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(h)) throw new Error(`--public needs a DNS name, e.g. relay.example.com (got "${host}")`);
+  if (!Number.isInteger(tcpPort) || tcpPort < 1 || tcpPort > 65_535) throw new Error(`--public needs a TCP port in 1-65535 (got ${tcpPort})`);
   return [`/dns4/${h}/tcp/443/tls/ws`, `/dns4/${h}/tcp/${tcpPort}`];
 }
 
