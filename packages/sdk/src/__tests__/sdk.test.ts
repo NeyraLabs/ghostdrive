@@ -198,6 +198,20 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('files.add treats a blank mime as none given and refuses one that is not a media type', async () => {
+    const seen: string[] = [];
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async (input: RequestInfo | URL) => { seen.push(String(input)); return new Response('{"cap":"c","cid":"i","size":2}'); }) as typeof fetch });
+    await fake.files.add('a.txt', 'hi', { mime: '   ' });
+    expect(new URL(seen[0]!).searchParams.get('mime')).toBe('text/plain');
+    await fake.files.add('b.bin', new Uint8Array([1]), { mime: '' });
+    expect(new URL(seen[1]!).searchParams.get('mime')).toBe('application/octet-stream');
+    await fake.files.add('c.txt', 'hi', { mime: ' text/plain; charset=utf-8 ' });
+    expect(new URL(seen[2]!).searchParams.get('mime')).toBe('text/plain; charset=utf-8');
+    await expect(fake.files.add('d.txt', 'hi', { mime: 'text/plain\r\nx-evil: 1' })).rejects.toThrow(/MIME type/);
+    await expect(fake.files.add('e.txt', 'hi', { mime: 'plain' })).rejects.toThrow(/MIME type/);
+    expect(seen.length).toBe(3);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

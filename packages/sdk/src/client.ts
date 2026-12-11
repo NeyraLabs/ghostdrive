@@ -252,7 +252,16 @@ export class Files {
   /** Store a file (text or bytes); returns its read capability. Up to 1 GB in one call. */
   async add(name: string, content: string | Uint8Array, opts: { mime?: string; policy?: 'convergent' | 'random' } = {}): Promise<Kept> {
     const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
-    const mime = opts.mime ?? (typeof content === 'string' ? 'text/plain' : 'application/octet-stream');
+    // A blank mime is no mime given (a form field left empty), not a type to store in the manifest, where the
+    // node would echo it as the Content-Type on read; padding is trimmed for the same reason. Anything that is
+    // not a media type (with parameters) is refused here instead of being stored verbatim and breaking that
+    // header later (CR/LF in a header value makes Node throw instead of serving the file). 255 is the
+    // manifest schema's bound for mime.
+    const asked = opts.mime?.trim();
+    const mime = asked ? asked : (typeof content === 'string' ? 'text/plain' : 'application/octet-stream');
+    if (mime.length > 255 || !/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+\/[!#$%&'*+\-.^_`|~0-9A-Za-z]+(?:\s*;\s*[!#$%&'*+\-.^_`|~0-9A-Za-z]+=(?:[!#$%&'*+\-.^_`|~0-9A-Za-z]+|"[^"\\\r\n]*"))*$/.test(mime)) {
+      throw new GhostdriveError(`not a MIME type: ${JSON.stringify(opts.mime)} (expected e.g. "text/plain" or "text/plain; charset=utf-8")`);
+    }
     const q = `name=${encodeURIComponent(name)}&mime=${encodeURIComponent(mime)}${opts.policy ? `&policy=${opts.policy}` : ''}`;
     const r = await (await this.gd.call('POST', `/v1/add?${q}`, undefined, bytes)).json() as { cap: string; cid: string; size: number };
     return { cap: r.cap, cid: r.cid, name, size: r.size };
