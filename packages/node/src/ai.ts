@@ -92,6 +92,9 @@ export class AiUpstream {
     if (!this.config.model) return { ok: false, kind, model: '', error: 'no model configured (ghostdrive ai set --model …)' };
     if (kind === 'openai') {
       const model = this.config.model;
+      // "auto" is the Ollama default (fit a model to this machine); an OpenAI-compatible endpoint has no such
+      // model, so a config switched to openai without naming one is not ready however good its key is.
+      if (!model.trim() || model === 'auto') return { ok: false, kind, model, error: 'no model configured for the openai endpoint (ghostdrive ai set --model …)' };
       return apiKey ? { ok: true, kind, model } : { ok: false, kind, model, error: 'no API key configured (ghostdrive ai set --key …)' };
     }
     try {
@@ -130,6 +133,7 @@ export class AiUpstream {
   }
 
   private async openai(messages: readonly AiMessage[], opts: AiChatOptions): Promise<AiReply> {
+    if (!this.config.model.trim() || this.config.model === 'auto') throw new AiUpstreamError(503, 'no model configured for the openai endpoint (ghostdrive ai set --model …)');
     const body: Record<string, unknown> = { model: this.config.model, messages, stream: false, max_tokens: opts.maxTokens ?? 1200 };
     if (opts.temperature !== undefined) body.temperature = opts.temperature;
     if (opts.json) body.response_format = { type: 'json_object' };
