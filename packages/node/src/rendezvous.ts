@@ -133,6 +133,12 @@ export class RendezvousServer {
    */
   register(key: string, peer: string, blob: string, addrs: readonly string[], now: number, owner?: string, ownerAt?: number): boolean {
     if (blob.length > RendezvousServer.maxBlobChars(key)) return false;
+    // Expired entries are already invisible to lookups; they must not hold this peer's
+    // key slots until the next sweep either.
+    for (const held of [...(this.perPeer.get(peer) ?? [])]) {
+      const e = this.keys.get(held)?.get(peer);
+      if (e && e.expires <= now) this.drop(held, peer);
+    }
     const mine = this.perPeer.get(peer);
     if (!mine?.has(key) && (mine?.size ?? 0) >= MAX_KEYS_PER_PEER) return false;
     // one slot per Ghost ID: a newer registration from another peer of the same owner takes the old one's place.
