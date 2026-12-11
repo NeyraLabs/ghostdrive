@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Identity } from '../identity.js';
 import { StorageLedger, TESTNET_FREE_BYTES, storageRequestProblem } from '../storageQuota.js';
 import {
-  TOKEN_BYTES, b64uDecode, b64uEncode, blindTokens, finishTokens, signStorageIssue, signStorageRedeem, storageAccountSeed, tokenKeyId, verifyToken, type TokenKey,
+  TOKEN_BYTES, b64uDecode, b64uEncode, blindTokens, finishTokens, signStorageIssue, signStorageRedeem, storageAccountSeed, tokenKeyId, tokenKeyParts, verifyToken, type TokenKey,
 } from '../storageTokens.js';
 
 /** A broker's token key and its raw private operation (what storageBroker.ts does with privateDecrypt). */
@@ -29,6 +29,17 @@ describe('unlinkable storage tokens', () => {
     const flipped = b64uDecode(tokens[0]!.sig); flipped[10] = (flipped[10] ?? 0) ^ 1;
     expect(verifyToken(b.key, { nonce: tokens[0]!.nonce, sig: b64uEncode(flipped) })).toBe(false);
     expect(verifyToken(b.key, { nonce: tokens[1]!.nonce, sig: tokens[0]!.sig })).toBe(false);
+  });
+
+  it('a token key past the size ceiling is refused, not worked under', () => {
+    const big = (bits: number): string => {
+      const bytes = new Uint8Array(Math.ceil(bits / 8));
+      bytes[0] = 0x80; bytes[bytes.length - 1] = 1;
+      return b64uEncode(bytes);
+    };
+    expect(() => tokenKeyParts({ n: big(8192), e: b.key.e, tokenBytes: TOKEN_BYTES })).toThrow(/too long/);
+    expect(() => tokenKeyParts({ n: b.key.n, e: big(100_001), tokenBytes: TOKEN_BYTES })).toThrow(/exponent is not usable/);
+    expect(tokenKeyParts(b.key).e).toBe(65537n);
   });
 
   it('a wrong blind signature is caught by the client before it is kept', () => {
