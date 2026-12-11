@@ -1467,6 +1467,8 @@ tunnelCmd.command('add <name>').description('listen on 127.0.0.1:<local> and for
     const local = Number(o.local);
     if (!/^[a-z][a-z0-9-]{0,31}$/.test(name)) throw new Error('a service name is lower-case letters, digits and dashes');
     if (!Number.isInteger(local) || local < 1 || local > 65535) throw new Error('--local must be a port 1–65535');
+    const { meshTarget } = await import('./mesh.js');
+    try { meshTarget(o.remote); } catch { throw new Error('--remote must be a multiaddr ending in /p2p/<peer id>, or a peer id'); }
     const repo = await openRepo(repoPath());
     const tunnels = [...repo.config.meshTunnels.filter((t) => t.name !== name), { name, remote: o.remote, local }];
     await setConfig(repo.path, { meshTunnels: tunnels });
