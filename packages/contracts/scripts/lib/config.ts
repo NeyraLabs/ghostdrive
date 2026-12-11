@@ -130,6 +130,9 @@ export function loadSuiteConfig(overrides: {
   const ecRows = overrides.earlyContributors ?? net.earlyContributors;
   const ecAmounts = splitByParts(amounts.earlyContributors, ecRows.map((r) => BigInt(r.parts)));
   const earlyContributors = ecRows.map((r, i) => ({ beneficiary: getAddress(r.beneficiary), amount: ecAmounts[i]! }));
+  // A parts ratio past the pool in wei rounds a named beneficiary to 0, and Genesis refuses a zero row
+  // (BadTable): the suite would fail at its first contract, in v5 after mining that contract's vanity salt.
+  if (earlyContributors.some((r) => r.amount === 0n)) throw new Error('early contributor amount is zero: the parts ratio rounds a beneficiary to nothing');
   if (earlyContributors.reduce((s, r) => s + r.amount, 0n) !== amounts.earlyContributors) throw new Error('early contributors leave dust');
   if (earlyContributors.length > 26) throw new Error('at most 26 early-contributor wallets (Genesis MAX_ROWS = 32)');
 

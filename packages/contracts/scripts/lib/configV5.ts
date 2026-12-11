@@ -92,6 +92,9 @@ export function loadSuiteConfigV5(overrides: Parameters<typeof loadSuiteConfig>[
   const b = v5.staking.bounds;
   const ecAmounts = splitByParts(amounts.earlyContributors, base.earlyContributors.map((r) => r.amount));
   const earlyContributors = base.earlyContributors.map((r, i) => ({ beneficiary: r.beneficiary, amount: ecAmounts[i]! }));
+  // The v5/v6 pool is smaller than the base pool the parts were split over, so a beneficiary left with a
+  // wei there can round to zero here; Genesis refuses a zero row (BadTable).
+  if (earlyContributors.some((r) => r.amount === 0n)) throw new Error('v5: early contributor amount is zero: the parts ratio rounds a beneficiary to nothing');
   const cfg: Omit<SuiteConfigV5, 'hash'> = {
     base,
     amounts,
