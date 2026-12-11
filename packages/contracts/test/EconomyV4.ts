@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import {
@@ -6,7 +7,7 @@ import {
   type Address, type Hex,
 } from 'viem';
 import { emissionTable, firstYearTable } from '../../protocol/src/emission.ts';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { SUPPLY, type TestnetFile } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV4 } from '../scripts/lib/configV4.ts';
 import { checkSuiteV4, deploySuiteV4, newRecordV4 } from '../scripts/lib/suiteV4.ts';
 
@@ -171,3 +172,14 @@ describe('suite v4 end to end on the deploy script', () => {
 void getAddress; void deployer;
 
 void parseSignature; void emissionTable; void firstYearTable; void rng; void stakingUnit; void record; void BOUNDS;
+
+describe('suite config chainId', () => {
+  it('refuses a chainId no chain has, from the override or the file', () => {
+    for (const chainId of [0, -1, 1.5, Number.NaN, 2 ** 53])
+      assert.throws(() => loadSuiteConfigV4({ chainId }), /chainId must be a positive integer/);
+    const net = JSON.parse(readFileSync(new URL('../config/testnet.json', import.meta.url), 'utf8')) as TestnetFile;
+    assert.throws(() => loadSuiteConfigV4({ testnet: { ...net, chainId: -84532 } }), /chainId must be a positive integer/);
+    assert.equal(loadSuiteConfigV4({ chainId: 31337 }).base.chainId, 31337);
+    assert.equal(loadSuiteConfigV4({ testnet: structuredClone(net) }).base.chainId, net.chainId);
+  });
+});
