@@ -25,6 +25,14 @@ describe('the faucet request', () => {
     expect(await faucetRequestProblem(null, WALLET, t)).toMatch(/not a faucet request/);
   });
 
+  it('refuses to sign for a wallet the checker would reject', async () => {
+    const anna = await Identity.fromSeed(seed(2));
+    const t = 1_800_000_000_000;
+    for (const wallet of ['garbage', '0x123', '', `0x${'g'.repeat(40)}`]) {
+      await expect(signFaucetRequest(anna, wallet, t)).rejects.toThrow(/not a wallet address/);
+    }
+  });
+
   it('names Base Sepolia and the faucet in the typed-data domain', () => {
     expect(faucetDomain('0x0000000000000000000000000000000000000001')).toEqual({
       name: 'Ghostdrive Test DRIVE Faucet', version: '1', chainId: FAUCET_CHAIN_ID, verifyingContract: '0x0000000000000000000000000000000000000001',
