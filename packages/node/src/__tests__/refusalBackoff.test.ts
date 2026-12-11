@@ -355,6 +355,16 @@ describe('hostile or broken providers, read-only gas refresh, accept recheck', (
     expect((await make(null).consider(offer)).code).toBe('fetch');
   });
 
+  it('a malformed saved pending cancel or extra deal is dropped, a well-formed one kept', () => {
+    const good = { dealId: '1', setId: 's', index: 0, provider: '0xaa' };
+    const k = new ShardKeeper({ sets: [], memory: { refusedUntil: {}, walletsSpent: {},
+      pendingCancels: [good, { dealId: '2', setId: 's', index: 0, provider: 123 }, { dealId: '3' }, { dealId: '4', setId: 's', index: -1, provider: '0xbb' }, { dealId: '5', setId: 's', index: 1, provider: '0xbb', wallet: 1.5 }],
+      extraDeals: [{ dealId: '6', setId: '', index: 2, provider: '' }, { dealId: 'x', setId: 's', index: 0, provider: '0xaa' }],
+    } } as never);
+    expect(k.memory().pendingCancels).toEqual([good]);
+    expect(k.memory().extraDeals).toEqual([{ dealId: '6', setId: '', index: 2, provider: '' }]);
+  });
+
   it('pending cancels: a deal id that does not exist is dropped; a vault one without a payer is kept', async () => {
     const zero = '0x0000000000000000000000000000000000000000';
     const someone = '0x00000000000000000000000000000000000000bb';
