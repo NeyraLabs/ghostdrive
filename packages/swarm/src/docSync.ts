@@ -110,7 +110,7 @@ export class DocSync {
   readonly siblings = new Set<string>();
   private readonly siblingsByRing = new Map<string, Set<string>>();
   private readonly rings = new Map<string, SyncRing>();
-  private readonly primary: SyncRing;
+  private primary: SyncRing;
   readonly rendezvous: RendezvousClient;
   private timer: ReturnType<typeof setInterval> | undefined;
   private presenceTimer: ReturnType<typeof setInterval> | undefined;
@@ -137,6 +137,10 @@ export class DocSync {
   /** Starts syncing one more key ring (a group). Replaces a ring with the same key id. */
   addRing(ring: SyncRing): void {
     this.rings.set(ring.keys.keyId, ring);
+    // Replacing the primary ring replaces it everywhere: exchange() and rendezvousCid() default to
+    // `primary`, while discover()/presence()/announce() walk `rings` — leaving the old ring in
+    // `primary` would sync the new ring's documents under the old ring's heads and keys.
+    if (ring.keys.keyId === this.primary.keys.keyId) this.primary = ring;
     if (this.running) { void this.discover(ring); void this.presence(); }
   }
 
