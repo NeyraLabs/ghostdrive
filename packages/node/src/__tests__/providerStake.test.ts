@@ -97,4 +97,16 @@ describe('stake watch', () => {
     expect(c.writes.filter((x) => x === 'addStake')).toHaveLength(2);
     expect(lines.some((l) => /staying unlisted/.test(l))).toBe(true);
   });
+
+  it('an unusable start interval does not check the chain every millisecond', async () => {
+    const c = fakeChain(MIN * 2n, 0n);
+    let reads = 0;
+    const orig = c.publicClient.readContract;
+    c.publicClient.readContract = async (a: { functionName: string }) => { reads++; return orig(a); };
+    const w = watch(c);
+    w.start(Number.NaN);
+    await new Promise((r) => setTimeout(r, 50));
+    w.stop();
+    expect(reads).toBe(3); // the check at start (MIN_STAKE, SLASH_BPS, providerOf); the default interval after it
+  });
 });
