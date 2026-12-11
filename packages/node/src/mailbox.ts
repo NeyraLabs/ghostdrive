@@ -192,7 +192,12 @@ export class Outbox {
       for (const [id, item] of await readAll<OutboxItem>(this.dir)) {
         if (item.nextTry > now || (held && item.byAgent)) continue;
         if (now - item.createdAt > OUTBOX_TTL_MS) { await rm(join(this.dir, `${id}.json`)).catch(() => undefined); continue; }
-        const r = await this.messenger.deliver(item.envelope);
+        // deliver() can throw before it has a result (its provider lookup is outside its own try): that is one
+        // message failing, not the whole pass — the rest still go out and this one backs off like any failure.
+        let r: DeliveryResult;
+        try { r = await this.messenger.deliver(item.envelope); } catch (err) {
+          r = { ok: false, reason: 'unreachable', detail: err instanceof Error ? err.message : String(err) };
+        }
         results[id] = r;
         if (r.ok || r.reason === 'refused') { await rm(join(this.dir, `${id}.json`)).catch(() => undefined); continue; }
         const attempts = item.attempts + 1;
