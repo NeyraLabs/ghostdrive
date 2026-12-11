@@ -90,6 +90,7 @@ interface Logged { readonly at: number; readonly ghost: string; readonly wallet:
 
 export class FaucetRelay {
   private server: Server | null = null;
+  private starting: Promise<void> | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private queued = 0;
   private attempts = new Map<string, number[]>();
@@ -125,18 +126,34 @@ export class FaucetRelay {
     await rename(tmp, this.file);
   }
 
+  /** Starting twice must not lose the first server: the second listen fails on the same port, and stop() would then close only the failed one, leaving the relay serving. */
   async start(): Promise<void> {
+    if (this.server) return;
+    this.starting ??= this.doStart().finally(() => { this.starting = null; });
+    return this.starting;
+  }
+
+  private async doStart(): Promise<void> {
     await this.load();
-    this.server = createServer((req, res) => { void this.handle(req, res); });
-    await new Promise<void>((resolve, reject) => {
-      this.server!.once('error', reject);
-      this.server!.listen(this.o.port, '127.0.0.1', () => resolve());
-    });
+    const server = createServer((req, res) => { void this.handle(req, res); });
+    this.server = server;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(this.o.port, '127.0.0.1', () => resolve());
+      });
+    } catch (err) {
+      if (this.server === server) this.server = null;
+      throw err;
+    }
     this.o.log?.(`faucet: http://127.0.0.1:${this.o.port}/faucet/status (relayer ${this.o.chain.relayer}, ${this.cap} claims a day)`);
   }
 
   async stop(): Promise<void> {
-    await new Promise<void>((r) => { if (this.server) this.server.close(() => r()); else r(); });
+    await this.starting?.catch(() => undefined);
+    const server = this.server;
+    this.server = null;
+    await new Promise<void>((r) => { if (server) server.close(() => r()); else r(); });
     await this.queue;
   }
 
