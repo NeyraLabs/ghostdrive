@@ -96,9 +96,12 @@ export class ReplicaBlockstore implements Blockstore {
   add(source: ReplicaSource): void {
     if (source.record.v !== 1) throw new RangeError(`unsupported replica record v${String(source.record.v)}`);
     if (source.record.cids.length !== source.plain.length) throw new RangeError('replica: the record and the shard differ in length');
+    // Copy the deal key: the caller may zero or reuse its buffer after handing the source over,
+    // and that must not change the key these copies are unwhitened with.
+    const key = source.dealKey.slice();
     source.plain.forEach((cid, position) => {
       const list = this.copies.get(cid) ?? [];
-      list.push({ cid: source.record.cids[position]!, position, key: source.dealKey });
+      list.push({ cid: source.record.cids[position]!, position, key });
       this.copies.set(cid, list);
     });
   }
