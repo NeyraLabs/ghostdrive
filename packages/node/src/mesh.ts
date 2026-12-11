@@ -92,6 +92,9 @@ export class Mesh {
 
   async stop(): Promise<void> {
     this.o.libp2p.removeEventListener('connection:close', this.onClose);
+    // Proofs were for this run of the mesh: a stopped mesh lists no peers, and a later
+    // start() must not resurrect trust in connections that closed (or were revoked) meanwhile.
+    this.trusted.clear();
     await this.o.libp2p.unhandle(MESH_AUTH_PROTOCOL).catch(() => undefined);
     await this.o.libp2p.unhandle(TUNNEL_PROTOCOL).catch(() => undefined);
     for (const s of this.servers.splice(0)) s.close();
