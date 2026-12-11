@@ -174,7 +174,11 @@ export class NetworkBlockstore implements Blockstore {
     this.fanout = options.fanout ?? 32;
     this.timeoutMs = options.timeoutMs ?? 20_000;
     this.provideBlocks = options.provide ?? true;
-    this.streamsPerPeer = options.streamsPerPeer ?? 2;
+    // A cap below one (or NaN, which compares false against every stream count) is no cap the scheduler can
+    // honour: at 0 every source looks full, so a miss waits for a stream that never opens and get() never
+    // settles; NaN lifts the cap instead. An unusable cap falls back to the default.
+    const streams = options.streamsPerPeer ?? 2;
+    this.streamsPerPeer = Number.isFinite(streams) && streams >= 1 ? Math.floor(streams) : 2;
     this.batchDelayMs = options.batchDelayMs ?? 0;
     this.onAnnounced = options.onAnnounced;
   }
