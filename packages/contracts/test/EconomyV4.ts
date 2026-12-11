@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import {
@@ -6,7 +7,7 @@ import {
   type Address, type Hex,
 } from 'viem';
 import { emissionTable, firstYearTable } from '../../protocol/src/emission.ts';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { SUPPLY, type TestnetFile } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV4 } from '../scripts/lib/configV4.ts';
 import { checkSuiteV4, deploySuiteV4, newRecordV4 } from '../scripts/lib/suiteV4.ts';
 
@@ -171,3 +172,16 @@ describe('suite v4 end to end on the deploy script', () => {
 void getAddress; void deployer;
 
 void parseSignature; void emissionTable; void firstYearTable; void rng; void stakingUnit; void record; void BOUNDS;
+
+describe('suite config proposal threshold', () => {
+  it('refuses a zero or negative proposalThresholdDrive, and parses a fractional one', () => {
+    const net = JSON.parse(readFileSync(new URL('../config/testnet.json', import.meta.url), 'utf8')) as TestnetFile;
+    const withThreshold = (proposalThresholdDrive: string) =>
+      loadSuiteConfigV4({ testnet: { ...net, governance: { ...net.governance, proposalThresholdDrive } } });
+    // Zero would let anyone propose; a negative threshold cannot encode as the Governor's uint256.
+    assert.throws(() => withThreshold('0'), /proposal threshold must be positive/);
+    assert.throws(() => withThreshold('-3690'), /proposal threshold must be positive/);
+    assert.equal(withThreshold('36.9').base.proposalThreshold, parseEther('36.9'));
+    assert.equal(withThreshold(net.governance.proposalThresholdDrive).base.proposalThreshold, parseEther('3690'));
+  });
+});

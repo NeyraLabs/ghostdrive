@@ -6,7 +6,7 @@
  * anywhere; early-contributor parts split their vault exactly (largest remainder, so no dust either).
  */
 import { readFileSync } from 'node:fs';
-import { getAddress, keccak256, stringToHex, type Address } from 'viem';
+import { getAddress, keccak256, parseEther, stringToHex, type Address } from 'viem';
 
 export const WEI = 10n ** 18n;
 export const SUPPLY = 369_000_000n * WEI;
@@ -133,6 +133,10 @@ export function loadSuiteConfig(overrides: {
   if (earlyContributors.reduce((s, r) => s + r.amount, 0n) !== amounts.earlyContributors) throw new Error('early contributors leave dust');
   if (earlyContributors.length > 26) throw new Error('at most 26 early-contributor wallets (Genesis MAX_ROWS = 32)');
 
+  // parseEther, so a fractional threshold (the v6 file's 36.9) parses here too; zero would let anyone
+  // propose whatever the config meant, and a negative threshold cannot even encode as the Governor's uint256.
+  const proposalThreshold = parseEther(net.governance.proposalThresholdDrive);
+  if (proposalThreshold <= 0n) throw new Error('proposal threshold must be positive');
   const quorumBps = net.governance.quorumBps[timingProfile];
   if (quorumBps === undefined) throw new Error(`no quorum for timing ${timingProfile}`);
   const registry = overrides.registry !== null && net.registry ? {
@@ -155,7 +159,7 @@ export function loadSuiteConfig(overrides: {
     ...(roles.expectedDeployer ? { expectedDeployer: getAddress(roles.expectedDeployer) } : {}),
     earlyContributors,
     t,
-    proposalThreshold: BigInt(net.governance.proposalThresholdDrive) * WEI,
+    proposalThreshold,
     quorumBps: BigInt(quorumBps),
     treasuryPeriodCap: (amounts.treasury * BigInt(net.treasury.periodCapBps)) / 10_000n,
     market: {
