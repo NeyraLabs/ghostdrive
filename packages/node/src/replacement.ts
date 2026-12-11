@@ -778,16 +778,21 @@ export class ShardKeeper {
     // every token a set pays in (a set's deals are opened in its terms' token)
     const tokens = [...new Set(this.opts.sets.map((x) => x.terms.token.toLowerCase()))] as Address[];
     for (const token of tokens) {
-      const owed = await publicClient.readContract({ address: escrow, abi: ESCROW_ABI, functionName: 'owed', args: [token, walletClient.account.address] });
-      if (owed === 0n) continue;
       try {
-        await this.send(walletClient, () => walletClient.writeContract({ address: escrow, abi: ESCROW_ABI, functionName: 'withdraw', args: [token], chain: walletClient.chain }), true);
+        const owed = await publicClient.readContract({ address: escrow, abi: ESCROW_ABI, functionName: 'owed', args: [token, walletClient.account.address] });
+        if (owed === 0n) continue;
+        try {
+          await this.send(walletClient, () => walletClient.writeContract({ address: escrow, abi: ESCROW_ABI, functionName: 'withdraw', args: [token], chain: walletClient.chain }), true);
+        } catch (err) {
+          // someone else withdrew it between the read and the send: nothing is lost
+          if (/NothingOwed/.test(err instanceof Error ? err.message : String(err))) continue;
+          throw err;
+        }
+        this.emit({ kind: 'settled', detail: `withdrew ${owed} owed by the escrow (${token}) to ${walletClient.account.address}` });
       } catch (err) {
-        // someone else withdrew it between the read and the send: nothing is lost
-        if (/NothingOwed/.test(err instanceof Error ? err.message : String(err))) continue;
-        throw err;
+        // one token's failed read or withdraw must not keep the other tokens' refunds locked pass after pass
+        this.emit({ kind: 'error', detail: `refund of ${token} not withdrawn: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}` });
       }
-      this.emit({ kind: 'settled', detail: `withdrew ${owed} owed by the escrow (${token}) to ${walletClient.account.address}` });
     }
   }
 

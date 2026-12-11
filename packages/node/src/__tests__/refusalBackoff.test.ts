@@ -372,6 +372,25 @@ describe('hostile or broken providers, read-only gas refresh, accept recheck', (
     expect(k.memory().pendingCancels).toEqual([{ dealId: '2', setId: 's', index: 1, provider: someone, vault: true }]);
   });
 
+  it("one token's failed refund read does not keep another token's refund locked", async () => {
+    const bad = '0x00000000000000000000000000000000000000b1';
+    const good = '0x00000000000000000000000000000000000000b2';
+    const events: { kind: string; detail: string }[] = [];
+    const sent: string[] = [];
+    const k = new ShardKeeper({
+      sets: [{ terms: { token: bad }, deals: [] }, { terms: { token: good }, deals: [] }],
+      escrow: '0x00000000000000000000000000000000000000e5',
+      walletClient: { account: { address: '0x00000000000000000000000000000000000000aa' }, chain: undefined,
+        writeContract: async ({ args }: { args: [string] }) => { sent.push(args[0]); return '0x01'; } },
+      publicClient: { readContract: async ({ args }: { args: [string, string] }) => { if (args[0] === bad) throw new Error('rpc down'); return 5n; },
+        waitForTransactionReceipt: async () => ({ status: 'success' }) },
+      onEvent: (e: { kind: string; detail: string }) => events.push(e),
+    } as never) as unknown as { withdrawOwed(): Promise<void> };
+    await k.withdrawOwed();
+    expect(sent).toEqual([good]); // the good token's withdraw still went
+    expect(events.some((e) => e.kind === 'error' && e.detail.includes(bad))).toBe(true);
+  });
+
   it('`owner setup` to another escrow or token forgets the keeper memory; the same escrow keeps it', async () => {
     const { memoryForEscrow } = await import('../owner.js');
     const memory = { refusedUntil: { '0xaa': Date.now() + 1e6 }, walletsSpent: {}, pendingCancels: [{ dealId: '7', setId: 's', index: 0, provider: '0xaa' }] };
