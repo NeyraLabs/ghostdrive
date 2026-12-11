@@ -50,6 +50,8 @@ export function reservationTable(libp2p: Libp2p): ReservationMap | null {
 export function releaseOnDisconnect(libp2p: Libp2p, graceMs = RESERVATION_GRACE_MS): () => void {
   const table = reservationTable(libp2p);
   if (!table) return () => undefined;
+  // An unusable grace (NaN, negative, infinite) would make setTimeout fire in ~1 ms and release the slot at once.
+  const grace = Number.isFinite(graceMs) && graceMs >= 0 ? Math.min(graceMs, 2_147_483_647) : RESERVATION_GRACE_MS;
   const pending = new Map<string, NodeJS.Timeout>();
   const cancel = (id: string): void => {
     const t = pending.get(id);
@@ -67,7 +69,7 @@ export function releaseOnDisconnect(libp2p: Libp2p, graceMs = RESERVATION_GRACE_
       if (!r) return;
       r.signal?.clear?.();
       table.delete(peer);
-    }, graceMs);
+    }, grace);
     t.unref?.();
     pending.set(id, t);
   };
