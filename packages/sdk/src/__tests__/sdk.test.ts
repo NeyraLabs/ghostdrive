@@ -198,6 +198,13 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('messages.inbox refuses a malformed success response instead of crashing or reading it as empty', async () => {
+    const bodies = ['{}', 'null', '42', '"waiting"', '[]'];
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, keys: await KeyRing.fromRootMaterial(vaultRoot), fetch: (async () => new Response(bodies.shift())) as typeof fetch });
+    for (let i = 0; i < 4; i++) await expect(remote.messages.inbox()).rejects.toThrow(/malformed inbox/);
+    await expect(remote.messages.inbox()).resolves.toEqual([]);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
