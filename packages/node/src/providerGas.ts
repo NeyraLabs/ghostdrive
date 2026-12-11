@@ -66,6 +66,21 @@ export interface GasStatus {
   readonly lastTopUpAt: number | null;
 }
 
+/**
+ * The fixed top-up amount from GHOSTDRIVE_PROVIDER_TOPUP_WEI: unset (or blank) keeps the default. Anything set
+ * must be a positive decimal amount of wei — BigInt() alone also accepts hex/octal/binary (`0x10` is 16 wei,
+ * not the amount the operator typed), turns blanks into 0, lets a negative through to the funder transaction,
+ * and throws a bare SyntaxError on `1e18` after the provider service has already started.
+ */
+export function topUpWeiFromEnv(value: string | undefined): bigint | undefined {
+  const v = value?.trim();
+  if (!v) return undefined;
+  if (!/^[0-9]+$/.test(v) || BigInt(v) === 0n) {
+    throw new Error('GHOSTDRIVE_PROVIDER_TOPUP_WEI must be a positive decimal amount of wei (digits only, e.g. 500000000000000)');
+  }
+  return BigInt(v);
+}
+
 export interface GasWatchOptions {
   readonly publicClient: PublicClient;
   readonly wallet: Address;
