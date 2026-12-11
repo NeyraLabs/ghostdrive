@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KeyRing, MemoryBlockstore } from '@ghostdrive/protocol';
 import { GhostNode, createApiServer } from '@ghostdrive/node';
-import { Ghostdrive, GhostdriveError, keywordScore, memoryMarkdown, slugify } from '../client.js';
+import { Ghostdrive, GhostdriveError, keywordScore, memoryMarkdown, proveNode, slugify } from '../client.js';
 import { connectLocal } from '../node.js';
 
 let node: GhostNode;
@@ -196,6 +196,21 @@ describe('@ghostdrive/sdk', () => {
       process.env.GHOSTDRIVE_SECRET_STORE = before.store;
       if (before.kek === undefined) delete process.env.GHOSTDRIVE_NODE_KEK; else process.env.GHOSTDRIVE_NODE_KEK = before.kek;
     }
+  });
+
+  it('the constructor and proveNode refuse a token with whitespace or control characters inside it instead of reporting the node unreachable', async () => {
+    const sent: (string | null)[] = [];
+    const fake = (async (_input: RequestInfo | URL, init?: RequestInit) => { sent.push(new Headers(init?.headers).get('authorization')); return new Response('{"proof":"nope"}'); }) as typeof fetch;
+    for (const bad of ['abc def', 'abc\ndef', 'abc\tdef', 'abc\u00e9def']) {
+      expect(() => new Ghostdrive({ url: 'https://node.example', token: bad, fetch: fake })).toThrow(/without whitespace|must not contain whitespace/);
+      await expect(proveNode('https://node.example', bad, fake)).rejects.toThrow(/without whitespace/);
+    }
+    expect(sent).toEqual([]);
+    // padding around a copied token is trimmed, in the header and in the proof alike
+    const padded = new Ghostdrive({ url: 'https://node.example', token: '  abc  ', fetch: fake });
+    await expect(padded.call('GET', '/v1/status')).resolves.toBeInstanceOf(Response);
+    expect(sent).toEqual(['Bearer abc']);
+    await expect(proveNode('https://node.example', '  abc  ', fake)).resolves.toBe('mismatch');
   });
 
   it('helpers: slugs and keyword scores', () => {

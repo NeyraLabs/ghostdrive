@@ -46,8 +46,17 @@ const toHex = (b: ArrayBuffer | Uint8Array): string => Array.from(b instanceof U
  * relay the nonce to it; pass a canonical `loopbackTarget(base).base`. Elsewhere the unbound v1 proof.
  */
 export async function proveNode(base: string, token: string, f: typeof fetch = fetch, local = false): Promise<'ok' | 'down' | 'mismatch'> {
+  // The token the node issues has no whitespace in it, and it travels as a bearer header: one with
+  // whitespace, control or non-ASCII characters inside it (two lines pasted together, a stray tab) can
+  // never be that header -- fetch refuses it or mangles it, and the proof then reads as a wrong token
+  // or another program on the port. Name it here instead; padding around it is trimmed, as a copied
+  // token arrives. The Ghostdrive constructor refuses the same token for the same reason.
+  const bearer = typeof token === 'string' ? token.trim() : token;
+  if (typeof bearer === 'string' && bearer && !/^[!-~]+$/.test(bearer)) {
+    throw new GhostdriveError('proveNode needs a bearer token without whitespace, control or non-ASCII characters inside it');
+  }
   const target = loopbackTarget(base) ?? (local ? localTargetOf(base) : null);
-  if (target) return proveLoopbackNode(target, token, f);
+  if (target) return proveLoopbackNode(target, bearer, f);
   const nonce = toHex(crypto.getRandomValues(new Uint8Array(32)));
   let r: Response;
   try { r = await f(`${base}/v1/proof?nonce=${nonce}`, { redirect: 'error', signal: AbortSignal.timeout(3000) }); } catch { return 'down'; }
@@ -55,7 +64,7 @@ export async function proveNode(base: string, token: string, f: typeof fetch = f
     if (!r.ok) return 'mismatch';
     const proof = ((await r.json()) as { proof?: unknown }).proof;
     const enc = new TextEncoder();
-    const key = await crypto.subtle.importKey('raw', enc.encode(token), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const key = await crypto.subtle.importKey('raw', enc.encode(bearer), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     const want = toHex(await crypto.subtle.sign('HMAC', key, enc.encode(`ghostdrive-node-proof/v1\n${nonce}`)));
     const got = typeof proof === 'string' ? proof : '';
     let diff = got.length ^ want.length;
@@ -157,12 +166,21 @@ export function keywordScore(query: string, text: string): number {
 
 export class Ghostdrive {
   private readonly base: string;
+  private readonly token: string;
   private readonly fetchImpl: typeof fetch;
   private readonly proving: boolean;
   readonly files: Files;
   readonly messages: Messages;
 
   constructor(private readonly opts: GhostdriveOptions) {
+    // As in proveNode: a token with whitespace, control or non-ASCII characters inside it can never
+    // travel as the bearer header, so the first call read as the node being unreachable or holding the
+    // wrong token. Refuse it here, by name; padding around a copied token is trimmed.
+    const token = typeof opts.token === 'string' ? opts.token.trim() : '';
+    if (token && !/^[!-~]+$/.test(token)) {
+      throw new GhostdriveError('the Ghostdrive token must not contain whitespace, control or non-ASCII characters inside it; pass the bearer token from `ghostdrive api token`');
+    }
+    this.token = token ? token : opts.token;
     const here = loopbackTarget(opts.url) ?? (opts.local ? localTargetOf(opts.url) : null);
     this.proving = opts.prove ?? (here !== null || opts.local === true);
     // a node on this computer is always dialled at the one address its proof names (localhost as 127.0.0.1)
@@ -175,7 +193,7 @@ export class Ghostdrive {
   /** Low level: one API call. Throws GhostdriveError with the node's message. */
   async call(method: string, path: string, body?: unknown, raw?: Uint8Array): Promise<Response> {
     if (this.proving) {
-      const proof = await proveNode(this.base, this.opts.token, this.fetchImpl, this.opts.local === true);
+      const proof = await proveNode(this.base, this.token, this.fetchImpl, this.opts.local === true);
       if (proof === 'down') throw new GhostdriveError(`cannot reach the Ghostdrive node at ${this.base}; start it with \`ghostdrive daemon\``);
       if (proof === 'mismatch') throw new GhostdriveError(`the program at ${this.base} did not prove it holds this token (a wrong token, or another program holds the node's port), so the token was not sent`, 401);
     }
@@ -183,7 +201,7 @@ export class Ghostdrive {
     try {
       res = await this.fetchImpl(`${this.base}${path}`, {
         method,
-        headers: { Authorization: `Bearer ${this.opts.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { Authorization: `Bearer ${this.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
         body: raw !== undefined ? (raw as unknown as BodyInit) : body !== undefined ? JSON.stringify(body) : null,
       });
     } catch (err) {
