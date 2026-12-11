@@ -140,6 +140,22 @@ describe('readReputation on a public RPC', () => {
     for (let i = 1; i < ranges.length; i++) expect(ranges[i]![0]).toBe(ranges[i - 1]![1] + 1n);
   });
 
+  it('refuses a fromBlock outside the chain instead of reporting every provider as new', async () => {
+    let calls = 0;
+    const client = {
+      getBlockNumber: async () => 1_000n,
+      getContractEvents: async () => { calls += 1; return []; },
+    };
+    const escrow = '0x0000000000000000000000000000000000000001' as const;
+    await expect(readReputation(client as never, escrow, 1_001n)).rejects.toThrow(RangeError);
+    await expect(readReputation(client as never, escrow, -1n)).rejects.toThrow(RangeError);
+    expect(calls).toBe(0);
+    // the ends of the chain are still scannable
+    await expect(readReputation(client as never, escrow, 1_000n)).resolves.toEqual(new Map());
+    await expect(readReputation(client as never, escrow, 0n)).resolves.toEqual(new Map());
+    expect(calls).toBe(2);
+  });
+
   it('gives up below 100 blocks per chunk', async () => {
     const client = { getBlockNumber: async () => 1_000n, getContractEvents: async () => { throw new Error('no'); } };
     await expect(readReputation(client as never, '0x0000000000000000000000000000000000000001', 0n)).rejects.toThrow('no');
