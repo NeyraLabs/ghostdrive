@@ -12,6 +12,7 @@
  * On Base Sepolia, set MINING_TOKEN to a test token; on Base it defaults to DRIVE.
  */
 import { network } from 'hardhat';
+import { getAddress, isAddress, zeroAddress, type Address } from 'viem';
 import { emissionTable, firstYearTable, WEI } from '../../protocol/src/emission.ts';
 
 const DRIVE_ON_BASE = '0x36963b6eb44f8e94907811cdfaaf5a7098ef8369';
@@ -23,12 +24,21 @@ const publicClient = await viem.getPublicClient();
 const chainId = await publicClient.getChainId();
 
 const need = (k: string): string => { const v = process.env[k]; if (!v) { console.error(`set ${k}`); process.exit(2); } return v; };
-const token = (process.env.MINING_TOKEN ?? (chainId === 8453 ? DRIVE_ON_BASE : need('MINING_TOKEN'))) as `0x${string}`;
+// The addresses are checked before anything deploys: a mistyped or zero MINING_ADMIN, MINING_GUARDIAN or
+// evaluator, or a repeated evaluator, only reverted in the MiningVault constructor, in a paid deploy
+// transaction, and the error named none of the variables. Refuse them here, naming the one at fault.
+const addressEnv = (k: string, v: string): Address => {
+  if (!isAddress(v.trim()) || getAddress(v.trim()) === zeroAddress) { console.error(`${k} must be a non-zero address`); process.exit(2); }
+  return getAddress(v.trim());
+};
+const token = addressEnv('MINING_TOKEN', process.env.MINING_TOKEN ?? (chainId === 8453 ? DRIVE_ON_BASE : need('MINING_TOKEN')));
 const reserve = BigInt(need('MINING_RESERVE_DRIVE')) * WEI;
 const start = BigInt(Math.floor(Date.parse(need('MINING_START')) / 1000));
-const admin = need('MINING_ADMIN') as `0x${string}`; // the DAO timelock; set at construction, before funding
-const guardian = need('MINING_GUARDIAN') as `0x${string}`;
-const evaluators = need('MINING_EVALUATORS').split(',').map((s) => s.trim() as `0x${string}`);
+const admin = addressEnv('MINING_ADMIN', need('MINING_ADMIN')); // the DAO timelock; set at construction, before funding
+const guardian = addressEnv('MINING_GUARDIAN', need('MINING_GUARDIAN'));
+const evaluators = need('MINING_EVALUATORS').split(',').map((s) => addressEnv('MINING_EVALUATORS', s));
+if (new Set(evaluators).size !== evaluators.length) { console.error('MINING_EVALUATORS has a repeated address'); process.exit(2); }
+if (evaluators.length > 16) { console.error('MINING_EVALUATORS lists more than MiningVault\'s 16-evaluator committee'); process.exit(2); }
 const threshold = BigInt(process.env.MINING_THRESHOLD ?? '2');
 const window = BigInt(process.env.MINING_CHALLENGE_DAYS ?? '7') * 86_400n;
 if (Number.isNaN(Number(start))) { console.error('MINING_START is not a date'); process.exit(2); }
