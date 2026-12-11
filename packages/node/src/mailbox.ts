@@ -205,10 +205,12 @@ export class Outbox {
   }
 
   start(everyMs = 30_000): void {
+    if (this.timer) return; // already running: a second timer would outlive stop(), which only clears the latest
     void this.tick();
-    this.timer = setInterval(() => { void this.tick(); }, everyMs);
+    const every = Number.isFinite(everyMs) && everyMs > 0 ? everyMs : 30_000;
+    this.timer = setInterval(() => { void this.tick(); }, every);
     this.timer.unref();
   }
 
-  stop(): void { if (this.timer) clearInterval(this.timer); }
+  stop(): void { if (this.timer) clearInterval(this.timer); this.timer = undefined; }
 }
