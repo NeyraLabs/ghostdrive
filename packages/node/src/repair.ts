@@ -400,7 +400,12 @@ export function adoptFromChain(publicClient: PublicClient, t: RepairTicketBody, 
   return async (_set: ShardSet, shard: ShardDeal): Promise<{ dealId: bigint; provider: ProviderListing; replicaNonce?: string } | null> => {
     const s = t.shards.find((x) => x.index === shard.index);
     if (!s) return null;
-    const span = await blocksFor(publicClient, opts.lookbackMs ?? Math.max(3 * t.graceMs, 86_400_000));
+    // A NaN lookback (or a NaN grace in a ticket body read back from disk) reached blocksFor and
+    // threw on BigInt(NaN), so adoption failed instead of scanning: fall back to the usual window.
+    const graceMs = Number.isSafeInteger(t.graceMs) && t.graceMs >= 0 ? t.graceMs : REPAIR_GRACE_MS;
+    const lookbackMs = opts.lookbackMs !== undefined && Number.isFinite(opts.lookbackMs) && opts.lookbackMs >= 0
+      ? opts.lookbackMs : Math.max(3 * graceMs, 86_400_000);
+    const span = await blocksFor(publicClient, lookbackMs);
     const latest = await publicClient.getBlockNumber();
     const from = latest > span ? latest - span : 0n;
     const found: { dealId: bigint; provider: Address; replicaNonce?: string }[] = [];
