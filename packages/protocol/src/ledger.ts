@@ -241,8 +241,15 @@ export class RewardLedger {
   private readonly paid = new Set<string>();
   private readonly claimed = new Set<string>();
   readonly disputes: Dispute[] = [];
-  /** Jobs that used a contribution after its grant was revoked: evidence against the operator, never a reward. */
-  readonly consentViolations: { commitment: string; operator: string; job: string; startedAt: number; revokedAt: number }[] = [];
+  private readonly consentViolationList: { commitment: string; operator: string; job: string; startedAt: number; revokedAt: number }[] = [];
+
+  /**
+   * Jobs that used a contribution after its grant was revoked: evidence against the operator, never a reward.
+   * Copies, so mutating the list cannot erase a violation or forge one.
+   */
+  get consentViolations(): readonly { commitment: string; operator: string; job: string; startedAt: number; revokedAt: number }[] {
+    return this.consentViolationList.map((v) => ({ ...v }));
+  }
   readonly batches = new Map<number, RewardBatch>();
 
   /** Records which contributions a verified chain shows as applied (E4+) in a witnessable mode. Returns how many. */
@@ -261,7 +268,7 @@ export class RewardLedger {
       const revoked = this.revokedAt.get(c);
       const started = startOf.get(`${c}|${r.body.job_id ?? ''}`);
       if (revoked !== undefined && started !== undefined && started >= revoked && (r.body.event_type === 'applied' || r.body.event_type === 'evaluated')) {
-        if (r.body.event_type === 'applied') this.consentViolations.push({ commitment: c, operator: signer, job: r.body.job_id ?? '', startedAt: started, revokedAt: revoked });
+        if (r.body.event_type === 'applied') this.consentViolationList.push({ commitment: c, operator: signer, job: r.body.job_id ?? '', startedAt: started, revokedAt: revoked });
         continue;
       }
       if (r.body.event_type === 'applied' && !this.used.has(c)) { this.used.set(c, { job: r.body.job_id ?? '' }); n += 1; }
