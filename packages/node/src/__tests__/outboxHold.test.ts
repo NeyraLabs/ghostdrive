@@ -30,3 +30,31 @@ describe('the outbox while outgoing actions are paused', () => {
     expect(await outbox.list()).toEqual([]);
   });
 });
+
+describe('the outbox when one delivery throws', () => {
+  it('still sends the rest and backs the failed one off', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'gd-outbox-'));
+    dirs.push(dir);
+    const bad = 'a'.repeat(32);
+    const good = 'b'.repeat(32);
+    const outbox = new Outbox(dir, {
+      deliver: async (e: Envelope) => {
+        if (e.id === bad) throw new Error('provider lookup failed');
+        return { ok: true };
+      },
+    } as unknown as ConstructorParameters<typeof Outbox>[1]);
+    let stopped = true;
+    outbox.holdWhile(async () => stopped);
+    const env = (id: string) => ({ id } as unknown as Envelope);
+    await outbox.enqueue(env(bad), Date.now(), { byAgent: true });
+    await outbox.enqueue(env(good), Date.now(), { byAgent: true });
+    await outbox.tick();
+    stopped = false;
+    const results = await outbox.tick();
+    expect(results[good]?.ok).toBe(true);
+    expect(results[bad]).toMatchObject({ ok: false, reason: 'unreachable' });
+    const left = await outbox.list();
+    expect(left.map((i) => i.id)).toEqual([bad]);
+    expect(left[0]?.attempts).toBe(1);
+  });
+});
