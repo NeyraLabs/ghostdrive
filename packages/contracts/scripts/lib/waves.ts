@@ -22,6 +22,10 @@ export function buildWaveTree(wave: bigint, amounts: ReadonlyMap<string, bigint>
   const rows = [...amounts].map(([a, v]) => [getAddress(a), v] as const).filter(([, v]) => v > 0n);
   if (rows.length === 0) throw new Error('a wave needs at least one claim');
   if (new Set(rows.map(([a]) => a)).size !== rows.length) throw new Error('duplicate account');
+  const total = rows.reduce((s, [, v]) => s + v, 0n);
+  // publishWave takes the total and the per-user cap as uint128: a claim (or claims together) past that
+  // still builds a tree and writes proofs, but the printed publishWave call can never encode. Refuse here.
+  if (total > (1n << 128n) - 1n) throw new Error('wave claims sum past uint128');
   const leaves = rows.map(([a, v]) => ({ a, v, leaf: waveLeaf(wave, a, v) })).sort((x, y) => (x.leaf.toLowerCase() < y.leaf.toLowerCase() ? -1 : 1));
   const layers: Hex[][] = [leaves.map((l) => l.leaf)];
   while (layers[layers.length - 1]!.length > 1) {
@@ -35,7 +39,7 @@ export function buildWaveTree(wave: bigint, amounts: ReadonlyMap<string, bigint>
   return {
     wave,
     root: layers[layers.length - 1]![0]!,
-    total: rows.reduce((s, [, v]) => s + v, 0n),
+    total,
     maxAmount: rows.reduce((m, [, v]) => (v > m ? v : m), 0n),
     amount: (a) => amountOf.get(getAddress(a)) ?? 0n,
     proof(a) {
