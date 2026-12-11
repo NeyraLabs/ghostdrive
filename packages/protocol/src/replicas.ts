@@ -116,7 +116,12 @@ export class ReplicaBlockstore implements Blockstore {
   }
 
   put(cid: string, bytes: Uint8Array): Promise<void> { return this.inner.put(cid, bytes); }
-  has(cid: string): Promise<boolean> { return this.inner.has(cid); }
+  async has(cid: string): Promise<boolean> {
+    if (await this.inner.has(cid).catch(() => false)) return true;
+    // a whitened copy this store can read back as the plain block counts as holding it, as get() does
+    for (const c of this.copies.get(cid) ?? []) if (await this.inner.has(c.cid).catch(() => false)) return true;
+    return false;
+  }
   delete(cid: string): Promise<void> { return this.inner.delete(cid); }
   keys(): AsyncIterable<string> { return this.inner.keys(); }
 }

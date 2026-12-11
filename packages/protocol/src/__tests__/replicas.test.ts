@@ -127,3 +127,16 @@ describe('unique replicas (replicas.ts)', () => {
     expect(() => new ReplicaBlockstore(net, [{ plain: d.plain, record: { ...d.record, cids: [] }, dealKey: d.key }])).toThrow();
   });
 });
+
+describe('ReplicaBlockstore.has', () => {
+  it('counts a whitened copy it can read back as holding the plain block', async () => {
+    const { deals } = await hotPin(2);
+    const d = deals[0]!;
+    const net = new MemoryBlockstore();
+    const reader = new ReplicaBlockstore(net, [{ plain: d.plain, record: d.record, dealKey: d.key }]);
+    expect(await reader.has(d.plain[0]!)).toBe(false);
+    await net.put(d.record.cids[0]!, d.whitened[0]!);
+    expect(await reader.has(d.plain[0]!)).toBe(true);
+    expect(equal((await reader.get(d.plain[0]!))!, d.shard[0]!)).toBe(true);
+  });
+});
