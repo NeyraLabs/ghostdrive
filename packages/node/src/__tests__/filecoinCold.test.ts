@@ -18,6 +18,17 @@ describe('choosing Filecoin providers', () => {
     expect(choosePair(all, [9n, 2n], 16 << 20)).toEqual([9n, 4n]);
   });
 
+  it('counts two providers under a two-level public suffix, and two IP hosts, as two operators', () => {
+    expect(operatorOf('https://pdp.alpha-storage.co.uk')).toBe('alpha-storage.co.uk');
+    expect(operatorOf('https://pdp.beta-storage.co.uk')).toBe('beta-storage.co.uk');
+    expect(operatorOf('https://1.2.3.4:8443')).toBe('1.2.3.4');
+    expect(operatorOf('https://9.9.3.4:8443')).toBe('9.9.3.4');
+    const uk = [p(1, 'https://pdp.alpha-storage.co.uk'), p(2, 'https://pdp.beta-storage.co.uk')];
+    expect(choosePair(uk, [1n, 2n], 1 << 20)).toEqual([1n, 2n]);
+    const ips = [p(1, 'https://1.2.3.4'), p(2, 'https://9.9.3.4')];
+    expect(choosePair(ips, [1n, 2n], 1 << 20)).toEqual([1n, 2n]);
+  });
+
   it('skips providers that do not take a piece that large, and says so when too few operators are left', () => {
     const all = [p(1, 'https://a.one.io', 1n << 20n), p(2, 'https://b.two.io'), p(3, 'https://c.three.io')];
     expect(choosePair(all, [1n], 16 << 20)).toEqual([2n, 3n]);
