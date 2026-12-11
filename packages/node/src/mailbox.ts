@@ -149,6 +149,8 @@ export class Inbox {
 export class Outbox {
   private timer: NodeJS.Timeout | undefined;
   private inflight: Promise<Record<string, DeliveryResult>> | null = null;
+  /** A tick asked for while a pass was running (a message queued mid-pass): run one more pass so it is attempted at once. */
+  private again = false;
 
   constructor(private readonly dir: string, private readonly messenger: Messenger) {}
 
@@ -174,8 +176,12 @@ export class Outbox {
 
   /** Tries every due item once. Returns the delivery results by id; a concurrent call shares the running pass. */
   tick(): Promise<Record<string, DeliveryResult>> {
-    if (this.inflight) return this.inflight;
-    this.inflight = this.pass().finally(() => { this.inflight = null; });
+    if (this.inflight) { this.again = true; return this.inflight; }
+    this.inflight = (async (): Promise<Record<string, DeliveryResult>> => {
+      const results: Record<string, DeliveryResult> = {};
+      do { this.again = false; Object.assign(results, await this.pass()); } while (this.again);
+      return results;
+    })().finally(() => { this.inflight = null; });
     return this.inflight;
   }
 
