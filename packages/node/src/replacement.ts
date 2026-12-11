@@ -333,7 +333,11 @@ export class ShardKeeper {
     const m = this.opts.memory;
     if (!m) return;
     const now = Date.now();
-    for (const [a, until] of Object.entries(m.refusedUntil ?? {})) if (Number.isFinite(until) && until > now) this.refusedUntil.set(a.toLowerCase(), until);
+    // A saved refusal never waits past one cooldown (refusalWait's cap): a damaged or clock-skewed entry dated
+    // far ahead would otherwise leave that provider unasked for good, across every restart.
+    const cd = this.opts.refusalCooldownMs;
+    const cooldown = cd !== undefined && Number.isFinite(cd) && cd > 0 ? cd : 3_600_000;
+    for (const [a, until] of Object.entries(m.refusedUntil ?? {})) if (Number.isFinite(until) && until > now) this.refusedUntil.set(a.toLowerCase(), Math.min(until, now + cooldown));
     for (const [k, ts] of Object.entries(m.walletsSpent ?? {})) {
       const live = Array.isArray(ts) ? ts.filter((t) => Number.isFinite(t) && now - t < WALLET_CAP_MS) : [];
       if (live.length) this.walletsSpent.set(k.toLowerCase(), live);
