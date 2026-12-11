@@ -456,7 +456,7 @@ export async function verifyBatch(b: RewardBatch, weights: ReadonlyMap<string, b
   if (b.allocations.some((a) => a.amount < 0n)) throw new LedgerError('negative allocation');
   const sum = b.allocations.reduce((a, x) => a + x.amount, 0n);
   if (sum !== b.sumAllocations) throw new LedgerError('declared sum does not match allocations');
-  if (b.allocations.length > 0 && sum !== b.budget) throw new LedgerError('budget is not conserved');
+  if (sum !== b.budget) throw new LedgerError('budget is not conserved');
   if (b.eligibleRoot !== await merkleRoot([...ids].sort())) throw new LedgerError('eligible root does not match allocations');
   const expected = splitBudget(b.budget, [...ids].sort().map((k) => weights.get(k) ?? 0n));
   [...ids].sort().forEach((k, i) => {
