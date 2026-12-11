@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NotEnoughProvidersError, REPUTATION_WINDOW_BLOCKS, peerIdOf, readReputation, reliability, selectProviders, type ProviderListing, type Reputation } from '../market.js';
+import { NotEnoughProvidersError, REPUTATION_WINDOW_BLOCKS, peerIdOf, readListings, readReputation, reliability, selectProviders, type ProviderListing, type Reputation } from '../market.js';
 
 let n = 0;
 function listing(over: Partial<ProviderListing> & { ip?: string; peer?: string } = {}): ProviderListing {
@@ -117,6 +117,23 @@ describe('selectProviders', () => {
         expect(room).toBeLessThan(count);
       }
     }
+  });
+});
+
+describe('readListings', () => {
+  it('reads a lowercase region as that region, and junk bytes as unstated', async () => {
+    const info = (region: string) => ({
+      endpoint: '/ip4/203.0.113.5/tcp/4001/p2p/12D3KooWPeer', stake: 100n, pricePerGiBEpoch: 5n,
+      capacityGiB: 1000, region, registeredAt: 0n, exitAt: 0n,
+    });
+    const client = {
+      readContract: async () => [
+        ['0x0000000000000000000000000000000000000001', '0x0000000000000000000000000000000000000002'],
+        [info('0x6465'), info('0x0000')], // "de", and no region at all
+      ],
+    };
+    const listings = await readListings(client as never, '0x0000000000000000000000000000000000000003');
+    expect(listings.map((l) => l.region)).toEqual(['DE', 'ZZ']);
   });
 });
 
