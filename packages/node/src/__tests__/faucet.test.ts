@@ -215,6 +215,21 @@ describe('the one-click faucet relay', () => {
     } finally { await r.stop(); }
   });
 
+  it('starting twice does not lose the first server past stop, and it can start again after', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'gd-faucet-')); dirs.push(dir);
+    const fake = fakeChain({ now: () => Date.now() });
+    const port = 45000 + Math.floor(Math.random() * 2000);
+    const r = new FaucetRelay({ dir, port, faucet: FAUCET, chain: fake.chain });
+    await r.start();
+    await r.start(); // a second listen on the same port would fail and orphan the first server
+    expect((await fetch(`http://127.0.0.1:${port}/faucet/stats`)).status).toBe(200);
+    await r.stop();
+    await expect(fetch(`http://127.0.0.1:${port}/faucet/stats`)).rejects.toThrow();
+    await r.start();
+    expect((await fetch(`http://127.0.0.1:${port}/faucet/stats`)).status).toBe(200);
+    await r.stop();
+  });
+
   it('makes the relayer key once, owner-only, and gives back only the address', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'gd-faucet-')); dirs.push(dir);
     const file = join(dir, 'faucet.env');
