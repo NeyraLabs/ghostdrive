@@ -20,8 +20,12 @@ contract DriveTimelock is TimelockController {
 ///         `start + duration`. One wallet per beneficiary; the beneficiary (owner) may transfer the wallet.
 ///         Tokens held here cannot vote (VestingWallet does not delegate), as is wanted for locked balances.
 contract ContributorVesting is VestingWalletCliff {
+    error ZeroDuration();
+
     constructor(address beneficiary, uint64 start, uint64 duration, uint64 cliff)
         VestingWallet(beneficiary, start, duration)
         VestingWalletCliff(cliff)
-    {}
+    {
+        if (duration == 0) revert ZeroDuration();
+    }
 }
