@@ -33,6 +33,7 @@ export async function connectLocal(opts: LocalOptions = {}): Promise<Ghostdrive>
   } catch (err) {
     throw new GhostdriveError(`no Ghostdrive repository at ${repo}: run \`ghostdrive init\` (${err instanceof Error ? err.message : String(err)})`);
   }
+  if (!token) throw new GhostdriveError(`no Ghostdrive repository at ${repo}: api.token is empty; run \`ghostdrive init\``);
   // the node on this computer, always proved before the token goes to it, even on a LAN address
   const url = localNodeTarget(config.apiHost, config.apiPort).base;
   if (opts.withoutKeys) return new Ghostdrive({ url, token, local: true });
