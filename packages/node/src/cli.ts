@@ -1532,6 +1532,7 @@ program.command('memory').description('the memory index on this node: passages, 
   .option('--off', 'turn the memory index off (restart the daemon to apply)')
   .option('--on', 'turn it on (needs `ghostdrive backup on`)')
   .action(async (o: { off?: boolean; on?: boolean }) => {
+    if (o.off && o.on) throw new Error('give --on or --off, not both');
     if (o.off || o.on) { await setConfig(repoPath(), { memory: !!o.on }); print(`memory ${o.on ? 'on' : 'off'}; restart the daemon to apply`); return; }
     const repo = await openRepo(repoPath());
     print(await (await api(repo, 'GET', '/v1/memory')).json());
