@@ -79,6 +79,27 @@ export function setId(layout: ErasureLayout, uniqueReplicas = false): string {
   return createHash('sha256').update(JSON.stringify(layout)).update(uniqueReplicas ? '|ghostdrive/replica/v1' : '').digest('hex').slice(0, 16);
 }
 
+/** The numeric terms of a `ghostdrive store`, as StorageEscrow takes them (epochs and epochBlocks uint64 and at
+ * least 1, price and stake uint128). Checked before any parity block is stored or owner.json is written: these used
+ * to go through BigInt() inside the owner.json mutation, so a negative or zero term was persisted as a set the
+ * keeper could never place (and re-running `store` then only said "already stored"), while a fractional term threw
+ * only after the parity blocks had been written. */
+export function storeTerms(epochs: string, epochBlocks: string, price: string, stake: string):
+  { epochs: bigint; epochBlocks: bigint; pricePerGiBEpoch: bigint; stake: bigint } {
+  const uint = (flag: string, value: string, bits: bigint, min: bigint): bigint => {
+    if (!/^\d+$/.test(value) || BigInt(value) < min || BigInt(value) > 2n ** bits - 1n) {
+      throw new Error(`${flag} is a whole number from ${min} to ${2n ** bits - 1n}`);
+    }
+    return BigInt(value);
+  };
+  return {
+    epochs: uint('--epochs', epochs, 64n, 1n),
+    epochBlocks: uint('--epoch-blocks', epochBlocks, 64n, 1n),
+    pricePerGiBEpoch: uint('--price', price, 128n, 0n),
+    stake: uint('--stake', stake, 128n, 0n),
+  };
+}
+
 const listingToJson = (l: ProviderListing): ListingJson => ({
   address: l.address, endpoint: l.endpoint, stake: String(l.stake), pricePerGiBEpoch: String(l.pricePerGiBEpoch), capacityGiB: l.capacityGiB, region: l.region,
   ...(l.operator ? { operator: l.operator } : {}),

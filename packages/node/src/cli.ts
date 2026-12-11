@@ -975,7 +975,8 @@ program.command('store <cap>')
     const { blocksOf, planErasure, VerifyingBlockstore } = await import('@ghostdrive/protocol');
     const { FsBlockstore } = await import('./fsBlockstore.js');
     const { join } = await import('node:path');
-    const { readOwnerConfig, mutateOwnerConfig, setId } = await import('./owner.js');
+    const { readOwnerConfig, mutateOwnerConfig, setId, storeTerms } = await import('./owner.js');
+    const terms = storeTerms(o.epochs, o.epochBlocks, o.price, o.stake); // before parity or owner.json: a bad term must not persist
     const repo = await openRepo(repoPath());
     const cfg = await readOwnerConfig(repo.path);
     if (!cfg?.rpcUrl) throw new Error('run `ghostdrive owner setup` first');
@@ -995,10 +996,7 @@ program.command('store <cap>')
       if (!now || now.sets.some((x) => x.id === id)) return null;
       now.sets.push({
         id, name: o.name ?? id, createdAt: new Date().toISOString(), layout: plan.layout,
-        terms: {
-          epochs: BigInt(o.epochs), epochBlocks: BigInt(o.epochBlocks), pricePerGiBEpoch: BigInt(o.price),
-          stake: BigInt(o.stake), challenges, token: now.token,
-        },
+        terms: { ...terms, challenges, token: now.token },
         deals: plan.placement.map((_, index) => ({ index, dealId: null, provider: null })),
       });
       return { cfg: now, out: true };
