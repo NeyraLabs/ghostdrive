@@ -169,3 +169,11 @@ describe('storage-only node', () => {
     finally { await rm(bad, { force: true }); }
   });
 });
+
+describe('initRepo with a bad override', () => {
+  it('leaves nothing behind, so fixing the override and retrying works', async () => {
+    await expect(initRepo(dir, { apiPort: 65_536 })).rejects.toThrow();
+    const repo = await initRepo(dir, { apiPort: 15999 });
+    expect(repo.config.apiPort).toBe(15999);
+  });
+});
