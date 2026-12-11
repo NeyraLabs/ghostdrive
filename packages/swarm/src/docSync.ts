@@ -143,7 +143,10 @@ export class DocSync {
   removeRing(keyId: string): void {
     if (keyId === this.primary.keys.keyId) return;
     this.rings.delete(keyId);
+    const gone = this.siblingsByRing.get(keyId);
     this.siblingsByRing.delete(keyId);
+    // `siblings` is the union over rings: a peer only the removed ring knew is no longer a sibling
+    if (gone) for (const id of gone) if (![...this.siblingsByRing.values()].some((s) => s.has(id))) this.siblings.delete(id);
   }
 
   async start(): Promise<void> {
