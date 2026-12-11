@@ -254,12 +254,19 @@ export class RewardLedger {
     if (!report.ok) throw new LedgerError(`receipt chain does not verify: ${report.problems[0] ?? 'unknown'}`);
     let n = 0;
     const startOf = new Map<string, number>();
-    for (const r of receipts) if (r.body.event_type === 'job_started') startOf.set(`${r.body.contribution_commitment}|${r.body.job_id ?? ''}`, r.body.timestamp_start);
+    // Keyed injectively (a '|' join let commitment 'a' in job 'b|c' spell commitment 'a|b' in job 'c'), and the
+    // first start in the log wins: a later duplicate job_started backdated before a revocation must not rewrite
+    // when the job that applied actually started.
+    for (const r of receipts) {
+      if (r.body.event_type !== 'job_started') continue;
+      const k = JSON.stringify([r.body.contribution_commitment, r.body.job_id ?? '']);
+      if (!startOf.has(k)) startOf.set(k, r.body.timestamp_start);
+    }
     for (const r of receipts) {
       if (r.body.processing_mode === 'external') continue;
       const c = r.body.contribution_commitment;
       const revoked = this.revokedAt.get(c);
-      const started = startOf.get(`${c}|${r.body.job_id ?? ''}`);
+      const started = startOf.get(JSON.stringify([c, r.body.job_id ?? '']));
       if (revoked !== undefined && started !== undefined && started >= revoked && (r.body.event_type === 'applied' || r.body.event_type === 'evaluated')) {
         if (r.body.event_type === 'applied') this.consentViolations.push({ commitment: c, operator: signer, job: r.body.job_id ?? '', startedAt: started, revokedAt: revoked });
         continue;
