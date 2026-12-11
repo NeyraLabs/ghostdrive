@@ -396,7 +396,9 @@ export class RewardLedger {
   }
 
   dispute(commitment: string, reason: string, now: number): Dispute {
-    if (!this.used.has(commitment)) throw new LedgerError('unknown contribution');
+    // Storage epochs are eligible and paid from the same batches, so they must be disputable too:
+    // otherwise the challenge window can never quarantine a storage allocation.
+    if (!this.used.has(commitment) && !this.services.has(commitment)) throw new LedgerError('unknown contribution');
     const d: Dispute = { commitment, reason, at: now, resolved: 'open' };
     this.disputes.push(d);
     return d;
