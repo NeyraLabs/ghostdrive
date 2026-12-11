@@ -174,6 +174,9 @@ export class Ghostdrive {
 
   /** Low level: one API call. Throws GhostdriveError with the node's message. */
   async call(method: string, path: string, body?: unknown, raw?: Uint8Array): Promise<Response> {
+    // The path is joined onto the node's address: without its leading slash it would extend the host
+    // (`https://node.example` + `v1/status` dials node.examplev1) and send the token there.
+    if (!path.startsWith('/') || path.startsWith('//')) throw new GhostdriveError(`an API path starts with / (e.g. /v1/status), not ${JSON.stringify(path)}`);
     if (this.proving) {
       const proof = await proveNode(this.base, this.opts.token, this.fetchImpl, this.opts.local === true);
       if (proof === 'down') throw new GhostdriveError(`cannot reach the Ghostdrive node at ${this.base}; start it with \`ghostdrive daemon\``);
