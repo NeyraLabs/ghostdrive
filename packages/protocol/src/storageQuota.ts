@@ -205,8 +205,8 @@ export class StorageLedger {
     return l;
   }
 
-  /** The log so far, to append to disk; the ledger keeps it until the caller takes it. */
-  events(): readonly LedgerEvent[] { return this.log; }
+  /** The log so far, to append to disk: a copy, so a caller cannot rewrite the ledger's own log. */
+  events(): readonly LedgerEvent[] { return [...this.log]; }
 
   private owner(id: string) {
     let o = this.owners.get(id);
