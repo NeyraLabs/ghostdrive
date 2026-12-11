@@ -1032,13 +1032,14 @@ program.command('pin <cap>')
   .action(async (cap: string, o: { tier: string; months: string; name?: string; quote?: boolean; replicas?: string }) => {
     if (o.tier !== 'hot' && o.tier !== 'cold') throw new Error('--tier must be hot or cold');
     if (o.replicas !== undefined && o.replicas !== 'unique' && o.replicas !== 'plain') throw new Error('--replicas must be unique or plain');
+    const pins = await import('./pins.js');
+    const months = pins.pinMonths(o.months); // before the repo or any chain read: a bad term pins nothing
     const { FsBlockstore } = await import('./fsBlockstore.js');
     const { VerifyingBlockstore } = await import('@ghostdrive/protocol');
     const { join } = await import('node:path');
-    const pins = await import('./pins.js');
     const repo = await openRepo(repoPath());
     const store = new VerifyingBlockstore(new FsBlockstore(join(repo.path, 'blocks')));
-    const req = { cap, tier: o.tier as 'hot' | 'cold', months: Number(o.months) };
+    const req = { cap, tier: o.tier as 'hot' | 'cold', months };
     const { formatTokenUnits } = await import('@ghostdrive/protocol');
     const show = (q: Awaited<ReturnType<typeof pins.quoteForCap>>) => ({
       tier: q.tier, shards: q.shards, layout: `RS(${q.k},${q.m})`, epochs: q.epochs, epochSeconds: q.epochSeconds,
