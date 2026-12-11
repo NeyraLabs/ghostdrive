@@ -36,3 +36,27 @@ describe('vault index records are bound to their storage key', () => {
     expect((await index.get('bafyB'))?.name).toBe('b.txt');
   });
 });
+
+describe('vault index list is bound to the storage key', () => {
+  it('whole records swapped between keys, and a record naming another cid, are not listed', async () => {
+    const { keys, kv, index } = await setup();
+    const entries = ['bafyA', 'bafyB', 'bafyD'].map((cid, i) => ({ cid, name: `${cid}.txt`, mime: 'text/plain', size: i + 1, chunks: 1, created: i }));
+    for (const e of entries) {
+      const key = `${keys.keyId}:${e.cid}`;
+      const sealed = await keys.sealBytes(new TextEncoder().encode(JSON.stringify(e)), `vault-index/v2/${key}`);
+      await kv.put(key, { keyId: keys.keyId, sealed: base64urlEncode(sealed), v: 2, cid: e.cid });
+    }
+    // swap the two whole records, cid fields and all: each still opens, but neither sits under its own key
+    const a = await kv.get(`${keys.keyId}:bafyA`);
+    const b = await kv.get(`${keys.keyId}:bafyB`);
+    await kv.put(`${keys.keyId}:bafyA`, b!);
+    await kv.put(`${keys.keyId}:bafyB`, a!);
+    // a record sealed for bafyC whose contents name another file entirely
+    const phantom = { cid: 'bafyOther', name: 'other.txt', mime: 'text/plain', size: 9, chunks: 1, created: 9 };
+    const phantomKey = `${keys.keyId}:bafyC`;
+    const phantomSealed = await keys.sealBytes(new TextEncoder().encode(JSON.stringify(phantom)), `vault-index/v2/${phantomKey}`);
+    await kv.put(phantomKey, { keyId: keys.keyId, sealed: base64urlEncode(phantomSealed), v: 2, cid: 'bafyC' });
+    expect((await index.list()).map((e) => e.cid)).toEqual(['bafyD']);
+    await expect(index.get('bafyA')).rejects.toThrow();
+  });
+});

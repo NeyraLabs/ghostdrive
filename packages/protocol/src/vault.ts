@@ -39,6 +39,8 @@ export interface VaultKV {
   put(key: string, value: SealedRecord): Promise<void>;
   delete(key: string): Promise<void>;
   values(): Promise<SealedRecord[]>;
+  /** Optional: every record with its storage key, so `list` can refuse one filed under another file's key. */
+  entries?(): Promise<readonly (readonly [string, SealedRecord])[]>;
   /** Optional: number of records whose key starts with `prefix`, without reading them. */
   countPrefix?(prefix: string): Promise<number>;
 }
@@ -49,6 +51,7 @@ export class MemoryVaultKV implements VaultKV {
   async put(key: string, value: SealedRecord): Promise<void> { this.map.set(key, value); }
   async delete(key: string): Promise<void> { this.map.delete(key); }
   async values(): Promise<SealedRecord[]> { return [...this.map.values()]; }
+  async entries(): Promise<readonly (readonly [string, SealedRecord])[]> { return [...this.map.entries()]; }
   async countPrefix(prefix: string): Promise<number> { return [...this.map.keys()].filter((k) => k.startsWith(prefix)).length; }
 }
 
@@ -61,6 +64,15 @@ export class IndexedDBVaultKV implements VaultKV {
   put(key: string, value: SealedRecord): Promise<void> { return this.table.put(key, value); }
   delete(key: string): Promise<void> { return this.table.delete(key); }
   values(): Promise<SealedRecord[]> { return this.table.values(); }
+  async entries(): Promise<readonly (readonly [string, SealedRecord])[]> {
+    const keys = await this.table.keys();
+    const out: (readonly [string, SealedRecord])[] = [];
+    for (const key of keys) {
+      const rec = await this.table.get(key);
+      if (rec) out.push([key, rec]);
+    }
+    return out;
+  }
   countPrefix(prefix: string): Promise<number> { return this.table.countPrefix(prefix); }
 }
 
@@ -108,12 +120,23 @@ export class VaultIndex {
   /** Lists only entries sealed by this key ring; other wallets' entries on the same device stay opaque. */
   async list(): Promise<VaultEntry[]> {
     const out: VaultEntry[] = [];
-    for (const rec of await this.kv.values()) {
+    const rows: readonly (readonly [string | undefined, SealedRecord])[] = this.kv.entries
+      ? await this.kv.entries()
+      : (await this.kv.values()).map((rec) => [undefined, rec] as const);
+    for (const [key, rec] of rows) {
       if (rec.keyId !== this.keys.keyId) continue;
+      // A record filed under another key ring's prefix, or under a cid it does not name, is not listed:
+      // `get` would refuse it, so `list` must not surface a file that cannot be opened by its cid.
+      const keyCid = key === undefined ? undefined : key.startsWith(`${this.keys.keyId}:`) ? key.slice(this.keys.keyId.length + 1) : null;
+      if (keyCid === null) continue;
       try {
         // a v2 record opens only under the storage key it was sealed for
-        if (rec.v === 2 && rec.cid) out.push(await this.open(rec, this.key(rec.cid)));
-        else out.push(await this.keys.openJSON<VaultEntry>(base64urlDecode(rec.sealed)));
+        const entry = rec.v === 2 && rec.cid
+          ? await this.open(rec, this.key(rec.cid))
+          : await this.keys.openJSON<VaultEntry>(base64urlDecode(rec.sealed));
+        if (rec.v === 2 && entry.cid !== rec.cid) continue;
+        if (keyCid !== undefined && entry.cid !== keyCid) continue;
+        out.push(entry);
       } catch { /* skip corrupt */ }
     }
     return out.sort((a, b) => b.created - a.created);
