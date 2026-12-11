@@ -95,3 +95,16 @@ describe('segments', () => {
     expect(() => compactionPlan([], 0)).toThrow(SegmentError);
   });
 });
+
+describe('SegmentBuilder duplicate blocks', () => {
+  it('accepts the same block again but refuses different bytes under its CID', async () => {
+    const x = await block(20, 100);
+    const b = new SegmentBuilder();
+    expect(b.add(x.cid, x.bytes)).toBe(true);
+    expect(b.add(x.cid, x.bytes.slice())).toBe(true);
+    expect(b.count).toBe(1);
+    expect(() => b.add(x.cid, new Uint8Array(50).fill(2))).toThrow(SegmentError);
+    expect(() => b.add(x.cid, new Uint8Array(100).fill(2))).toThrow(/different bytes/);
+    expect(b.count).toBe(1);
+  });
+});

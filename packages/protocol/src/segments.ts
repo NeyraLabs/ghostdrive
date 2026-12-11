@@ -78,7 +78,7 @@ export function sectionBytes(cid: string, length: number): number {
  */
 export class SegmentBuilder {
   private readonly blocks: { cid: string; bytes: Uint8Array }[] = [];
-  private readonly seen = new Set<string>();
+  private readonly seen = new Map<string, Uint8Array>();
   private total = 0;
   private payload = 0;
 
@@ -95,14 +95,21 @@ export class SegmentBuilder {
   has(cid: string): boolean { return this.seen.has(cid); }
 
   add(cid: string, bytes: Uint8Array): boolean {
-    if (this.seen.has(cid)) return true;
+    const existing = this.seen.get(cid);
+    if (existing) {
+      // the same CID is the same bytes: different bytes under it are a corrupt copy, not a duplicate to ignore
+      if (existing.length !== bytes.length || existing.some((b, i) => b !== bytes[i])) {
+        throw new SegmentError(`block ${cid} was already added with different bytes`);
+      }
+      return true;
+    }
     if (bytes.length === 0 || bytes.length > MAX_BLOCK_BYTES) throw new SegmentError(`a block holds 1 to ${MAX_BLOCK_BYTES} bytes`);
     if (parseCID(cid).codec !== CODEC_RAW) throw new SegmentError('segments hold raw blocks only');
     const grow = sectionBytes(cid, bytes.length);
     // 128 bytes of headroom for the header and the filler's own framing
     if (this.total + grow + 128 > this.maxBytes) return false;
     this.blocks.push({ cid, bytes });
-    this.seen.add(cid);
+    this.seen.set(cid, bytes);
     this.total += grow;
     this.payload += bytes.length;
     return true;
