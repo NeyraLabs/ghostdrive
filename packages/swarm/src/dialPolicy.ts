@@ -34,6 +34,34 @@ export function ip6Private(ip: string): boolean {
   return /^f[cd][0-9a-f]{0,2}:/.test(l) || /^fe[89ab][0-9a-f]?:/.test(l);
 }
 
+
+/**
+ * The IPv4 address a browser reads from a numeric DNS host, in any spelling its URL parser
+ * accepts: hex (`0x7f.0.0.1`), octal (`0177.0.0.1`), a single integer (`2130706433`) or a
+ * short form (`127.1`) all name 127.0.0.1. Returns the dotted address, '' for a numeric form
+ * no browser accepts (`999.1.1.1`, `08.0.0.1`), and null for a host that is not all-numeric.
+ */
+function numericIp4(host: string): string | null {
+  const name = host.endsWith('.') ? host.slice(0, -1) : host;
+  const parts = name.split('.');
+  if (!parts.every((part) => /^(0x[0-9a-f]*|\d+)$/i.test(part))) return null;
+  if (parts.length > 4) return '';
+  const nums: number[] = [];
+  for (const part of parts) {
+    if (/^0x[0-9a-f]+$/i.test(part)) nums.push(parseInt(part, 16));
+    else if (/^0[0-7]+$/.test(part)) nums.push(parseInt(part, 8));
+    else if (/^(0|[1-9]\d*)$/.test(part)) nums.push(Number(part));
+    else return '';
+  }
+  if (nums.slice(0, -1).some((n) => n > 255)) return '';
+  const last = nums[nums.length - 1]!;
+  if (last >= 256 ** (5 - nums.length)) return '';
+  const tail: number[] = [];
+  let rest = last;
+  for (let i = 0; i < 5 - nums.length; i++) { tail.unshift(rest % 256); rest = Math.floor(rest / 256); }
+  return [...nums.slice(0, -1), ...tail].join('.');
+}
+
 /** True when the page may open this multiaddr (string form). */
 export function pageMayDial(addr: string): boolean {
   const parts = addr.split('/');
@@ -49,6 +77,11 @@ export function pageMayDial(addr: string): boolean {
   }
   if (proto === 'ip4') return !ip4Private(host);
   if (proto === 'ip6') return !ip6Private(host);
-  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') {
+    // a numeric host is the IPv4 address the browser parses it as, whatever the spelling
+    const numeric = numericIp4(host);
+    if (numeric !== null) return numeric !== '' && !ip4Private(numeric);
+    return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  }
   return false;
 }
