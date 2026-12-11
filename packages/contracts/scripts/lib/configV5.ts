@@ -76,7 +76,10 @@ export function loadSuiteConfigV5(overrides: Parameters<typeof loadSuiteConfig>[
   if (pcm !== PCM) throw new Error(`v5: pools sum to ${pcm} pcm, not ${PCM}`);
   const drip = parseEther(v5.faucet.dripDrive);
   if (drip <= 0n || amounts.faucet % drip !== 0n) throw new Error('v5: the faucet drip must divide the faucet pool');
-  if (!(v5.faucet.intervalSeconds > 0)) throw new Error('v5: faucet interval must be positive');
+  // TestDriveFaucetV2 takes the interval as a uint number of seconds: a fractional one passes a plain
+  // positivity test and only fails to encode when the faucet is deployed, mid-suite.
+  if (!Number.isSafeInteger(v5.faucet.intervalSeconds) || v5.faucet.intervalSeconds <= 0)
+    throw new Error('v5: faucet interval must be a positive integer number of seconds');
   const vanity = { prefix: v5.vanity.prefix, suffix: v5.vanity.suffix };
   for (const [k, v] of Object.entries(vanity)) if (typeof v !== 'string' || !/^[0-9a-f]{0,8}$/.test(v)) throw new Error(`v5: vanity ${k} must be lower-case hex`);
   // the Safe's owners are named when it is created (scripts/create-safe-v5.ts), which checks the threshold against them
