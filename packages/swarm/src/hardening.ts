@@ -224,8 +224,13 @@ export function combineGaters(...gaters: Partial<ConnectionGater>[]): Partial<Co
   for (const name of names) {
     const fns = gaters.map((g) => g[name]).filter((f): f is NonNullable<typeof f> => typeof f === 'function');
     (out as Record<string, unknown>)[name] = async (...args: unknown[]) => {
-      for (const f of fns) if (await (f as (...a: unknown[]) => boolean | Promise<boolean>)(...args)) return true;
-      return false;
+      let threw = false;
+      for (const f of fns) {
+        // One gater throwing must not stop the others being asked, and a hardening check that
+        // could not run fails closed rather than waving the connection through.
+        try { if (await (f as (...a: unknown[]) => boolean | Promise<boolean>)(...args)) return true; } catch { threw = true; }
+      }
+      return threw;
     };
   }
   return out;
