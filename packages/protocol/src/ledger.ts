@@ -229,10 +229,13 @@ export class RewardLedger {
   /** Contributions whose chain reached E5 (utility estimated) for the job that applied them. */
   private readonly evaluated = new Set<string>();
   /** The pinned operator list, or null for an open ledger. */
-  readonly operators: ReadonlySet<string> | null;
+  private readonly operatorSet: ReadonlySet<string> | null;
+
+  /** A copy of the pinned operator list (or null): mutating it cannot admit a new operator. */
+  get operators(): ReadonlySet<string> | null { return this.operatorSet ? new Set(this.operatorSet) : null; }
 
   constructor(opts: LedgerOptions = {}) {
-    this.operators = opts.operators ? new Set(opts.operators) : null;
+    this.operatorSet = opts.operators ? new Set(opts.operators) : null;
     this.escrows = opts.escrows ? new Set([...opts.escrows].map((e) => e.toLowerCase())) : null;
     this.revokedAt = opts.revokedAt ?? new Map();
   }
@@ -247,7 +250,7 @@ export class RewardLedger {
 
   /** Records which contributions a verified chain shows as applied (E4+) in a witnessable mode. Returns how many. */
   async ingest(receipts: readonly EvidenceReceipt[], signer: string): Promise<number> {
-    if (this.operators && !this.operators.has(signer)) {
+    if (this.operatorSet && !this.operatorSet.has(signer)) {
       throw new LedgerError(`signer ${signer.slice(0, 16)}… is not on the operator list: its receipts earn nothing`);
     }
     const report = await verifyReceiptChain(receipts, signer);
@@ -277,7 +280,7 @@ export class RewardLedger {
   async ingestStorage(receipts: readonly StorageReceipt[]): Promise<number> {
     let n = 0;
     for (const r of receipts) {
-      if (this.operators && !this.operators.has(r.signer)) throw new LedgerError(`storage receipt signer ${r.signer.slice(0, 16)}… is not on the operator list`);
+      if (this.operatorSet && !this.operatorSet.has(r.signer)) throw new LedgerError(`storage receipt signer ${r.signer.slice(0, 16)}… is not on the operator list`);
       await verifyStorageReceipt(r);
       const key = `${r.body.chain_id}:${r.body.escrow}`;
       if (this.escrows && !this.escrows.has(key)) throw new LedgerError(`escrow ${key} is not on the escrow list`);
@@ -317,7 +320,7 @@ export class RewardLedger {
     if (s.noveltyPpm !== undefined && (s.noveltyPpm < 0n || s.noveltyPpm > PPM)) throw new LedgerError('novelty must be between 0 and 1');
     if (s.corroborationPpm !== undefined && (s.corroborationPpm < 0n || s.corroborationPpm > BigInt(REWARD_POLICY.corroborationCapPpm))) throw new LedgerError('corroboration is capped');
     // With a pinned operator list, utility is only what an E5 evaluation measured: no receipt, no utility.
-    if (this.operators && s.utilityPpm > 0n && !this.evaluated.has(commitment)) {
+    if (this.operatorSet && s.utilityPpm > 0n && !this.evaluated.has(commitment)) {
       throw new LedgerError(`utility for ${commitment.slice(0, 12)} has no E5 evaluation receipt behind it`);
     }
     this.scores.set(commitment, s);
@@ -392,7 +395,7 @@ export class RewardLedger {
 
   /** The policy a batch was computed under, including the operator list it trusted. */
   async policyHash(): Promise<string> {
-    return hashOf({ ...REWARD_POLICY, operators: this.operators ? [...this.operators].sort() : null });
+    return hashOf({ ...REWARD_POLICY, operators: this.operatorSet ? [...this.operatorSet].sort() : null });
   }
 
   dispute(commitment: string, reason: string, now: number): Dispute {
