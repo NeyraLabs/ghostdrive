@@ -34,6 +34,17 @@ export class FsSnapshotStore implements SnapshotStore {
   }
 }
 
+/**
+ * The revoked peers after reading the identity document again. A document that was never written reads as
+ * empty, so a read that throws is a failure (a damaged or unreachable block), not "nobody is revoked":
+ * the last known set stands until a read succeeds, or one transient failure unrevokes every device.
+ */
+export async function revokedPeersAfter(
+  read: () => Promise<Partial<MeshIdentityDoc> | null | undefined>, previous: ReadonlySet<string>,
+): Promise<ReadonlySet<string>> {
+  try { return meshState(await read()).revokedPeers; } catch { return previous; }
+}
+
 export interface BackupStats {
   files: number;
   blocks: number;
@@ -74,7 +85,7 @@ export class BackupMirror {
   }
 
   private async readRevoked(): Promise<void> {
-    this.revokedPeers = meshState(await this.docs.get<MeshIdentityDoc>('identity:v1').catch(() => ({}))).revokedPeers;
+    this.revokedPeers = await revokedPeersAfter(() => this.docs.get<MeshIdentityDoc>('identity:v1'), this.revokedPeers);
     // Doc sync refusing them is not enough: the heads also travel in sealed presence entries, so the blocks behind
     // them must be refused too, or a revoked device keeps reading every change made after its revocation.
     this.node.exchange.refuse = (peer) => this.revokedPeers.has(peer);
