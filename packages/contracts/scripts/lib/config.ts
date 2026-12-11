@@ -115,6 +115,11 @@ export function loadSuiteConfig(overrides: {
   const timingProfile = overrides.timing ?? process.env.TIMING_PROFILE ?? net.timing;
   const t = net.timings[timingProfile];
   if (!t) throw new Error(`no timing profile "${timingProfile}"`);
+  // MiningVault and MiningVaultV4 refuse a challenge window outside 1 hour to 30 days (BadWindow), and they
+  // deploy after the genesis, timelocks, staking and governor; refuse it here, before anything is deployed.
+  if (!(t.miningChallengeWindow >= 3_600 && t.miningChallengeWindow <= 30 * 86_400)) {
+    throw new Error(`timing ${timingProfile}: miningChallengeWindow must be 3,600-2,592,000 seconds (1 hour to 30 days), got ${t.miningChallengeWindow}`);
+  }
   const amounts = vaultAmounts(economy, profile);
   const split = economy.utilitySplitBps;
   if (split.storage + split.compute + split.retrieval !== 10_000) throw new Error('utility split must sum to 10,000 bps');
