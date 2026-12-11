@@ -198,6 +198,20 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('files.list refuses a non-string query before calling the node instead of crashing after fetching the listing', async () => {
+    let calls = 0;
+    const entries = [
+      { name: 'memory/lease.md', capString: 'cap1', cid: 'cid1', mime: 'text/markdown', size: 1, created: 2 },
+      { name: 'photo.jpg', capString: 'cap2', cid: 'cid2', mime: 'image/jpeg', size: 3, created: 1 },
+    ];
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => { calls++; return new Response(JSON.stringify(entries)); }) as typeof fetch });
+    await expect(remote.files.list({ query: 123 as unknown as string })).rejects.toThrow(/query must be a string/);
+    await expect(remote.files.list({ query: {} as unknown as string })).rejects.toBeInstanceOf(GhostdriveError);
+    expect(calls).toBe(0);
+    expect((await remote.files.list({ query: ' MEMORY ' })).map((f) => f.name)).toEqual(['memory/lease.md']);
+    expect((await remote.files.list({ query: null as unknown as string })).length).toBe(2);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

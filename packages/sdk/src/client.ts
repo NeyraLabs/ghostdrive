@@ -274,8 +274,12 @@ export class Files {
 
   /** Files in the vault, newest first; `query` filters by name (case-insensitive substring). */
   async list(opts: { query?: string; limit?: number } = {}): Promise<FileInfo[]> {
-    const all = await this.gd.json<VaultEntry[]>('GET', '/v1/ls');
+    // A non-string query (a number or object a JavaScript caller forwarded) crashed on trim, and only after
+    // the whole vault listing had already been fetched. Refuse it before calling the node; null/undefined
+    // still mean no filter, as before.
+    if (opts.query != null && typeof opts.query !== 'string') throw new GhostdriveError('files.list query must be a string');
     const q = (opts.query ?? '').trim().toLowerCase();
+    const all = await this.gd.json<VaultEntry[]>('GET', '/v1/ls');
     return all.filter((e) => !q || e.name.toLowerCase().includes(q)).sort((a, b) => b.created - a.created).slice(0, opts.limit ?? 50)
       .map((e) => ({ name: e.name, cap: e.capString, cid: e.cid, mime: e.mime, size: e.size, created: e.created }));
   }
