@@ -59,6 +59,16 @@ export interface TunnelSpec {
   readonly local: number;
 }
 
+/**
+ * The port `ghostdrive mesh allow <name> <port>` opens, as decimal text. Number() alone read `0x1F90`
+ * as 8080 and `1e4` as 10000, so a mistyped port opened a different local service to the mesh than
+ * the one named.
+ */
+export function meshServicePort(port: string): number {
+  if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new MeshError('port must be 1–65535');
+  return Number(port);
+}
+
 const hex = (b: Uint8Array): string => Buffer.from(b).toString('hex');
 const unhex = (s: string): Uint8Array => new Uint8Array(Buffer.from(s, 'hex'));
 const nonceHex = z.string().regex(new RegExp(`^[0-9a-f]{${MESH_NONCE_BYTES * 2}}$`));
