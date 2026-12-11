@@ -22,7 +22,8 @@ export interface LocalOptions {
 }
 
 export async function connectLocal(opts: LocalOptions = {}): Promise<Ghostdrive> {
-  const repo = opts.repo ?? process.env.GHOSTDRIVE_REPO ?? join(homedir(), '.ghostdrive');
+  const given = opts.repo ?? process.env.GHOSTDRIVE_REPO ?? join(homedir(), '.ghostdrive');
+  const repo = given === '~' ? homedir() : given.startsWith('~/') || given.startsWith('~\\') ? join(homedir(), given.slice(2)) : given;
   let token: string;
   let config: { apiHost?: string; apiPort?: number };
   try {
