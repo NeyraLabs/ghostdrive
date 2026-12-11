@@ -131,7 +131,10 @@ contract StorageEscrow is ReentrancyGuard {
         uint128 stake,
         uint8 challenges
     ) external nonReentrant returns (uint256 id) {
-        if (provider == address(0) || segmentCount == 0 || epochs == 0 || epochs > MAX_EPOCHS) revert BadParams();
+        // A zero root can never be proved against, and a zero token can never pay: refuse the deal before
+        // a provider accepts it and posts a stake it would lose to two unavoidable misses.
+        if (provider == address(0) || address(token) == address(0) || root == bytes32(0)) revert BadParams();
+        if (segmentCount == 0 || epochs == 0 || epochs > MAX_EPOCHS) revert BadParams();
         if (BLOCK_SECONDS == 0) {
             if (epochBlocks < 2 || epochBlocks > MAX_EPOCH_BLOCKS) revert BadParams();
         } else {
