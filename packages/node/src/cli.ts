@@ -1211,11 +1211,22 @@ program.command('release <id>')
       if (deal[13] !== 1 || (deal[11] as bigint) < 1n) throw new Error(`shard ${d.index} (deal ${d.dealId}) is not Active with a proof yet; nothing deleted`);
     }
     const store = new FsBlockstore(join(repo.path, 'blocks'));
-    let removed = 0;
-    for (let i = 0; i < set.deals.length; i++) {
-      for (const cid of shardBlocks(set.layout, i)) if (await store.has(cid)) { await store.delete(cid); removed += 1; }
+    // A block another stored file also lists (shared/convergent chunks) is that file's local copy too:
+    // releasing this set must not delete it from under a set that was never released.
+    const shared = new Set<string>();
+    for (const other of cfg.sets) {
+      if (other.id === set.id) continue;
+      for (let i = 0; i < other.layout.k + other.layout.m; i++) for (const cid of shardBlocks(other.layout, i)) shared.add(cid);
     }
-    print(`${set.name}: ${removed} local block(s) deleted. Reads fetch from the providers and rebuild from any ${set.layout.k} of ${set.deals.length} shards.`);
+    let removed = 0;
+    let kept = 0;
+    for (let i = 0; i < set.deals.length; i++) {
+      for (const cid of shardBlocks(set.layout, i)) {
+        if (shared.has(cid)) { if (await store.has(cid)) kept += 1; continue; }
+        if (await store.has(cid)) { await store.delete(cid); removed += 1; }
+      }
+    }
+    print(`${set.name}: ${removed} local block(s) deleted${kept ? `, ${kept} shared block(s) kept for other stored files` : ''}. Reads fetch from the providers and rebuild from any ${set.layout.k} of ${set.deals.length} shards.`);
   });
 
 /** Run the shard keeper inside the daemon when files are stored and the owner key is present; probe them either way. */
