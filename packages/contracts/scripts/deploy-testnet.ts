@@ -41,6 +41,7 @@ if (!local && cfg.expectedDeployer && me !== cfg.expectedDeployer && process.env
 
 // DEPLOYMENT_NAME=84532-v3 writes a new record beside the old one (a second suite never resumes the first).
 const recordName = process.env.DEPLOYMENT_NAME ?? String(chainId);
+if (!/^[A-Za-z0-9][\w-]*$/.test(recordName)) { console.error(`refusing DEPLOYMENT_NAME "${recordName}": a record name is one file name under deployments/, not a path`); process.exit(2); }
 const file = new URL(`../deployments/${recordName}.json`, import.meta.url);
 let record: DeploymentRecord;
 if ((!local || process.env.DEPLOY_WRITE === '1') && existsSync(file)) {

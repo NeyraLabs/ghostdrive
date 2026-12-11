@@ -33,6 +33,7 @@ if (!deployer) { console.error('no deployer account'); process.exit(2); }
 const chainId = await publicClient.getChainId();
 if (chainId === 1 || chainId === 8453) { console.error('refusing: testnet only'); process.exit(2); }
 const recordName = process.env.DEPLOYMENT_NAME ?? `${chainId}-v5`;
+if (!/^[A-Za-z0-9][\w-]*$/.test(recordName)) { console.error(`refusing DEPLOYMENT_NAME "${recordName}": a record name is one file name under deployments/, not a path`); process.exit(2); }
 const record = parse<{ contracts: Record<string, { address: Address }> }>(readFileSync(new URL(`../deployments/${recordName}.json`, import.meta.url), 'utf8'));
 const drive = record.contracts.token!.address;
 const staking = record.contracts.staking!.address;
