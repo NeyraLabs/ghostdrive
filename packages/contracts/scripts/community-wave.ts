@@ -7,7 +7,7 @@
  *
  * wave1.json: { "0xAccount": "3.69", "0xOther": "6.39" }   (DRIVE, up to 18 decimals)
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseEther } from 'viem';
 import { buildWaveTree } from './lib/waves.ts';
 
@@ -23,6 +23,14 @@ const out = {
 };
 mkdirSync(new URL('../deployments/claims/', import.meta.url), { recursive: true });
 const file = new URL(`../deployments/claims/wave${wave}.json`, import.meta.url);
-writeFileSync(file, JSON.stringify(out, null, 2) + '\n');
+const serialized = JSON.stringify(out, null, 2) + '\n';
+// Never overwrite a wave's proofs with a different tree: once its root is published, the recorded
+// proofs are the only way claimants can claim, and a re-run with an edited list would destroy them.
+// Re-running with the same list is fine and leaves the file as it is.
+if (existsSync(file) && readFileSync(file, 'utf8') !== serialized) {
+  console.error(`deployments/claims/wave${wave}.json already exists with different contents; refusing to overwrite its proofs (move it aside first if this wave was never published)`);
+  process.exit(2);
+}
+writeFileSync(file, serialized);
 console.log(`publishWave(${wave}, ${tree.root}, ${tree.total}, ${tree.maxAmount})`);
 console.log(`proofs: ${file.pathname}`);
