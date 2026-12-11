@@ -23,6 +23,12 @@ describe('refusalWait: how long a refusing provider is left alone', () => {
     expect(refusalWait(HOUR, 10 * HOUR)).toBe(HOUR);
     expect(refusalWait(HOUR, 1_000, 1)).toBe(1_000); // tests shorten the floor
   });
+  it('an unusable cooldown or floor falls back to the defaults, never NaN or infinity', () => {
+    expect(refusalWait(Number.NaN, undefined)).toBe(HOUR);
+    expect(refusalWait(Number.POSITIVE_INFINITY, undefined)).toBe(HOUR);
+    expect(refusalWait(-5, undefined)).toBe(HOUR);
+    expect(refusalWait(HOUR, 1_000, Number.NaN)).toBe(MIN_RETRY_MS);
+  });
 });
 
 describe('DealIntake: a gas-runway refusal names a short retry', () => {
