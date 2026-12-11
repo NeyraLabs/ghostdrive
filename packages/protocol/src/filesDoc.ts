@@ -80,7 +80,10 @@ export function readFilesDoc(doc: FilesDoc): FilesView {
  */
 export function fileNameKey(name: string): string {
   // upper then lower folds what APFS treats as one name and toLowerCase alone does not (final sigma, ligatures)
-  return name.replace(/\\/g, '/').split('/').filter((p) => p !== '' && p !== '.').join('/').normalize('NFC').toUpperCase().toLowerCase().normalize('NFC');
+  // a Windows volume also strips trailing dots and spaces from every segment ('x.txt. ' lands as 'x.txt');
+  // '..' is left as it is, so this key never resolves a parent reference into a different place
+  const segments = name.replace(/\\/g, '/').split('/').map((p) => (p === '..' ? p : p.replace(/[. ]+$/, '')));
+  return segments.filter((p) => p !== '' && p !== '.').join('/').normalize('NFC').toUpperCase().toLowerCase().normalize('NFC');
 }
 
 /**

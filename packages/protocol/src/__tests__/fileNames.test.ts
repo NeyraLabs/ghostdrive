@@ -11,6 +11,13 @@ describe('names that never take the place of a file', () => {
     expect(fileNameKey('\uFB01le.txt')).toBe(fileNameKey('file.txt'));
   });
 
+  it('folds trailing dots and spaces a Windows volume strips from every segment', () => {
+    expect(fileNameKey('Finance /x.txt. ')).toBe(fileNameKey('Finance/x.txt'));
+    expect(fileNameKey('notes.md...')).toBe(fileNameKey('notes.md'));
+    const now = new Date('2026-11-12T14:05:00Z');
+    expect(freeFileName('notes.md.', ['notes.md'], 'an agent', now)).not.toBe('notes.md.');
+  });
+
   it('keeps a free name and marks a taken one, counting on when the mark is taken too', () => {
     const now = new Date('2026-11-12T14:05:00Z');
     expect(freeFileName('notes.md', ['other.md'], 'an agent', now)).toBe('notes.md');
