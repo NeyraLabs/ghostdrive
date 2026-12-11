@@ -67,5 +67,6 @@ export function launchPosition(i: LaunchInput): LaunchPosition {
     return { token0: token, token1: weth, fee: i.fee, sqrtPriceX96, tick, tickLower, tickUpper: i.tickUpper, amount0Desired: i.amount, amount1Desired: 0n, amount0Min: min, amount1Min: 0n };
   }
   const tickUpper = Math.floor(tick / sp) * sp; // at or below the price: tDRIVE (token1) only
+  if (tickUpper <= -i.tickUpper) throw new Error('the price is below the range');
   return { token0: weth, token1: token, fee: i.fee, sqrtPriceX96, tick, tickLower: -i.tickUpper, tickUpper, amount0Desired: 0n, amount1Desired: i.amount, amount0Min: 0n, amount1Min: min };
 }
