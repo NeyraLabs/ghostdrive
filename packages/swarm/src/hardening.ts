@@ -58,9 +58,12 @@ export function redialBootstrap(
     } catch { return []; }
   });
   if (targets.length === 0) return () => undefined;
+  // setInterval turns an unusable delay (0, negative, NaN) and one past 2^31-1 ms into 1 ms:
+  // either would dial every bootstrap peer a thousand times a second instead of patiently.
+  const every = Number.isFinite(everyMs) && everyMs > 0 ? Math.min(everyMs, 2_147_483_647) : 60_000;
   const timer = setInterval(() => {
     for (const t of targets) if (node.getConnections(t.peer).length === 0) void node.dial(t.ma).catch(() => undefined);
-  }, everyMs);
+  }, every);
   (timer as { unref?: () => void }).unref?.(); // Node: do not keep the process alive for this
   return () => clearInterval(timer);
 }
