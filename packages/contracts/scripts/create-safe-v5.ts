@@ -40,6 +40,9 @@ const owners = (process.env.SAFE_OWNERS ?? '').split(',').map((a) => a.trim()).f
 if (owners.length < cfg.safe.threshold || owners.some((a) => !isAddress(a))) { console.error(`SAFE_OWNERS must list at least ${cfg.safe.threshold} addresses`); process.exit(2); }
 const ownerList = owners.map((a) => getAddress(a));
 if (new Set(ownerList).size !== ownerList.length) { console.error('SAFE_OWNERS has a repeated address'); process.exit(2); }
+// Safe setup rejects the zero address and its linked-list sentinel 0x…01 as owners: refuse them now,
+// before the saltNonce is mined for an initializer that can only revert in simulation.
+if (ownerList.some((a) => a === zeroAddress || a.toLowerCase() === '0x0000000000000000000000000000000000000001')) { console.error('SAFE_OWNERS must not list the zero address or the Safe sentinel 0x0000000000000000000000000000000000000001'); process.exit(2); }
 for (const a of [cfg.safe.singletonL2, cfg.safe.proxyFactory, cfg.safe.fallbackHandler]) {
   const code = await publicClient.getCode({ address: a });
   if (!code || code === '0x') { console.error(`no Safe contract at ${a} on chain ${chainId}`); process.exit(2); }
