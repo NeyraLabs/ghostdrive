@@ -110,7 +110,7 @@ const stepKey = (event: ReceiptEvent, b: ReceiptBody): string =>
 /** Replays a log from scratch: signatures, sequence, hash links, nonces, the claim rules and the E2→E5 order. */
 export async function verifyReceiptChain(receipts: readonly EvidenceReceipt[], signer: string): Promise<ChainReport> {
   const problems: string[] = [];
-  const levels: Record<string, EvidenceLevel> = {};
+  const levels: Record<string, EvidenceLevel> = Object.create(null) as Record<string, EvidenceLevel>;
   const nonces = new Set<string>();
   const done = new Set<string>();
   let prev: string | null = null;
