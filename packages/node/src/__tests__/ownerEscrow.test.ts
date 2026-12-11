@@ -13,6 +13,7 @@ const cfg = (): Pick<OwnerConfig, 'escrow' | 'sets'> => ({
     id: 'a', name: 'placed', createdAt: '2026-11-09T00:00:00Z', tier: 'hot', layout: { k: 1, m: 2 } as never,
     terms: { epochs: 720n, epochBlocks: 3600n, pricePerGiBEpoch: 1n, stake: 0n, challenges: 4, token: T_OLD, decimals: 6 },
     deals: [{ index: 0, dealId: 10n, provider: listing, replica: { v: 1 } as never }, { index: 1, dealId: null, provider: null }],
+    repair: { vault: OLD, budgetId: '0x00', body: { escrow: OLD } } as never,
   }, {
     id: 'b', name: 'never placed', createdAt: '2026-11-09T00:00:00Z', layout: { k: 1, m: 2 } as never,
     terms: { epochs: 720n, epochBlocks: 3600n, pricePerGiBEpoch: 1n, stake: 0n, challenges: 4, token: T_OLD, decimals: 6 },
@@ -31,6 +32,8 @@ describe('owner setup on another escrow', () => {
   it('unplaces every shard, drops the old whitened replica and pays in the new token', () => {
     const r = setsForEscrow(cfg(), NEW, T_NEW);
     expect(r.moved).toBe(1);
+    // the repair ticket names the old escrow and vault: it does not follow the set to the new escrow
+    expect(r.sets[0]!.repair).toBeUndefined();
     for (const s of r.sets) {
       expect(s.terms.token).toBe(T_NEW);
       expect(s.terms.decimals).toBe(6);
