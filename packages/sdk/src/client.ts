@@ -309,14 +309,27 @@ export class Messages {
   async inbox(): Promise<ReceivedMessage[]> {
     const keys = this.need();
     const [identity, mailbox] = await Promise.all([keys.identity(), keys.mailbox()]);
-    const items = await this.gd.json<{ id: string; envelope: Envelope; receivedAt?: number }[]>('GET', '/v1/inbox');
+    const items = await this.gd.json<{ id: string; envelope: Envelope; receivedAt?: number }[] | null>('GET', '/v1/inbox');
+    // A success body that is not an inbox (an object, null, a number) used to crash on iteration as a bare
+    // TypeError, and a string body silently read as an empty inbox, one character at a time.
+    if (!Array.isArray(items)) {
+      throw new GhostdriveError('the Ghostdrive node answered GET /v1/inbox with a malformed inbox (not an array of received envelopes)');
+    }
     const out: ReceivedMessage[] = [];
     for (const it of items) {
       try {
         const opened = await openMessage(it.envelope, { ghostId: identity.ghostId, mailbox });
         const b = opened.body;
-        out.push({ id: it.id, from: it.envelope.from, text: b.text, at: b.at, boxKey: b.boxKey, ...(b.alias ? { alias: b.alias } : {}), ...(b.cap ? { cap: b.cap } : {}), ...(it.receivedAt !== undefined ? { receivedAt: it.receivedAt } : {}) });
-      } catch { /* not for us or damaged */ }
+        // an opened message without the id `remove` needs is a broken answer, not a message with an undefined id;
+        // a damaged envelope above is still skipped, so one bad item does not hide the rest
+        if (typeof it.id !== 'string' || !it.id.trim()) {
+          throw new GhostdriveError('the Ghostdrive node answered GET /v1/inbox with a malformed inbox (an opened message without its id)');
+        }
+        out.push({ id: it.id, from: it.envelope.from, text: b.text, at: b.at, boxKey: b.boxKey, ...(typeof b.alias === 'string' && b.alias ? { alias: b.alias } : {}), ...(typeof b.cap === 'string' && b.cap ? { cap: b.cap } : {}), ...(typeof it.receivedAt === 'number' && Number.isFinite(it.receivedAt) ? { receivedAt: it.receivedAt } : {}) });
+      } catch (err) {
+        if (err instanceof GhostdriveError) throw err;
+        /* not for us or damaged */
+      }
     }
     return out;
   }
