@@ -115,6 +115,12 @@ export function loadSuiteConfig(overrides: {
   const timingProfile = overrides.timing ?? process.env.TIMING_PROFILE ?? net.timing;
   const t = net.timings[timingProfile];
   if (!t) throw new Error(`no timing profile "${timingProfile}"`);
+  // CommunityWaves reverts BadParams on a zero waveLength, and ReserveVault reverts when exactly one of the
+  // treasury period and its cap is zero; both deploy deep into the suite, so refuse a zero here instead.
+  if (!(t.waveLength > 0)) throw new Error(`timing ${timingProfile}: waveLength must be positive seconds, got ${t.waveLength}`);
+  if (!(t.treasuryPeriod > 0) && net.treasury.periodCapBps !== 0) {
+    throw new Error(`timing ${timingProfile}: treasuryPeriod must be positive seconds while treasury.periodCapBps is ${net.treasury.periodCapBps}, got ${t.treasuryPeriod}`);
+  }
   const amounts = vaultAmounts(economy, profile);
   const split = economy.utilitySplitBps;
   if (split.storage + split.compute + split.retrieval !== 10_000) throw new Error('utility split must sum to 10,000 bps');
