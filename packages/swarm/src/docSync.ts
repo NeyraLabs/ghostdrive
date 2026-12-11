@@ -149,9 +149,15 @@ export class DocSync {
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
-    await this.node.handle(DOC_SYNC_PROTOCOL, (stream, connection) => {
-      void this.serve(stream, connection.remotePeer);
-    }, { maxInboundStreams: 32, runOnLimitedConnection: true });
+    try {
+      await this.node.handle(DOC_SYNC_PROTOCOL, (stream, connection) => {
+        void this.serve(stream, connection.remotePeer);
+      }, { maxInboundStreams: 32, runOnLimitedConnection: true });
+    } catch (err) {
+      // Not running after all: a retry must register the handler and start the timers, not return as if it had.
+      this.running = false;
+      throw err;
+    }
     void this.discover();
     this.timer = setInterval(() => { void this.discover(); }, this.opts.discoverEveryMs ?? 60_000);
     const every = this.opts.presenceEveryMs ?? 5_000;
