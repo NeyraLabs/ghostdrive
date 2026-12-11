@@ -64,7 +64,13 @@ contract LiquidityManager {
             if (i > 1 && thresholds_[i] <= thresholds_[i - 1]) revert BadParams();
         }
         if (thresholds_[1] == 0) revert BadParams();
-        for (uint256 i = 0; i < counters_.length; i++) if (address(counters_[i]) == address(0)) revert ZeroAddress();
+        // Itself as token: release reads balanceOf from a contract with no ERC20 surface. Itself as a
+        // counter: wallets() calls distinctWallets() on a contract that does not implement it, so
+        // status/release revert for ever. Both are immutable, so refuse them at deploy.
+        if (address(drive_) == address(this)) revert ZeroAddress();
+        for (uint256 i = 0; i < counters_.length; i++) {
+            if (address(counters_[i]) == address(0) || address(counters_[i]) == address(this)) revert ZeroAddress();
+        }
         drive = drive_;
         controller = controller_;
         sink = sink_;
