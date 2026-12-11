@@ -41,6 +41,17 @@ describe('succession', () => {
     expect(await verifySuccession({ ...s, toSig: s.fromSig })).toBe(false);
   });
 
+  it('refuses a time JSON cannot spell exactly, so the signatures bind the time', async () => {
+    const [a, b] = await Promise.all([identity(), identity()]);
+    // JSON.stringify spells NaN and both infinities as null, so a succession signed at one verified at the others
+    await expect(signSuccession(a, b, Number.NaN)).rejects.toThrow(/succession time/);
+    await expect(signSuccession(a, b, Number.POSITIVE_INFINITY)).rejects.toThrow(/succession time/);
+    const s = await signSuccession(a, b, 1000);
+    expect(await verifySuccession({ ...s, at: Number.POSITIVE_INFINITY })).toBe(false);
+    expect(await verifySuccession({ ...s, at: 1000.5 })).toBe(false);
+    expect(await verifySuccession({ ...s, at: -1 })).toBe(false);
+  });
+
   it('walks a verified chain back from the current Ghost ID', async () => {
     const [a, b, c] = await Promise.all([identity(), identity(), identity()]);
     const ab = await signSuccession(a, b, 1);
