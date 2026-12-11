@@ -218,6 +218,10 @@ export class DocSync {
   }
 
   private async accept(ring: SyncRing, a: DocAnnouncement, from: PeerId): Promise<void> {
+    // A frame opened before its ring was removed (merges queue behind earlier ones in serve(), and
+    // opening a frame is awaited in exchange()/presence()) must not merge into the removed ring or
+    // resurrect its sibling set, which a later re-add of the ring would inherit stale.
+    if (!this.rings.has(ring.keys.keyId)) return;
     if (this.refused(from)) return;
     const id = from.toString();
     this.siblings.add(id);
