@@ -67,6 +67,10 @@ describe('public relay', () => {
   it('`check` refuses an address without a peer id and fails cleanly on a dead one', async () => {
     await expect(probePeer('/ip4/127.0.0.1/tcp/1/ws')).rejects.toThrow(/peer id/);
     await expect(probePeer('/ip4/127.0.0.1/tcp/1/ws/p2p/12D3KooWR3hZkfKBkVMG1gH5jJ4zdAhGoc63uEs2JfWzyuEe2hTQ', { timeoutMs: 3000 })).rejects.toThrow();
+    // An unusable --timeout is named as such, not AbortSignal's RangeError about "delay".
+    for (const timeoutMs of [Number.NaN, 0, -1, 1.5]) {
+      await expect(probePeer('/ip4/127.0.0.1/tcp/1/ws/p2p/12D3KooWR3hZkfKBkVMG1gH5jJ4zdAhGoc63uEs2JfWzyuEe2hTQ', { timeoutMs })).rejects.toThrow(/--timeout/);
+    }
   });
 
   it('`init --public <host>` writes the announce list and turns mDNS off', async () => {

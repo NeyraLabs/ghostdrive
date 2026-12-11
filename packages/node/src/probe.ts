@@ -44,9 +44,12 @@ export interface ProbeReport {
 }
 
 export async function probePeer(addr: string, opts: { timeoutMs?: number } = {}): Promise<ProbeReport> {
+  const timeoutMs = opts.timeoutMs ?? 15_000;
+  // `--timeout abc` (NaN), a fraction or a negative used to reach AbortSignal.timeout and die with its
+  // RangeError about "delay"; 0 aborted the dial at once. Name the option instead, before dialling.
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) throw new Error(`--timeout must be a whole number of milliseconds (got ${opts.timeoutMs})`);
   const ma = multiaddr(addr);
   if (!/\/p2p\/[A-Za-z0-9]+$/.test(addr)) throw new Error('the address must end in /p2p/<peer id> (print it with `ghostdrive addr` on the node)');
-  const timeoutMs = opts.timeoutMs ?? 15_000;
   const libp2p = await createLibp2p<{ identify: Identify; ping: Ping }>({
     addresses: { listen: [] },
     transports: [tcp(), webSockets()],
