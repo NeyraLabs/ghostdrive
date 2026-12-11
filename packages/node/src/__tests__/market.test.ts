@@ -26,6 +26,16 @@ describe('reliability', () => {
   });
 });
 
+describe('peerIdOf', () => {
+  it('reads the peer id with or without a trailing slash, and the target of a relay address', () => {
+    expect(peerIdOf('/ip4/203.0.113.5/tcp/4001/p2p/12D3KooWPeer')).toBe('12D3KooWPeer');
+    expect(peerIdOf('/ip4/203.0.113.5/tcp/4001/p2p/12D3KooWPeer/')).toBe('12D3KooWPeer');
+    expect(peerIdOf('/dns4/relay.example.com/tcp/443/wss/p2p/12D3KooWRelay/p2p-circuit/p2p/12D3KooWPeer')).toBe('12D3KooWPeer');
+    expect(peerIdOf('/ip4/203.0.113.5/tcp/4001')).toBeNull();
+    expect(peerIdOf('/ip4/203.0.113.5/tcp/4001/p2p/')).toBeNull();
+  });
+});
+
 describe('selectProviders', () => {
   it('prefers reliable, then cheaper, then better-staked providers', () => {
     const steady = listing({ pricePerGiBEpoch: 9n });
