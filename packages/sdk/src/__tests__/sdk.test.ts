@@ -198,6 +198,14 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('files.add reports the name the node stored under, not only the name it asked for', async () => {
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async () => new Response('{"cap":"c","cid":"i","size":2,"name":"a (kept by an agent).txt","renamed":true}')) as typeof fetch });
+    const kept = await fake.files.add('a.txt', 'hi');
+    expect(kept.name).toBe('a (kept by an agent).txt');
+    const plain = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async () => new Response('{"cap":"c","cid":"i","size":2}')) as typeof fetch });
+    expect((await plain.files.add('a.txt', 'hi')).name).toBe('a.txt');
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
