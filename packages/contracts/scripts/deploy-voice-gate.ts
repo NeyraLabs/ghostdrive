@@ -27,6 +27,10 @@ const testnet = chainId !== 1 && chainId !== 8453;
 const file = new URL(`../deployments/${process.env.DEPLOYMENT_NAME ?? chainId}.json`, import.meta.url);
 const record = local ? null : parse<DeploymentRecord>(readFileSync(file, 'utf8'));
 const contracts = (record?.contracts ?? {}) as Record<string, { address: `0x${string}` } | undefined>;
+if (!local && record!.chainId !== chainId) {
+  console.error(`connected to chain ${chainId}; the deployment record is for chain ${record!.chainId} — refusing to deploy a voice gate bound to another chain's token, board and governance`);
+  process.exit(2);
+}
 if (!local && !contracts.kernelBoard) { console.error('no kernelBoard in the deployment record: deploy the kernel board first'); process.exit(2); }
 
 let token: `0x${string}`; let board: `0x${string}`; let governance: `0x${string}`;
