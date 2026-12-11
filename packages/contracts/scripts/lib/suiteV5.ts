@@ -69,11 +69,13 @@ export async function deploySuiteV5(env: SuiteEnv & { artifacts: { readArtifact(
     });
     const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
     if (receipt.status !== 'success') throw new Error(`${key} deployment reverted`);
-    const deployed = await publicClient.getCode({ address });
-    if (!deployed || deployed === '0x') throw new Error(`${key}: no code at the mined address ${address}`);
-    if (create2Address(factory.address, effectiveSalt(factory.mode, me, chainId, salt), initCodeHash) !== address) throw new Error(`${key}: address does not reproduce`);
+    // Record before the getCode read-back: the receipt proves it landed at the mined address, and a
+    // lagging RPC answering 0x (or failing) must not leave it unrecorded, or a resume mines a second copy.
     record.contracts[key] = { name, address, args: a, tx: hash, block: receipt.blockNumber, gasUsed: receipt.gasUsed, salt, initCodeHash } as any;
     save(record);
+    const deployed = await publicClient.getCode({ address });
+    if (!deployed || deployed === '0x') throw new Error(`${key}: no code at the mined address ${address} (recorded; a re-run reuses it)`);
+    if (create2Address(factory.address, effectiveSalt(factory.mode, me, chainId, salt), initCodeHash) !== address) throw new Error(`${key}: address does not reproduce`);
     log(`  + ${key.padEnd(16)} ${address}  gas ${receipt.gasUsed}  mined ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     handles[key] = await viem.getContractAt(name, address);
     return handles[key];

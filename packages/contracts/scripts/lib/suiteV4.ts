@@ -58,10 +58,12 @@ export async function deploySuiteV4(env: SuiteEnv, cfg: SuiteConfigV4, record: D
     const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
     if (receipt.status !== 'success') throw new Error(`${key} deployment reverted`);
     const address = getAddress((c?.address ?? receipt.contractAddress) as Hex);
-    c = c ?? await viem.getContractAt(name, address);
+    // Record before the read-back: the receipt proves it landed, and a lagging RPC failing getContractAt
+    // must not leave it unrecorded, or a resume deploys a second copy at a new address.
     record.contracts[key] = { name, address, args: a, tx: hash, block: receipt.blockNumber, gasUsed: receipt.gasUsed };
     save(record);
     log(`  + ${key.padEnd(16)} ${address}  gas ${receipt.gasUsed}`);
+    c = c ?? await viem.getContractAt(name, address);
     handles[key] = c;
     return c;
   };
