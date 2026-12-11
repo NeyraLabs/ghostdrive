@@ -167,6 +167,32 @@ describe('Ghost Mesh', () => {
   }, 30_000);
 });
 
+describe('mesh start rollback', () => {
+  it('a failed second registration leaves nothing handled, so start can be retried', async () => {
+    const handled = new Set<string>();
+    const listeners = new Set<unknown>();
+    let failTunnel = true;
+    const libp2p = {
+      peerId: { toString: () => 'me' },
+      addEventListener: (_name: string, fn: unknown) => { listeners.add(fn); },
+      removeEventListener: (_name: string, fn: unknown) => { listeners.delete(fn); },
+      handle: async (protocol: string) => {
+        if (handled.has(protocol)) throw new Error(`already handled ${protocol}`);
+        if (protocol === TUNNEL_PROTOCOL && failTunnel) { failTunnel = false; throw new Error('tunnel boom'); }
+        handled.add(protocol);
+      },
+      unhandle: async (protocol: string) => { handled.delete(protocol); },
+    };
+    const mesh = new Mesh({ libp2p: libp2p as never, keys: undefined as never, identity: async () => null });
+    await expect(mesh.start()).rejects.toThrow('tunnel boom');
+    expect(handled.size).toBe(0);
+    expect(listeners.size).toBe(0);
+    await mesh.start(); // the retry is not blocked by the first attempt's registration
+    expect(handled).toEqual(new Set([MESH_AUTH_PROTOCOL, TUNNEL_PROTOCOL]));
+    await mesh.stop();
+  });
+});
+
 describe('a vault moved to new words', () => {
   it('puts the devices on the new words in the mesh and leaves the old words outside', async () => {
     const oldRoot = new Uint8Array(randomBytes(32));

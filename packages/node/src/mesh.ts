@@ -86,8 +86,17 @@ export class Mesh {
 
   async start(): Promise<void> {
     this.o.libp2p.addEventListener('connection:close', this.onClose);
-    await this.o.libp2p.handle(MESH_AUTH_PROTOCOL, (stream, connection) => { void this.answer(stream, connection); }, { maxInboundStreams: 8, runOnLimitedConnection: true });
-    await this.o.libp2p.handle(TUNNEL_PROTOCOL, (stream, connection) => { void this.serveTunnel(stream, connection); }, { maxInboundStreams: 64, runOnLimitedConnection: true });
+    try {
+      await this.o.libp2p.handle(MESH_AUTH_PROTOCOL, (stream, connection) => { void this.answer(stream, connection); }, { maxInboundStreams: 8, runOnLimitedConnection: true });
+      await this.o.libp2p.handle(TUNNEL_PROTOCOL, (stream, connection) => { void this.serveTunnel(stream, connection); }, { maxInboundStreams: 64, runOnLimitedConnection: true });
+    } catch (err) {
+      // A half-started mesh would answer proofs but serve no tunnels, and a retry would
+      // trip over the first registration; roll both back so start() can be tried again.
+      this.o.libp2p.removeEventListener('connection:close', this.onClose);
+      await this.o.libp2p.unhandle(MESH_AUTH_PROTOCOL).catch(() => undefined);
+      await this.o.libp2p.unhandle(TUNNEL_PROTOCOL).catch(() => undefined);
+      throw err;
+    }
   }
 
   async stop(): Promise<void> {
