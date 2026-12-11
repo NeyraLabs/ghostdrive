@@ -44,6 +44,12 @@ export interface SuiteConfig {
   hash: `0x${string}`;
 }
 
+/** A typo'd or invented key is refused by name instead of silently ignored: the hash would not reflect it either. */
+const refuseUnknownKeys = (where: string, obj: unknown, known: readonly string[]): void => {
+  if (!obj || typeof obj !== 'object') return;
+  for (const k of Object.keys(obj)) if (k !== '$comment' && !known.includes(k)) throw new Error(`${where}: unknown config key "${k}"`);
+};
+
 const dir = new URL('../../config/', import.meta.url);
 const readJson = (name: string): unknown => JSON.parse(readFileSync(new URL(name, dir), 'utf8'));
 
@@ -111,6 +117,17 @@ export function loadSuiteConfig(overrides: {
 } = {}): SuiteConfig {
   const economy = overrides.economy ?? (readJson('economy.json') as EconomyFile);
   const net = overrides.testnet ?? (readJson('testnet.json') as TestnetFile);
+  refuseUnknownKeys('economy', economy, ['active', 'supplyDrive', 'profiles', 'utilitySplitBps']);
+  for (const p of Object.values(economy.profiles ?? {})) refuseUnknownKeys('economy profile', p, ['source', 'vaults']);
+  refuseUnknownKeys('economy utilitySplitBps', economy.utilitySplitBps, ['storage', 'compute', 'retrieval']);
+  refuseUnknownKeys('testnet', net, ['chainId', 'network', 'roles', 'earlyContributors', 'timing', 'timings', 'governance', 'treasury', 'market', 'registry']);
+  refuseUnknownKeys('roles', net.roles, ['guardian', 'communityPublisher', 'evaluators', 'threshold', 'expectedDeployer']);
+  for (const r of net.earlyContributors ?? []) refuseUnknownKeys('early contributor', r, ['beneficiary', 'parts']);
+  for (const t of Object.values(net.timings ?? {})) refuseUnknownKeys('timing', t, ['miningChallengeWindow', 'waveLength', 'waveChallengeWindow', 'devCliff', 'devDuration', 'treasuryPeriod', 'ecCliff', 'ecDuration', 'votingDelay', 'votingPeriod', 'timelockDelay', 'highRiskExtraDelay', 'unbondingSeconds']);
+  refuseUnknownKeys('governance', net.governance, ['proposalThresholdDrive', 'quorumBps']);
+  refuseUnknownKeys('treasury', net.treasury, ['periodCapBps']);
+  refuseUnknownKeys('market', net.market, ['token', 'minStake', 'slashBps', 'drandBlockSeconds']);
+  if (net.registry) refuseUnknownKeys('registry', net.registry, ['publishers', 'publisherThreshold', 'fixture']);
   const profile = overrides.profile ?? process.env.ECONOMY_PROFILE ?? economy.active;
   const timingProfile = overrides.timing ?? process.env.TIMING_PROFILE ?? net.timing;
   const t = net.timings[timingProfile];
