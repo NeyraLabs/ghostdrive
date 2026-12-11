@@ -215,22 +215,26 @@ export class Ghostdrive {
    */
   async recall(query: string, opts: { k?: number; minScore?: number } = {}): Promise<RecallResult> {
     if (!query.trim()) throw new GhostdriveError('a query is required');
-    const k = Math.min(50, Math.max(1, opts.k ?? 8));
+    // A NaN k/minScore (e.g. Number(someInput)) must not slip through: Math.min/max propagate NaN, JSON would send
+    // it as null, keyword slice(0, NaN) returns nothing, and `score < NaN` is false for every file, so even
+    // zero-score memories would be recalled. Fall back to the defaults; clamp the rest as k already was.
+    const k = opts.k === undefined || Number.isNaN(opts.k) ? 8 : Math.min(50, Math.max(1, Math.floor(opts.k)));
+    const minScore = opts.minScore === undefined || Number.isNaN(opts.minScore) ? undefined : Math.min(1, Math.max(0, opts.minScore));
     try {
       const r = await this.json<{ hits: { score: number; kind: string; ref: string; title: string; text: string; updated?: number; group?: { id: string; name: string } }[] }>(
-        'POST', '/v1/search', { query, k, ...(opts.minScore !== undefined ? { minScore: opts.minScore } : {}) },
+        'POST', '/v1/search', { query, k, ...(minScore !== undefined ? { minScore } : {}) },
       );
       return { query, source: 'semantic', hits: r.hits.map((h) => ({ score: h.score, kind: h.kind, ref: h.ref, title: h.title, text: h.text, ...(h.updated !== undefined ? { updated: h.updated } : {}), ...(h.group ? { group: h.group } : {}) })) };
     } catch (err) {
       if (!(err instanceof GhostdriveError) || err.status !== 503) throw err;
     }
     const recent = (await this.files.list({ query: MEMORY_DIR, limit: KEYWORD_SCAN_LIMIT })).filter((f) => f.name.startsWith(MEMORY_DIR));
-    const minScore = opts.minScore ?? 0.34;
+    const threshold = minScore ?? 0.34;
     const scored: Recalled[] = [];
     for (const f of recent) {
       const text = await this.files.readText(f.cap);
       const score = keywordScore(query, text);
-      if (score < minScore) continue;
+      if (score < threshold) continue;
       const title = /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? f.name;
       scored.push({ score, kind: 'memory', ref: f.cap, title, text: text.replace(/^#.*\n(tags:.*\n)?\n?/, '').trim(), updated: f.created });
     }

@@ -59,6 +59,18 @@ describe('@ghostdrive/sdk', () => {
     expect(none.hits).toEqual([]);
   });
 
+  it('recall treats a NaN k or minScore as the default, not as match-nothing or match-everything', async () => {
+    const r = await gd.recall('when does the lease end', { k: Number.NaN, minScore: Number.NaN });
+    expect(r.hits[0]?.title).toBe('Lease notes');
+    const none = await gd.recall('quantum chromodynamics lecture', { minScore: Number.NaN });
+    expect(none.hits).toEqual([]);
+    // the semantic path must not send NaN/Infinity either: JSON would turn them into null
+    const sent: unknown[] = [];
+    const semantic = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async (_i: RequestInfo | URL, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body))); return new Response('{"hits":[]}', { headers: { 'content-type': 'application/json' } }); }) as typeof fetch });
+    await semantic.recall('lease', { k: Number.NaN, minScore: Number.POSITIVE_INFINITY });
+    expect(sent).toEqual([{ query: 'lease', k: 8, minScore: 1 }]);
+  });
+
   it('lists files newest first with a name filter, and stores bytes under any name', async () => {
     const bytes = new Uint8Array([0, 1, 2, 3, 255, 0, 7]);
     const added = await gd.files.add('bin/blob.bin', bytes);
