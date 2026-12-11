@@ -122,4 +122,19 @@ describe('moveVault', () => {
     expect(await previousGhostIds((await docs(next).get<MoveDoc>(MOVE_DOC)).history, c.ghostId)).toEqual([b.ghostId, a.ghostId]);
     expect(Object.keys(await docs(next).get<Notes>('notes:v1')).sort()).toEqual(['a', 'b']);
   });
+
+  it('re-signs instead of committing a stored succession that does not verify', async () => {
+    const { kv, from, to, docs, oldDocs } = await setup();
+    const [oldId, newId] = await Promise.all([from.identity(), to.identity()]);
+    const forged = { v: 1 as const, from: oldId.ghostId, to: newId.ghostId, at: 123, fromSig: 'aaaa', toSig: 'aaaa' };
+    await docs(to).change<MoveDoc>(MOVE_DOC, (d) => {
+      d.state = 'copying'; d.fromKeyId = from.keyId; d.history = [forged];
+    });
+    const report = await moveVault({ from, to, kv, docs: { from: oldDocs, to: docs(to), ids: IDS } });
+    expect(report.succession).not.toEqual(forged);
+    expect(await verifySuccession(report.succession)).toBe(true);
+    const target = await docs(to).get<MoveDoc>(MOVE_DOC);
+    expect(target.history).toEqual([report.succession]);
+    expect((await docs(from).get<MoveDoc>(MOVE_DOC)).movedTo?.succession).toEqual(report.succession);
+  });
 });
