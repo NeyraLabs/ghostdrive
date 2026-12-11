@@ -221,7 +221,9 @@ export class BlockExchange {
     const out = new Map<string, Uint8Array>();
     if (cids.length === 0 || options.signal?.aborted) return out;
     const key = peer.toString();
-    const order = shuffled(cids);
+    // A file can hold the same block many times over: ask for each CID once, or the peer sends the same
+    // bytes again for every repeat in the want-list and onBlock reports it again each time.
+    const order = shuffled([...new Set(cids)]);
     if (!this.legacy.has(key)) {
       const got = await this.wantList(peer, order.slice(0, MAX_WANT), timeoutMs, options);
       if (got !== 'unsupported') {
