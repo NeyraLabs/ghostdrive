@@ -141,6 +141,19 @@ describe('node API as a model host', () => {
     const broken = await fetch(`${apiUrl}/v1/cat`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ cap: capString }) });
     expect(broken.status).not.toBe(200);
   });
+
+  it('serves a file whose manifest mime is not a plain media type as opaque bytes, not a broken header', async () => {
+    const data = new TextEncoder().encode('hello');
+    const evil = await node.drive.putFile(data, { name: 'x.txt', mime: 'text/plain\r\nx-evil: 1' });
+    const res = await fetch(`${apiUrl}/v1/cat`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ cap: evil.capString }) });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/octet-stream');
+    expect(res.headers.get('x-evil')).toBeNull();
+    expect(await res.text()).toBe('hello');
+    const typed = await node.drive.putFile(data, { name: 'y.txt', mime: 'text/plain; charset=utf-8' });
+    const ok = await fetch(`${apiUrl}/v1/cat`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ cap: typed.capString }) });
+    expect(ok.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+  });
 });
 
 describe('node API as a tool server for an agent on this machine', () => {
