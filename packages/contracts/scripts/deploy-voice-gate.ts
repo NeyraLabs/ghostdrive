@@ -21,6 +21,7 @@ if (!deployer) { console.error('no deployer account: set BASE_DEPLOYER_KEY'); pr
 const publicClient = await viem.getPublicClient();
 const chainId = await publicClient.getChainId();
 const local = process.env.DEPLOY_LOCAL === '1';
+if (local && chainId !== 31337) { console.error(`DEPLOY_LOCAL is a rehearsal on the local Hardhat chain (31337), not chain ${chainId}; refusing to deploy a mock token, board and voice stake there`); process.exit(2); }
 const testnet = chainId !== 1 && chainId !== 8453;
 
 // DEPLOYMENT_NAME=84532-v3 deploys next to that suite (its token, timelock, guardian) and records it there.
