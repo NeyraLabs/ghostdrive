@@ -141,7 +141,7 @@ contract RepairVault is ReentrancyGuard {
     /// @notice Renewing a pin renews its repairs.
     function extend(bytes32 id, uint64 expiresAt) external {
         Budget storage b = _owned(id);
-        if (b.exited || expiresAt <= b.expiresAt) revert BadParams();
+        if (b.exited || expiresAt <= b.expiresAt || expiresAt <= block.timestamp) revert BadParams();
         b.expiresAt = expiresAt;
         emit Extended(id, expiresAt);
     }
