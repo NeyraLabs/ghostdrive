@@ -121,8 +121,12 @@ export class ProbeBudget {
   constructor(private readonly maxBytes = PROBE_DAILY_BYTES, private readonly maxCount = PROBE_DAILY_COUNT) {}
 
   private roll(now: number): void {
+    // Only a later day resets the budget. A clock set back (or an unusable reading) must not hand
+    // the day's probes back: rolling on any change let each flip of the clock across midnight
+    // refill the count and byte caps, and a NaN reading reset them on every call.
+    if (!Number.isFinite(now)) return;
     const d = probeDay(now);
-    if (d !== this.day) { this.day = d; this.bytes = 0; this.count = 0; }
+    if (d > this.day) { this.day = d; this.bytes = 0; this.count = 0; }
   }
 
   /** Why a probe of `blocks` blocks cannot go now, or null. */
