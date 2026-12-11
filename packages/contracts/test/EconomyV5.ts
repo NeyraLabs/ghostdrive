@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { loadSuiteConfig, SUPPLY, type TestnetFile } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
@@ -43,5 +44,26 @@ describe('suite v5 on the deploy script', () => {
     assert.equal(await s.token.read.balanceOf([addr(bob)]), parseEther('36.9'));
     await assert.rejects(s.faucet.write.drip(as(bob)), /TooSoon/);
     assert.equal(await s.token.read.balanceOf([s.faucet.address]), parseEther('3690000') - parseEther('36.9'));
+  });
+});
+
+describe('suite config cliffs', () => {
+  it('refuses a cliff past its duration instead of reverting mid-deploy', () => {
+    const net = JSON.parse(readFileSync(new URL('../config/testnet.json', import.meta.url), 'utf8')) as TestnetFile;
+    // ReserveVault (devInfra) reverts BadParams when the cliff is past the duration, and
+    // ContributorVesting refuses a cliff past its duration; both deploy well into the suite.
+    for (const mutate of [
+      (timing: TestnetFile['timings'][string]) => { timing.devCliff = timing.devDuration + 1; },
+      (timing: TestnetFile['timings'][string]) => { timing.ecCliff = timing.ecDuration + 1; },
+    ]) {
+      const testnet = structuredClone(net);
+      mutate(testnet.timings[testnet.timing]!);
+      assert.throws(() => loadSuiteConfig({ testnet }), /is past (dev|ec)Duration/);
+    }
+    assert.ok(loadSuiteConfig({ testnet: structuredClone(net) }).hash);
+    // A zero dev duration is ReserveVault's "no vesting": the whole allocation lands at the cliff.
+    const noVesting = structuredClone(net);
+    noVesting.timings[noVesting.timing]!.devDuration = 0;
+    assert.ok(loadSuiteConfig({ testnet: noVesting }).hash);
   });
 });

@@ -115,6 +115,11 @@ export function loadSuiteConfig(overrides: {
   const timingProfile = overrides.timing ?? process.env.TIMING_PROFILE ?? net.timing;
   const t = net.timings[timingProfile];
   if (!t) throw new Error(`no timing profile "${timingProfile}"`);
+  // ReserveVault refuses a dev cliff past its duration (BadParams) and ContributorVesting a cliff past its
+  // duration; both deploy well into the suite, so refuse the timing here. A zero dev duration is ReserveVault's
+  // "no vesting" (the whole allocation at the cliff), so only a positive duration bounds the dev cliff.
+  if (t.devDuration !== 0 && t.devCliff > t.devDuration) throw new Error(`timing ${timingProfile}: devCliff ${t.devCliff} is past devDuration ${t.devDuration}`);
+  if (t.ecCliff > t.ecDuration) throw new Error(`timing ${timingProfile}: ecCliff ${t.ecCliff} is past ecDuration ${t.ecDuration}`);
   const amounts = vaultAmounts(economy, profile);
   const split = economy.utilitySplitBps;
   if (split.storage + split.compute + split.retrieval !== 10_000) throw new Error('utility split must sum to 10,000 bps');
