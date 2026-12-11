@@ -92,7 +92,9 @@ contract CommunityWaves {
         if (address(token_) == address(0) || admin_ == address(0) || publisher_ == address(0) || guardian_ == address(0)) {
             revert ZeroAddress();
         }
-        if (reserve_ == 0 || waveLength_ == 0 || reserve_ > type(uint128).max) revert BadParams();
+        // A zero challenge window makes every wave claimable the moment it is published and the
+        // guardian's veto unreachable (it needs block.timestamp < claimableAt).
+        if (reserve_ == 0 || waveLength_ == 0 || challengeWindow_ == 0 || reserve_ > type(uint128).max) revert BadParams();
         token = token_;
         reserve = reserve_;
         waveCap = (reserve_ * WAVE_CAP_BPS) / 10_000;
