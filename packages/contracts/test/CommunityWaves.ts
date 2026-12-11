@@ -13,6 +13,15 @@ async function waves() {
   ]);
 }
 
+describe('CommunityWaves challenge window', () => {
+  it('refuses a zero challenge window, which would make the guardian veto unreachable', async () => {
+    const token = await viem.deployContract('MockToken');
+    await assert.rejects(viem.deployContract('CommunityWaves', [
+      token.address, 1_000_000n, 0n, 86_400n, 0n, admin!.account.address, publisher!.account.address, guardian!.account.address,
+    ]), /BadParams/);
+  });
+});
+
 describe('CommunityWaves admin handover', () => {
   it('is two-step: nothing changes until the named admin accepts', async () => {
     const w = await waves();
