@@ -100,11 +100,17 @@ export interface ProbePlan {
 
 /** Picks a shard at random and a run of its blocks from a random offset; null when nothing is placed. */
 export function planProbe(targets: readonly ProbeTarget[], rand: () => number): ProbePlan | null {
-  const pool = targets.filter((t) => t.provider && t.endpoint);
+  // Only shards that actually hold blocks can be probed: picking an empty one first used to give up (null)
+  // even when another placed shard was right there.
+  const pool: { target: ProbeTarget; blocks: string[] }[] = [];
+  for (const target of targets) {
+    if (!target.provider || !target.endpoint) continue;
+    let blocks: string[];
+    try { blocks = target.cids ? [...target.cids] : shardBlocks(target.layout, target.index); } catch { continue; }
+    if (blocks.length) pool.push({ target, blocks });
+  }
   if (!pool.length) return null;
-  const target = pool[Math.floor(rand() * pool.length)]!;
-  const blocks = target.cids ? [...target.cids] : shardBlocks(target.layout, target.index);
-  if (!blocks.length) return null;
+  const { target, blocks } = pool[Math.floor(rand() * pool.length)]!;
   const run = 1 + Math.floor(rand() * Math.min(PROBE_MAX_RUN, blocks.length));
   const start = Math.floor(rand() * (blocks.length - run + 1));
   return { target, cids: blocks.slice(start, start + run) };
