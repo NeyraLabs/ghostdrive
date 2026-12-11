@@ -221,16 +221,19 @@ export class NetworkBlockstore implements Blockstore {
   async reprovideAll(): Promise<number> {
     let n = 0;
     for await (const cid of this.local.keys()) {
-      this.announce(cid, false);
-      n += 1;
+      if (this.announce(cid, false)) n += 1;
     }
     return n;
   }
 
-  private announce(cid: string, fresh: boolean): void {
-    if (!this.provideBlocks) return;
-    void this.node.contentRouting.provide(CID.parse(cid), { signal: AbortSignal.timeout(30_000) })
-      .then(() => { try { this.onAnnounced?.(cid, fresh); } catch { /* a listener never breaks announcing */ } }, () => undefined);
+  /** Announces one block; false when announcing is off or `cid` is not a CID at all (a stray key in the local store). */
+  private announce(cid: string, fresh: boolean): boolean {
+    if (!this.provideBlocks) return false;
+    try {
+      void this.node.contentRouting.provide(CID.parse(cid), { signal: AbortSignal.timeout(30_000) })
+        .then(() => { try { this.onAnnounced?.(cid, fresh); } catch { /* a listener never breaks announcing */ } }, () => undefined);
+    } catch { return false; } // announcing is best-effort: it must not stop a re-announce pass, or wedge a settle
+    return true;
   }
 
   private flushQueued = false;
