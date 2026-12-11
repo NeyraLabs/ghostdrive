@@ -1444,8 +1444,8 @@ meshCmd.command('join <addr>').description('prove to one of your devices (multia
 meshCmd.command('allow <name> <port>').description('let your other devices open a tunnel to 127.0.0.1:<port> on this machine (e.g. ollama 11434)')
   .action(async (name: string, port: string) => {
     if (!/^[a-z][a-z0-9-]{0,31}$/.test(name)) throw new Error('a service name is lower-case letters, digits and dashes');
-    const p = Number(port);
-    if (!Number.isInteger(p) || p < 1 || p > 65535) throw new Error('port must be 1–65535');
+    const { meshServicePort } = await import('./mesh.js');
+    const p = meshServicePort(port);
     const repo = await openRepo(repoPath());
     await setConfig(repo.path, { meshServices: { ...repo.config.meshServices, [name]: p } });
     print(`${name} on 127.0.0.1:${p} is open to your own devices over the mesh (and nobody else); restart the daemon to apply`);
