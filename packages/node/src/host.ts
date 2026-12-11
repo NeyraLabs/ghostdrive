@@ -212,49 +212,65 @@ export class GhostNode {
       },
     });
 
-    subnets.attach(libp2p);
-    // Bootstrap peers stay connected under connection pressure, so a flood of attacker peers cannot eclipse us.
-    if (opts.bootstrap && opts.bootstrap.length > 0) await keepAlive(libp2p, opts.bootstrap);
-    // and if libp2p's own redials run out (the relay was down for a while), dial them again every minute
-    const stopRedial = opts.bootstrap && opts.bootstrap.length > 0 ? redialBootstrap(libp2p, opts.bootstrap) : undefined;
-    const local = new VerifyingBlockstore(opts.blocks);
-    const exchange = new BlockExchange(libp2p, local);
-    await exchange.start();
-    // Presence for the devices that connect here: opaque keys, sealed blobs, minutes of memory (swarm rendezvous.ts).
-    const rendezvous = new RendezvousServer(libp2p);
-    await rendezvous.start();
-    const network = new NetworkBlockstore(libp2p, local, exchange, {
-      provide: opts.provide ?? true, ...(opts.fetchTimeoutMs !== undefined ? { timeoutMs: opts.fetchTimeoutMs } : {}),
-    });
-    const replicas = new ReplicaBlockstore(network);
-    const reader = new ErasureBlockstore(replicas);
-    const keys = await KeyRing.fromRootMaterial(opts.vaultRoot);
-    const drive = new Drive(reader, keys);
-    const index = opts.indexDir ? new VaultIndex(new FsVaultKV(opts.indexDir), keys) : undefined;
-    const identity = await keys.identity();
-    const mailbox = await keys.mailbox();
-    const mailDir = opts.mailDir ?? (opts.indexDir ? join(opts.indexDir, '..', 'mail') : join(tmpdir(), `ghostdrive-mail-${libp2p.peerId.toString().slice(-8)}`));
-    const inbox = new Inbox(join(mailDir, 'inbox'), opts.inboxLimits ?? {});
-    let node: GhostNode | undefined;
-    const messenger = new Messenger(libp2p, {
-      ghostId: identity.ghostId,
-      sign: (m) => identity.sign(m),
-      identityRecord: () => node!.identityRecord(),
-      // a hook sees each envelope too; the inbox keeps it for the person's app either way
-      onMessage: (env, from) => { void node?.onEnvelope?.(env, from.toString()); return inbox.put(env, from.toString()); },
-    });
-    const outbox = new Outbox(join(mailDir, 'outbox'), messenger);
-    node = new GhostNode(libp2p, local, exchange, network, reader, keys, drive, index, identity, mailbox, messenger, inbox, outbox, opts.alias, replicas);
-    node.rendezvous = rendezvous;
-    for (const h of hostStartsRegistered()) {
-      const stop = await h.run({ node, options: opts });
-      if (stop) node.hostStops.push(stop);
+    // Everything after createLibp2p can fail (a bootstrap tag, a protocol handler, the vault keys, a host
+    // start hook, the messenger): the caller then never gets a handle, so a libp2p left running would keep
+    // its listeners, DHT and timers alive unseen and hold the listen port against a retry. Undo, in reverse
+    // order, whatever had already started, then rethrow the original failure.
+    const undo: DaemonStop[] = [async () => { await libp2p.stop(); }];
+    try {
+      subnets.attach(libp2p);
+      // Bootstrap peers stay connected under connection pressure, so a flood of attacker peers cannot eclipse us.
+      if (opts.bootstrap && opts.bootstrap.length > 0) await keepAlive(libp2p, opts.bootstrap);
+      // and if libp2p's own redials run out (the relay was down for a while), dial them again every minute
+      const stopRedial = opts.bootstrap && opts.bootstrap.length > 0 ? redialBootstrap(libp2p, opts.bootstrap) : undefined;
+      if (stopRedial) undo.push(stopRedial);
+      const local = new VerifyingBlockstore(opts.blocks);
+      const exchange = new BlockExchange(libp2p, local);
+      undo.push(async () => { await exchange.stop(); });
+      await exchange.start();
+      // Presence for the devices that connect here: opaque keys, sealed blobs, minutes of memory (swarm rendezvous.ts).
+      const rendezvous = new RendezvousServer(libp2p);
+      undo.push(async () => { await rendezvous.stop(); });
+      await rendezvous.start();
+      const network = new NetworkBlockstore(libp2p, local, exchange, {
+        provide: opts.provide ?? true, ...(opts.fetchTimeoutMs !== undefined ? { timeoutMs: opts.fetchTimeoutMs } : {}),
+      });
+      const replicas = new ReplicaBlockstore(network);
+      const reader = new ErasureBlockstore(replicas);
+      const keys = await KeyRing.fromRootMaterial(opts.vaultRoot);
+      const drive = new Drive(reader, keys);
+      const index = opts.indexDir ? new VaultIndex(new FsVaultKV(opts.indexDir), keys) : undefined;
+      const identity = await keys.identity();
+      const mailbox = await keys.mailbox();
+      const mailDir = opts.mailDir ?? (opts.indexDir ? join(opts.indexDir, '..', 'mail') : join(tmpdir(), `ghostdrive-mail-${libp2p.peerId.toString().slice(-8)}`));
+      const inbox = new Inbox(join(mailDir, 'inbox'), opts.inboxLimits ?? {});
+      let node: GhostNode | undefined;
+      const messenger = new Messenger(libp2p, {
+        ghostId: identity.ghostId,
+        sign: (m) => identity.sign(m),
+        identityRecord: () => node!.identityRecord(),
+        // a hook sees each envelope too; the inbox keeps it for the person's app either way
+        onMessage: (env, from) => { void node?.onEnvelope?.(env, from.toString()); return inbox.put(env, from.toString()); },
+      });
+      const outbox = new Outbox(join(mailDir, 'outbox'), messenger);
+      node = new GhostNode(libp2p, local, exchange, network, reader, keys, drive, index, identity, mailbox, messenger, inbox, outbox, opts.alias, replicas);
+      node.rendezvous = rendezvous;
+      for (const h of hostStartsRegistered()) {
+        const stop = await h.run({ node, options: opts });
+        if (stop) { node.hostStops.push(stop); undo.push(stop); }
+      }
+      node.stopReservationRelease = releaseOnDisconnect(libp2p, releaseGraceMs);
+      undo.push(node.stopReservationRelease);
+      node.stopRedial = stopRedial;
+      undo.push(async () => { await messenger.stop(); });
+      await messenger.start();
+      undo.push(() => { outbox.stop(); });
+      outbox.start();
+      return node;
+    } catch (err) {
+      for (const stop of undo.reverse()) await (async () => stop())().catch(() => undefined);
+      throw err;
     }
-    node.stopReservationRelease = releaseOnDisconnect(libp2p, releaseGraceMs);
-    node.stopRedial = stopRedial;
-    await messenger.start();
-    outbox.start();
-    return node;
   }
 
   static async fromRepo(repo: Repo, overrides: { listen?: readonly string[] } = {}): Promise<GhostNode> {
