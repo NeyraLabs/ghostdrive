@@ -45,6 +45,20 @@ describe('new deals and gas', () => {
     expect(gasRefusal(ample, price, [hot], hot, 72)).toBeNull();
   });
 
+  it('an unusable minimum falls back to 72 h, instead of hiding low gas and refusing every deal', async () => {
+    const price = 6_000_000n;
+    const ample = proofGas(32) * price * 1_000n;
+    expect(gasRefusal(ample, price, [hot], hot, Number.NaN)).toBeNull();
+    expect(gasRefusal(proofGas(32) * price, price, [hot], hot, -5)).toMatch(/below 72 h/);
+    const watch = new GasWatch({
+      publicClient: { getBalance: async () => proofGas(32) * price * 5n, getGasPrice: async () => price } as never,
+      wallet: '0x00000000000000000000000000000000000000a1', commitments: () => [hot], minHours: Number.NaN,
+    });
+    const status = await watch.check();
+    expect(status.minHours).toBe(72);
+    expect(status.low).toBe(true);
+  });
+
   it('the watch reports low gas once, refuses offers from its last check and tops up from the funder', async () => {
     let balance = proofGas(32) * 6_000_000n * 5n; // 5 h for one hot deal
     const sent: bigint[] = [];
