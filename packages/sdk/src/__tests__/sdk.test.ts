@@ -198,6 +198,15 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('identity refuses a malformed success response instead of returning undefined ids', async () => {
+    const bodies = ['{}', 'null', '{"ghostId":123,"boxKey":"box"}', '{"ghostId":"ghost","boxKey":"box"}'];
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => new Response(bodies.shift())) as typeof fetch });
+    await expect(remote.identity()).rejects.toThrow(/malformed identity/);
+    await expect(remote.identity()).rejects.toBeInstanceOf(GhostdriveError);
+    await expect(remote.identity()).rejects.toThrow(/malformed identity/);
+    await expect(remote.identity()).resolves.toEqual({ ghostId: 'ghost', boxKey: 'box' });
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
