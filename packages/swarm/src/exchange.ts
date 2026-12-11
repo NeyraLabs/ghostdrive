@@ -231,10 +231,14 @@ export class BlockExchange {
       }
       this.legacy.add(key);
     }
-    await Promise.all(order.map(async (cid) => {
-      const block = await this.fetchOne(peer, cid, timeoutMs, options);
-      if (block) out.set(cid, block);
-    }));
+    // One stream per block on the legacy protocol, so the same MAX_WANT bound applies in
+    // batches: asking for more than a want-list holds must not open a stream per CID at once.
+    for (let i = 0; i < order.length; i += MAX_WANT) {
+      await Promise.all(order.slice(i, i + MAX_WANT).map(async (cid) => {
+        const block = await this.fetchOne(peer, cid, timeoutMs, options);
+        if (block) out.set(cid, block);
+      }));
+    }
     return out;
   }
 
