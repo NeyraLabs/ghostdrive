@@ -204,7 +204,16 @@ export class FsVaultKV implements VaultKV {
   constructor(private readonly dir: string) {}
   private file(key: string): string { return join(this.dir, `${Buffer.from(key).toString('base64url')}.json`); }
   async get(key: string) {
-    try { return JSON.parse(await readFile(this.file(key), 'utf8')) as { keyId: string; sealed: string }; } catch { return undefined; }
+    let raw: string;
+    try {
+      raw = await readFile(this.file(key), 'utf8');
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      // A read failure is not a missing entry: answering undefined would let the caller seal a
+      // fresh record over the one it could not read (the other VaultKV stores propagate errors).
+      throw err;
+    }
+    try { return JSON.parse(raw) as { keyId: string; sealed: string }; } catch { return undefined; }
   }
   async put(key: string, value: { keyId: string; sealed: string }): Promise<void> {
     await mkdir(this.dir, { recursive: true });
