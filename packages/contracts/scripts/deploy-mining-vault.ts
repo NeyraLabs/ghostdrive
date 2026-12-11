@@ -25,13 +25,14 @@ const chainId = await publicClient.getChainId();
 const need = (k: string): string => { const v = process.env[k]; if (!v) { console.error(`set ${k}`); process.exit(2); } return v; };
 const token = (process.env.MINING_TOKEN ?? (chainId === 8453 ? DRIVE_ON_BASE : need('MINING_TOKEN'))) as `0x${string}`;
 const reserve = BigInt(need('MINING_RESERVE_DRIVE')) * WEI;
-const start = BigInt(Math.floor(Date.parse(need('MINING_START')) / 1000));
+const startMs = Date.parse(need('MINING_START'));
+if (Number.isNaN(startMs)) { console.error('MINING_START is not a date'); process.exit(2); }
+const start = BigInt(Math.floor(startMs / 1000));
 const admin = need('MINING_ADMIN') as `0x${string}`; // the DAO timelock; set at construction, before funding
 const guardian = need('MINING_GUARDIAN') as `0x${string}`;
 const evaluators = need('MINING_EVALUATORS').split(',').map((s) => s.trim() as `0x${string}`);
 const threshold = BigInt(process.env.MINING_THRESHOLD ?? '2');
 const window = BigInt(process.env.MINING_CHALLENGE_DAYS ?? '7') * 86_400n;
-if (Number.isNaN(Number(start))) { console.error('MINING_START is not a date'); process.exit(2); }
 
 const kind = need('MINING_VAULT');
 if (kind !== 'knowledge' && kind !== 'utility') { console.error('MINING_VAULT is knowledge or utility'); process.exit(2); }
