@@ -1453,6 +1453,12 @@ meshCmd.command('allow <name> <port>').description('let your other devices open 
 
 meshCmd.command('deny <name>').description('close a service to the mesh').action(async (name: string) => {
   const repo = await openRepo(repoPath());
+  // A mistyped name ("Ollama" for "ollama", or a name never opened) used to delete nothing and still report
+  // the service closed, while it stayed open to the mesh. Refuse a name that is not open, and say what is.
+  if (!Object.hasOwn(repo.config.meshServices, name)) {
+    const open = Object.keys(repo.config.meshServices);
+    throw new Error(`no mesh service "${name}" is open${open.length ? ` (open: ${open.join(', ')})` : ''}; nothing was closed`);
+  }
   const next = { ...repo.config.meshServices };
   delete next[name];
   await setConfig(repo.path, { meshServices: next });
