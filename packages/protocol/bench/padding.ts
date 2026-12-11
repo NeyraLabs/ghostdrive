@@ -53,7 +53,7 @@ async function main(): Promise<void> {
       const sealed = await k.sealDoc('notes:v1', inlineChange, { pad: false });
       return { docId: `doc${j}:v1`, heads: [`h${i}${j}`.padEnd(64, 'a')], changes: Array.from({ length: 1 + (i % 4) }, (_, c) => `bafkrei${c}`.padEnd(59, 'q')), inline: { [`bafkrei${i}`.padEnd(59, 'z')]: base64urlEncode(sealed) } };
     }));
-    const value = { v: 1, docs, pad: 1 };
+    const value = { v: 1, docs, peer: '12D3KooWBenchPeerxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', pad: 1 }; // current announcements seal the sender's peer id in (docSync.ts)
     frameRow.plain.push((await k.sealSync(value)).length);
     frameRow.padded.push((await k.sealSync(value, { pad: true, max: 256 * 1024 })).length);
   }
