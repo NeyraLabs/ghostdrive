@@ -19,14 +19,45 @@ import { hostKeyOf } from '@ghostdrive/swarm';
 
 const HEADER = 'cf-connecting-ip';
 
+/** The eight groups of an IPv6 address in any spelling (compressed, expanded, dotted tail), or null when malformed. */
+function expandIp6(addr: string): number[] | null {
+  let a = addr.toLowerCase();
+  const dotted = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(a);
+  if (dotted) {
+    const o = dotted.slice(2).map(Number);
+    if (o.some((x) => x > 255)) return null;
+    a = `${dotted[1]}${((o[0]! << 8) | o[1]!).toString(16)}:${((o[2]! << 8) | o[3]!).toString(16)}`;
+  }
+  const halves = a.split('::');
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0 || (halves.length === 1 && missing !== 0)) return null;
+  const parts = [...head, ...Array<string>(missing).fill('0'), ...tail];
+  if (!parts.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null;
+  return parts.map((g) => parseInt(g, 16));
+}
+
+/** The IPv4 address an IPv4-mapped IPv6 address names (::ffff:a.b.c.d, either spelling, any case), or null. */
+function mappedIp4(ip: string): string | null {
+  if (isIP(ip) !== 6) return null;
+  const g = expandIp6(ip);
+  if (!g || !g.slice(0, 5).every((x) => x === 0) || g[5] !== 0xffff) return null;
+  return [g[6]! >> 8, g[6]! & 0xff, g[7]! >> 8, g[7]! & 0xff].join('.');
+}
+
 /** net.Socket's own remoteAddress getter, to read the TCP peer even after an earlier request set the property. */
 const socketRemoteAddress = Object.getOwnPropertyDescriptor(Socket.prototype, 'remoteAddress')?.get;
 
 /** 127.0.0.0/8, ::1 and IPv4-mapped loopback. */
 export function isLoopbackIp(ip: string | undefined): boolean {
   if (!ip) return false;
-  const v4 = ip.startsWith('::ffff:') ? ip.slice(7) : ip;
-  return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v4) || ip === '::1';
+  const v4 = mappedIp4(ip) ?? ip;
+  if (isIP(v4) === 4) return v4.startsWith('127.');
+  if (isIP(ip) !== 6) return false;
+  const g = expandIp6(ip);
+  return g !== null && g.slice(0, 7).every((x) => x === 0) && g[7] === 1;
 }
 
 /** The client IP from raw header lines (name, value, name, value, ...): exactly one CF-Connecting-IP holding an IP. */
@@ -38,7 +69,7 @@ export function cloudflaredClientIp(rawHeaders: readonly string[]): string | nul
     found = rawHeaders[i + 1]!.trim();
   }
   if (!found) return null;
-  const ip = found.startsWith('::ffff:') && isIP(found.slice(7)) === 4 ? found.slice(7) : found;
+  const ip = mappedIp4(found) ?? found;
   return isIP(ip) ? ip.toLowerCase() : null;
 }
 
@@ -58,7 +89,7 @@ const NETWORK_KEY = /^(4:\d{1,3}(\.\d{1,3}){3}|6:[0-9a-f:]+::\/64)$/;
  */
 export function networkOf(address: string): string {
   if (NETWORK_KEY.test(address)) return address;
-  const ip = address.startsWith('::ffff:') && isIP(address.slice(7)) === 4 ? address.slice(7) : address;
+  const ip = mappedIp4(address) ?? address;
   const v = isIP(ip);
   return v ? hostKeyOf(v === 6 ? `/ip6/${ip}` : `/ip4/${ip}`) : ip || '?';
 }
@@ -70,8 +101,9 @@ export function networkOf(address: string): string {
  */
 export function requestIp(req: { readonly rawHeaders: readonly string[]; readonly socket: { readonly remoteAddress?: string | undefined } }, trusted: readonly string[] = []): string {
   const peer = req.socket.remoteAddress ?? '';
-  const bare = peer.startsWith('::ffff:') ? peer.slice(7) : peer;
-  return (isLoopbackIp(peer) || trusted.includes(bare) ? cloudflaredClientIp(req.rawHeaders) : null) ?? (peer || '?');
+  const bare = (mappedIp4(peer) ?? peer).toLowerCase();
+  const isTrusted = trusted.some((t) => (mappedIp4(t) ?? t).toLowerCase() === bare);
+  return (isLoopbackIp(peer) || isTrusted ? cloudflaredClientIp(req.rawHeaders) : null) ?? (peer || '?');
 }
 
 /**
