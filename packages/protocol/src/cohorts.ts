@@ -103,12 +103,20 @@ export function assessCohorts(shards: readonly PlacedShard[], layout: { readonly
     if (indices.length > cap) excess.push(...[...indices].sort((a, b) => b - a).slice(0, indices.length - cap));
   }
   const compliant = excess.length === 0;
-  return { cap, counts, cohorts: byCohort.size, worst, compliant, singleOperatorRisk: !compliant, excess: excess.sort((a, b) => a - b) };
+  // under-placed is its own risk: within the cap, but losing the fullest cohort still leaves fewer than k
+  // shards, so the file cannot be rebuilt yet however evenly what is placed is spread
+  const placed = Object.values(counts).reduce((n, c) => n + c, 0);
+  const underPlaced = placed > 0 && placed < layout.k + layout.m && placed - (worst?.count ?? 0) < layout.k;
+  return { cap, counts, cohorts: byCohort.size, worst, compliant, singleOperatorRisk: !compliant || underPlaced, excess: excess.sort((a, b) => a - b) };
 }
 
 /** One line for people: what the spread means for this file. */
 export function cohortNote(risk: CohortRisk, layout: { readonly k: number; readonly m: number }): string {
   if (risk.cohorts === 0) return 'Not placed yet.';
+  const placed = Object.values(risk.counts).reduce((n, c) => n + c, 0);
+  if (risk.compliant && placed < layout.k + layout.m && placed - (risk.worst?.count ?? 0) < layout.k) {
+    return `Only ${placed} of ${layout.k + layout.m} shards placed so far: losing one operator would not leave enough to rebuild it yet.`;
+  }
   if (risk.compliant) return `Spread over ${risk.cohorts} operator${risk.cohorts === 1 ? '' : 's'}: losing any one of them leaves enough to rebuild it.`;
   return `Single-operator risk: ${risk.worst!.count} of ${layout.k + layout.m} shards are run by one operator, so losing that operator would lose the file. `
     + `It moves to other operators as they join (needs ${cohortsNeeded(layout)}).`;
