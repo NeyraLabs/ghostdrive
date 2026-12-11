@@ -27,7 +27,7 @@ import { KeyRing, PUBLIC_RELAYS, aliasError, localNodeTarget, nodeBindHost, norm
 import { BackupMirror } from './backup.js';
 import { RendezvousClient, decodeBlob } from '@ghostdrive/swarm';
 import { loadProductEntry } from './entryLoader.js';
-import { apiOptionsFor, applyCliPoints, cliPoint, memoryExtraSourcesOf, memoryGroupsOf, runDaemonHooks, type CliContext, type DaemonStop } from './extensions.js';
+import { apiOptionsFor, applyCliPoints, cliPoint, memoryExtraSourcesOf, memoryGroupsOf, runDaemonHooks, runDaemonStops, type CliContext, type DaemonStop } from './extensions.js';
 import type { ErasureLayout } from '@ghostdrive/protocol';
 import { AiUpstream } from './ai.js';
 
@@ -430,13 +430,15 @@ program.command('daemon').description('run the node')
     const lateStops = await runDaemonHooks('late-services', { repo, node, print });
     const shutdown = async () => {
       server.close();
-      for (const stop of peerEventStops) await stop();
-      await pulse?.stop();
-      for (const stop of serviceStops) await stop();
-      await faucet?.stop(); await storage?.stop();
-      for (const stop of lateStops) await stop();
-      for (const stop of stops) await stop();
-      await node.stop(); process.exit(0);
+      // one failing stop must not skip the rest, the node, or the exit: runDaemonStops reports it and goes on
+      await runDaemonStops(peerEventStops, print);
+      await runDaemonStops([() => pulse?.stop()], print);
+      await runDaemonStops(serviceStops, print);
+      await runDaemonStops([() => faucet?.stop(), () => storage?.stop()], print);
+      await runDaemonStops(lateStops, print);
+      await runDaemonStops(stops, print);
+      await runDaemonStops([() => node.stop()], print);
+      process.exit(0);
     };
     process.on('SIGINT', () => void shutdown());
     process.on('SIGTERM', () => void shutdown());

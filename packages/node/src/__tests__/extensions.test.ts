@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Command } from 'commander';
 import {
-  applyCliPoints, cliPoint, registerCli, registerDaemonHook, registerKeyPolicy, registerMemorySources, registerMcpProvider, runDaemonHooks,
+  applyCliPoints, cliPoint, registerCli, registerDaemonHook, registerKeyPolicy, registerMemorySources, registerMcpProvider, runDaemonHooks, runDaemonStops,
   keyPolicyFor, memoryExtraSourcesOf, memoryGroupsOf, mcpOptionsFor, type CliContext,
 } from '../extensions.js';
 import type { GhostNode } from '../host.js';
@@ -63,5 +63,20 @@ describe('extensions: providers', () => {
     registerKeyPolicy({ name: 'k', parse: (k) => k.startsWith('doc:'), maxBlobChars: 7, check: async () => ({ ok: false }) });
     expect(keyPolicyFor('doc:1')?.maxBlobChars).toBe(7);
     expect(keyPolicyFor('plain')).toBeUndefined();
+  });
+});
+
+describe('extensions: daemon shutdown stops', () => {
+  it('runs every stop even when one throws or rejects, and reports the failures instead of rejecting', async () => {
+    const seen: string[] = [];
+    const printed: unknown[] = [];
+    await runDaemonStops([
+      () => { seen.push('first'); },
+      () => { seen.push('throws'); throw new Error('hook stop failed'); },
+      async () => { seen.push('rejects'); throw new Error('async stop failed'); },
+      () => { seen.push('last'); },
+    ], (v) => printed.push(v));
+    expect(seen).toEqual(['first', 'throws', 'rejects', 'last']);
+    expect(printed).toEqual(['shutdown: hook stop failed', 'shutdown: async stop failed']);
   });
 });
