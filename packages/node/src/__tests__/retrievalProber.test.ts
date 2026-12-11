@@ -146,6 +146,19 @@ describe('retrieval prober', () => {
   });
 });
 
+describe('pin health', () => {
+  it('an outcome dated in the future does not verify a pin or keep a provider recently ok', () => {
+    const state = {
+      v: 1, tallies: {}, seen: {}, reports: [],
+      shards: {
+        'set1:0': { provider: 'p1', history: [{ at: 9_999_999_999_999, ok: true, ms: 1 }] },
+        'set1:1': { provider: 'p2', history: [{ at: 1000, ok: true, ms: 1 }] },
+      },
+    } as never;
+    expect(pinHealth(state, 'set1', 2000)).toEqual({ verifiedAt: 1000, providersOk: 1, providersProbed: 1 });
+  });
+});
+
 describe('shard keeper retire', () => {
   it('queues only placed shards of pins that are still kept', async () => {
     const { ShardKeeper } = await import('../replacement.js');
