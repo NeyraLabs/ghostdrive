@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { loadSuiteConfig, SUPPLY, type TestnetFile } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
@@ -16,6 +17,16 @@ const addr = (w: any): Address => getAddress(w.account.address);
 const as = (w: any) => ({ account: w.account });
 
 describe('suite v5 on the deploy script', () => {
+  it('the suite config refuses a slashBps ProviderRegistry would reject, before anything is deployed', () => {
+    const net = JSON.parse(readFileSync(new URL('../config/testnet.json', import.meta.url), 'utf8')) as TestnetFile;
+    // ProviderRegistry's constructor reverts BadParams outside 1-10,000 bps, and the registry is deployed
+    // near the end of the suite, after genesis.distribute.
+    for (const slashBps of [0, 10_001, -1, 1.5]) {
+      const testnet = { ...net, market: { ...net.market, slashBps } };
+      assert.throws(() => loadSuiteConfig({ testnet }), /slashBps/);
+    }
+  });
+
   it('every contract lands at a vanity address, the table holds, the float sits with the Safe, the faucet drips 36.9', async () => {
     const cfg = loadSuiteConfigV5({
       chainId,

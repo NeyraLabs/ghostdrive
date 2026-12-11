@@ -135,6 +135,9 @@ export function loadSuiteConfig(overrides: {
 
   const quorumBps = net.governance.quorumBps[timingProfile];
   if (quorumBps === undefined) throw new Error(`no quorum for timing ${timingProfile}`);
+  // ProviderRegistry refuses a slashBps outside 1-10,000 (BadParams) and is deployed near the end of the suite,
+  // after genesis.distribute; refuse it here, before anything is deployed.
+  if (!Number.isInteger(net.market.slashBps) || net.market.slashBps < 1 || net.market.slashBps > 10_000) throw new Error('slashBps must be an integer 1-10,000 bps (ProviderRegistry would revert BadParams)');
   const registry = overrides.registry !== null && net.registry ? {
     publishers: net.registry.publishers.map((a) => getAddress(a)),
     publisherThreshold: BigInt(net.registry.publisherThreshold),
