@@ -45,10 +45,15 @@ export interface VaultKV {
 
 export class MemoryVaultKV implements VaultKV {
   private readonly map = new Map<string, SealedRecord>();
-  async get(key: string): Promise<SealedRecord | undefined> { return this.map.get(key); }
-  async put(key: string, value: SealedRecord): Promise<void> { this.map.set(key, value); }
+  // Records are copied in and out (as IndexedDB's structured clone does), so mutating a
+  // record a caller handed in or got back cannot rewrite the stored vault record.
+  async get(key: string): Promise<SealedRecord | undefined> {
+    const rec = this.map.get(key);
+    return rec ? { ...rec } : undefined;
+  }
+  async put(key: string, value: SealedRecord): Promise<void> { this.map.set(key, { ...value }); }
   async delete(key: string): Promise<void> { this.map.delete(key); }
-  async values(): Promise<SealedRecord[]> { return [...this.map.values()]; }
+  async values(): Promise<SealedRecord[]> { return [...this.map.values()].map((rec) => ({ ...rec })); }
   async countPrefix(prefix: string): Promise<number> { return [...this.map.keys()].filter((k) => k.startsWith(prefix)).length; }
 }
 
