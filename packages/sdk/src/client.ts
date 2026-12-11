@@ -241,7 +241,12 @@ export class Ghostdrive {
   status(): Promise<NodeStatus> { return this.json<NodeStatus>('GET', '/v1/status'); }
 
   async identity(): Promise<NodeIdentity> {
-    const r = await this.json<{ ghostId: string; boxKey: string }>('GET', '/v1/identity');
+    const r = await this.json<{ ghostId?: unknown; boxKey?: unknown } | null>('GET', '/v1/identity');
+    // A success body that is valid JSON but not an identity (null, {}, a number where an id belongs) used to
+    // resolve with undefined ids, or crash on null, instead of naming the malformed response.
+    if (!r || typeof r !== 'object' || typeof r.ghostId !== 'string' || !r.ghostId.trim() || typeof r.boxKey !== 'string' || !r.boxKey.trim()) {
+      throw new GhostdriveError(`the Ghostdrive node at ${this.base} answered GET /v1/identity with a malformed identity (no ghostId/boxKey strings)`);
+    }
     return { ghostId: r.ghostId, boxKey: r.boxKey };
   }
 }
