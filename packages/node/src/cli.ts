@@ -27,7 +27,7 @@ import { KeyRing, PUBLIC_RELAYS, aliasError, localNodeTarget, nodeBindHost, norm
 import { BackupMirror } from './backup.js';
 import { RendezvousClient, decodeBlob } from '@ghostdrive/swarm';
 import { loadProductEntry } from './entryLoader.js';
-import { apiOptionsFor, applyCliPoints, cliPoint, memoryExtraSourcesOf, memoryGroupsOf, runDaemonHooks, type CliContext, type DaemonStop } from './extensions.js';
+import { apiOptionsFor, applyCliPoints, cliPoint, daemonShutdownOnce, memoryExtraSourcesOf, memoryGroupsOf, runDaemonHooks, type CliContext, type DaemonStop } from './extensions.js';
 import type { ErasureLayout } from '@ghostdrive/protocol';
 import { AiUpstream } from './ai.js';
 
@@ -428,7 +428,7 @@ program.command('daemon').description('run the node')
       }
     }
     const lateStops = await runDaemonHooks('late-services', { repo, node, print });
-    const shutdown = async () => {
+    const shutdown = daemonShutdownOnce(async () => {
       server.close();
       for (const stop of peerEventStops) await stop();
       await pulse?.stop();
@@ -437,7 +437,7 @@ program.command('daemon').description('run the node')
       for (const stop of lateStops) await stop();
       for (const stop of stops) await stop();
       await node.stop(); process.exit(0);
-    };
+    });
     process.on('SIGINT', () => void shutdown());
     process.on('SIGTERM', () => void shutdown());
     if (opts.exitWithParent) {
