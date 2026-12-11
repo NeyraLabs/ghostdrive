@@ -342,8 +342,14 @@ export class ShardKeeper {
       const live = Array.isArray(ts) ? ts.filter((t) => Number.isFinite(t) && now - t < WALLET_CAP_MS) : [];
       if (live.length) this.walletsTied.set(k.toLowerCase(), live);
     }
-    for (const c of m.pendingCancels ?? []) if (c && typeof c.dealId === 'string' && /^\d+$/.test(c.dealId)) this.pendingCancels.push(c);
-    for (const c of m.extraDeals ?? []) if (c && typeof c.dealId === 'string' && /^\d+$/.test(c.dealId)) this.extraDeals.push(c);
+    // A malformed saved entry is dropped, not kept: one whose provider is not a string throws on every pass
+    // that reads it, is never settled, and its pending cancel blocks the shard's replacement for good.
+    const usable = (c: PendingCancel): boolean => !!c && typeof c.dealId === 'string' && /^\d+$/.test(c.dealId)
+      && typeof c.setId === 'string' && Number.isInteger(c.index) && c.index >= 0 && typeof c.provider === 'string'
+      && (c.wallet === undefined || (Number.isInteger(c.wallet) && c.wallet >= 0))
+      && (c.replicaNonce === undefined || typeof c.replicaNonce === 'string');
+    for (const c of m.pendingCancels ?? []) if (usable(c)) this.pendingCancels.push(c);
+    for (const c of m.extraDeals ?? []) if (usable(c)) this.extraDeals.push(c);
   }
 
   /** The memory as it is saved: only refusals still waiting. */
