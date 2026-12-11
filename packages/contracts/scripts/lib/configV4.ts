@@ -60,7 +60,28 @@ export function loadSuiteConfigV4(overrides: Parameters<typeof loadSuiteConfig>[
   }
   if (Object.keys(v4.pools).some((k) => !(POOL_KEYS_V4 as readonly string[]).includes(k))) throw new Error('v4: unknown pool');
   if (pcm !== PCM) throw new Error(`v4: pools sum to ${pcm} pcm, not ${PCM}`);
-  const table = Object.entries(v4.tablePools).filter(([k]) => !k.startsWith('$')).reduce((s, [, v]) => s + BigInt(v), 0n);
+  // The table is the seven-pool allocation cross-check, not just a sum: rows moved between pools, a
+  // dropped row or an invented one still sum to 100,000 pcm while contradicting the pools actually
+  // deployed. Treasury and development rows include their liquidity earmarks (tranches 0+1 and 2+3).
+  const tableExpected: Record<string, number> = {
+    'Proof-of-Utility mining': v4.pools.utilityMining,
+    'Knowledge and AI training': v4.pools.knowledgeMining,
+    'Application rewards': v4.pools.city,
+    'Community activity': v4.pools.community,
+    'Development and infrastructure': v4.pools.devInfra + (v4.liquidityTranchesPcm[2] ?? 0) + (v4.liquidityTranchesPcm[3] ?? 0),
+    'DAO treasury': v4.pools.treasury + (v4.liquidityTranchesPcm[0] ?? 0) + (v4.liquidityTranchesPcm[1] ?? 0),
+    'Early contributors': v4.pools.earlyContributors,
+  };
+  let table = 0n;
+  for (const [k, v] of Object.entries(v4.tablePools)) {
+    if (k.startsWith('$')) continue;
+    if (!(k in tableExpected)) throw new Error(`v4: unknown table pool "${k}"`);
+    if (BigInt(v) !== BigInt(tableExpected[k]!))
+      throw new Error(`v4: table pool "${k}" is ${v} pcm, not the ${tableExpected[k]} pcm the pools allocate`);
+    table += BigInt(v);
+  }
+  for (const k of Object.keys(tableExpected))
+    if (!(k in v4.tablePools)) throw new Error(`v4: table pool "${k}" is missing`);
   if (table !== PCM) throw new Error(`v4: the allocation sums to ${table} pcm`);
   const tranches = v4.liquidityTranchesPcm.map(pcmToWei);
   if (tranches.length !== 4 || tranches.reduce((a, b) => a + b, 0n) !== amounts.liquidity) throw new Error('v4: tranches must sum to the liquidity pool');
