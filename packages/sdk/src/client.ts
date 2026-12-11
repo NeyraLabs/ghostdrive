@@ -251,7 +251,16 @@ export class Files {
 
   /** Store a file (text or bytes); returns its read capability. Up to 1 GB in one call. */
   async add(name: string, content: string | Uint8Array, opts: { mime?: string; policy?: 'convergent' | 'random' } = {}): Promise<Kept> {
-    const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
+    // A JavaScript caller passing null/undefined stored an empty file without a word (the raw body became
+    // null), and a plain object was sent as the text "[object Object]" under an octet-stream mime. Refuse
+    // anything that is not text or bytes; an ArrayBuffer or another view is bytes, as fetch already took it.
+    const raw: unknown = content;
+    const bytes = typeof raw === 'string' ? new TextEncoder().encode(raw)
+      : raw instanceof Uint8Array ? raw
+      : raw instanceof ArrayBuffer ? new Uint8Array(raw)
+      : ArrayBuffer.isView(raw) ? new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
+      : null;
+    if (bytes === null) throw new GhostdriveError('file content must be text or bytes (Uint8Array)');
     const mime = opts.mime ?? (typeof content === 'string' ? 'text/plain' : 'application/octet-stream');
     const q = `name=${encodeURIComponent(name)}&mime=${encodeURIComponent(mime)}${opts.policy ? `&policy=${opts.policy}` : ''}`;
     const r = await (await this.gd.call('POST', `/v1/add?${q}`, undefined, bytes)).json() as { cap: string; cid: string; size: number };
