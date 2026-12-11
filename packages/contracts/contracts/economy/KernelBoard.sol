@@ -79,6 +79,8 @@ contract KernelBoard {
     address public governance;
     address public steward;
     address public pendingSteward;
+    /// @notice The pending steward was named by governance, so the sitting steward cannot overwrite it.
+    bool public pendingStewardByGovernance;
     IVoiceGate public voiceGate;
     /// @notice When the current voice gate was set: a stake checkpoint is read no earlier than this, so switching the
     ///         gate during an open vote does not take the voice from everyone who staked before the switch.
@@ -118,6 +120,7 @@ contract KernelBoard {
     error NotHidden();
     error BadParams();
     error ZeroAddress();
+    error StewardPendingByGovernance();
 
     constructor(
         address governance_,
@@ -213,11 +216,17 @@ contract KernelBoard {
         emit Restored(id, msg.sender);
     }
 
-    /// @notice The steward hands over (two-step), or governance names one.
+    /// @notice The steward hands over (two-step), or governance names one. A steward named by governance cannot
+    ///         be overwritten by the sitting steward: otherwise a steward the network wants gone could block its
+    ///         own replacement for ever by re-proposing itself in the next block.
     function proposeSteward(address next) external {
         if (msg.sender != steward && msg.sender != governance) revert NotSteward();
         if (next == address(0)) revert ZeroAddress();
+        if (msg.sender == steward && msg.sender != governance && pendingStewardByGovernance) {
+            revert StewardPendingByGovernance();
+        }
         pendingSteward = next;
+        pendingStewardByGovernance = msg.sender == governance;
         emit StewardProposed(next);
     }
 
@@ -226,6 +235,7 @@ contract KernelBoard {
         emit StewardSet(steward, msg.sender);
         steward = msg.sender;
         pendingSteward = address(0);
+        pendingStewardByGovernance = false;
     }
 
     // ── governance ───────────────────────────────────────────────────────────────────────────────────────────
