@@ -315,7 +315,9 @@ export class NetworkBlockstore implements Blockstore {
       // 1.7 requests per block with ten unrelated peers connected)
       const fresh = hedge ? untried.filter((p) => { const t = this.holders.get(p.toString()); return t !== undefined && now - t < HOLDER_TTL_MS; }) : untried;
       if (w.tried.size >= this.fanout || fresh.length === 0) {
-        if (hedge) { w.hedgeWanted = false; continue; } // nobody else to ask: the first request keeps running
+        // Nobody fresh to hedge to yet: keep wanting one, so a holder that serves a block moments later (and
+        // the flush its completion schedules) can still take the hedge. Only the fanout cap ends the wanting.
+        if (hedge) { if (w.tried.size >= this.fanout) w.hedgeWanted = false; continue; }
         w.dht = true;
         void this.fromDht(w);
         continue;
@@ -325,6 +327,7 @@ export class NetworkBlockstore implements Blockstore {
       const key = next.toString();
       planned.set(key, (planned.get(key) ?? 0) + 1);
       if (hedge) { w.hedgeWanted = false; w.hedgePeer = key; this.hedgedNow += 1; this.multipath.hedged += 1; }
+      else w.hedgeWanted = false; // a fresh request is not slow yet: a stale want must not hedge it at once
       const group = byPeer.get(key) ?? { peer: next, waiters: [] };
       byPeer.set(key, group);
       group.waiters.push(w);
@@ -465,7 +468,13 @@ export class NetworkBlockstore implements Blockstore {
           w.broken.set(key, n);
           if (n <= RETRIES_PER_PEER) w.tried.delete(key);
         }
-        if (w.hedgePeer === key) { w.hedgePeer = undefined; this.hedgedNow -= 1; }
+        if (w.hedgePeer === key) {
+          w.hedgePeer = undefined;
+          this.hedgedNow -= 1;
+          // The hedge came back without the block while the first request is still out: want another hedge
+          // (the flush in `finally` asks the next fresh holder), instead of waiting on the slow source alone.
+          if (w.inflight.size > 0) w.hedgeWanted = true;
+        }
         // this peer again, the next peer, or the DHT, on the next flush
       }
     } catch {
