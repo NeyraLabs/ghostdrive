@@ -198,6 +198,17 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('messages.remove refuses a blank or non-string id before deleting anything', async () => {
+    const seen: string[] = [];
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async (input: RequestInfo | URL) => { seen.push(String(input)); return new Response('{}'); }) as typeof fetch });
+    await expect(fake.messages.remove(['good-id', null as unknown as string])).rejects.toThrow(/message ids/);
+    await expect(fake.messages.remove(['  '])).rejects.toThrow(/message ids/);
+    await expect(fake.messages.remove([123 as unknown as string])).rejects.toThrow(/message ids/);
+    expect(seen).toEqual([]);
+    await fake.messages.remove(['good-id']);
+    expect(seen).toEqual(['https://node.example/v1/inbox/good-id']);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
