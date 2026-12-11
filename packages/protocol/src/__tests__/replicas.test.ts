@@ -48,6 +48,9 @@ describe('unique replicas (replicas.ts)', () => {
     expect(equal(replicaDealKey(a, 0, n), replicaDealKey(a, 0, 'cd'.repeat(16)))).toBe(false);
     expect(() => replicaSetKey(new Uint8Array(16), 'x')).toThrow();
     expect(() => replicaDealKey(a, 0, 'nothex')).toThrow();
+    // a truncated or empty set key would derive a deal key anyone can recompute, so the whitening would hide nothing
+    expect(() => replicaDealKey(new Uint8Array(0), 0, n)).toThrow();
+    expect(() => replicaDealKey(new Uint8Array(16), 0, n)).toThrow();
     expect(newReplicaNonce()).toMatch(/^[0-9a-f]{32}$/);
     expect(REPLICA_SCHEME).toBe('ghostdrive/replica/v1');
   });
