@@ -6,7 +6,7 @@
  * anywhere; early-contributor parts split their vault exactly (largest remainder, so no dust either).
  */
 import { readFileSync } from 'node:fs';
-import { getAddress, keccak256, stringToHex, type Address } from 'viem';
+import { getAddress, isAddress, keccak256, stringToHex, type Address } from 'viem';
 
 export const WEI = 10n ** 18n;
 export const SUPPLY = 369_000_000n * WEI;
@@ -120,7 +120,12 @@ export function loadSuiteConfig(overrides: {
   if (split.storage + split.compute + split.retrieval !== 10_000) throw new Error('utility split must sum to 10,000 bps');
 
   // A local rehearsal chain (31337) may name its own evaluators, since the testnet evaluators' keys are not local.
-  const localEvaluators = overrides.chainId === 31337 && process.env.SUITE_EVALUATORS ? { evaluators: process.env.SUITE_EVALUATORS.split(',') } : {};
+  // SUITE_EVALUATORS is a hand-written list: entries may carry copy-paste spaces or a trailing comma,
+  // which used to reach getAddress as " 0x…" or "" and throw an error naming neither. Trim, drop the
+  // empty entries, and refuse a bad one by the variable's name.
+  const suiteEvaluators = process.env.SUITE_EVALUATORS?.split(',').map((a) => a.trim()).filter(Boolean);
+  if (overrides.chainId === 31337 && suiteEvaluators?.some((a) => !isAddress(a))) throw new Error('SUITE_EVALUATORS must list evaluator addresses, comma-separated');
+  const localEvaluators = overrides.chainId === 31337 && suiteEvaluators?.length ? { evaluators: suiteEvaluators } : {};
   const roles = { ...net.roles, ...localEvaluators, ...overrides.roles };
   const evaluators = (roles.evaluators as string[]).map((a) => getAddress(a));
   if (new Set(evaluators).size !== evaluators.length) throw new Error('duplicate evaluator');
