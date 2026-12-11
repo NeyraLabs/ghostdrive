@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
 import { SUPPLY } from '../scripts/lib/config.ts';
-import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
+import { loadSuiteConfigV5, type V5File } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -43,5 +44,20 @@ describe('suite v5 on the deploy script', () => {
     assert.equal(await s.token.read.balanceOf([addr(bob)]), parseEther('36.9'));
     await assert.rejects(s.faucet.write.drip(as(bob)), /TooSoon/);
     assert.equal(await s.token.read.balanceOf([s.faucet.address]), parseEther('3690000') - parseEther('36.9'));
+  });
+});
+
+describe('v5 suite config faucet interval bound', () => {
+  it('refuses a faucet interval past uint32 that TestDriveFaucetV2 could never take', () => {
+    const v5 = JSON.parse(readFileSync(new URL('../config/v5.json', import.meta.url), 'utf8')) as V5File;
+    for (const intervalSeconds of [2 ** 32, 2 ** 32 + 86_400]) {
+      const file = structuredClone(v5);
+      file.faucet.intervalSeconds = intervalSeconds;
+      assert.throws(() => loadSuiteConfigV5({ v5: file }), /faucet interval must be positive and fit uint32/);
+    }
+    const max = structuredClone(v5);
+    max.faucet.intervalSeconds = 2 ** 32 - 1;
+    assert.equal(loadSuiteConfigV5({ v5: max }).faucet.interval, 2 ** 32 - 1);
+    assert.equal(loadSuiteConfigV5({ v5: structuredClone(v5) }).faucet.interval, 86_400);
   });
 });
