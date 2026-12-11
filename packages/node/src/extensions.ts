@@ -115,6 +115,17 @@ export async function runDaemonHooks(at: DaemonPoint, ctx: DaemonContext): Promi
   return stops;
 }
 
+/**
+ * Stops everything in `stops`, in order, even when one of them throws: a failing stop is reported through
+ * `print` and the rest still run. Shutdown must reach the steps after the hooks (the pulse, the faucet, the
+ * storage broker, the node itself), so this never rejects.
+ */
+export async function runDaemonStops(stops: readonly DaemonStop[], print: (v: unknown) => void): Promise<void> {
+  for (const stop of stops) {
+    try { await stop(); } catch (err) { print(`shutdown: ${err instanceof Error ? err.message : String(err)}`); }
+  }
+}
+
 // ── Local API ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface ApiContext {
