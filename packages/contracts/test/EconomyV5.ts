@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { loadSuiteConfig, SUPPLY } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
@@ -43,5 +43,19 @@ describe('suite v5 on the deploy script', () => {
     assert.equal(await s.token.read.balanceOf([addr(bob)]), parseEther('36.9'));
     await assert.rejects(s.faucet.write.drip(as(bob)), /TooSoon/);
     assert.equal(await s.token.read.balanceOf([s.faucet.address]), parseEther('3690000') - parseEther('36.9'));
+  });
+});
+
+describe('early contributor amounts', () => {
+  it('refuses a parts ratio that rounds a beneficiary to zero, which Genesis would reject', () => {
+    const rows = (big: number, small: number) => [
+      { beneficiary: addr(alice), parts: big }, { beneficiary: addr(bob), parts: small },
+    ];
+    // Genesis refuses a zero row (BadTable); the loader used to hand it one.
+    assert.throws(() => loadSuiteConfig({ earlyContributors: rows(1e26, 1) }), /early contributor amount is zero/);
+    // One wei in the base pool still rounds to zero in the smaller v5/v6 pool.
+    assert.equal(loadSuiteConfig({ earlyContributors: rows(1e25, 1) }).earlyContributors[1]!.amount, 1n);
+    assert.throws(() => loadSuiteConfigV5({ earlyContributors: rows(1e25, 1) }), /v5: early contributor amount is zero/);
+    assert.ok(loadSuiteConfig({ earlyContributors: rows(3, 1) }).earlyContributors.every((r) => r.amount > 0n));
   });
 });
