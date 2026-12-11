@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEAL_SPREAD, SEGMENT_BUCKETS, TOKEN_DENOMINATIONS, bucketMonths, bucketSegments, dealWalletPath, delayIn, isDenomination, paddingBytes, topUpsFor,
+  DEAL_SPREAD, SEGMENT_BUCKETS, TOKEN_DENOMINATIONS, bucketMonths, bucketSegments, challengesForShard, dealWalletPath, delayIn, isDenomination, paddingBytes, topUpsFor,
 } from '../unlinkable.js';
 import { SEGMENT_SIZE } from '../storageProof.js';
 
@@ -75,5 +75,14 @@ describe('unlinkable pins: wallets and spread', () => {
       expect(d).toBeLessThanOrEqual(DEAL_SPREAD.maxMs);
     }
     expect(() => delayIn({ minMs: 5, maxMs: 1 }, Math.random)).toThrow(RangeError);
+  });
+});
+
+describe('unlinkable pins: challenges', () => {
+  it('never asks for more challenges than the escrow allows, padded or not', () => {
+    expect(challengesForShard(100, 10, 10)).toBe(64);
+    expect(challengesForShard(100, 0, 10)).toBe(64);
+    expect(challengesForShard(8, 10, 10)).toBe(8);
+    expect(challengesForShard(8, 5, 10)).toBe(16);
   });
 });
