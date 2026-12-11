@@ -198,6 +198,16 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('remember refuses tags that are not an array of strings instead of crashing or coercing them', async () => {
+    const seen: string[] = [];
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async (input: RequestInfo | URL) => { seen.push(String(input)); return new Response('{}'); }) as typeof fetch });
+    await expect(fake.remember('Lease', 'The lease runs until 2027.', { tags: 'home' as unknown as string[] })).rejects.toThrow(/tags/);
+    await expect(fake.remember('Lease', 'The lease runs until 2027.', { tags: [123, null] as unknown as string[] })).rejects.toThrow(/tags/);
+    expect(seen).toEqual([]);
+    expect(() => memoryMarkdown('Lease', 'text', 'home' as unknown as string[])).toThrow(/tags/);
+    expect(memoryMarkdown('Lease', 'text', ['home'])).toBe('# Lease\ntags: home\n\ntext\n');
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
