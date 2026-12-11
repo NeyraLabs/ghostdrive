@@ -33,7 +33,8 @@ if (!deployer) { console.error('no deployer account'); process.exit(2); }
 const chainId = await publicClient.getChainId();
 if (chainId === 1 || chainId === 8453) { console.error('refusing: testnet only'); process.exit(2); }
 const recordName = process.env.DEPLOYMENT_NAME ?? `${chainId}-v5`;
-const record = parse<{ contracts: Record<string, { address: Address }> }>(readFileSync(new URL(`../deployments/${recordName}.json`, import.meta.url), 'utf8'));
+const record = parse<{ chainId?: number; contracts: Record<string, { address: Address }> }>(readFileSync(new URL(`../deployments/${recordName}.json`, import.meta.url), 'utf8'));
+if (record.chainId !== chainId) { console.error(`connected to chain ${chainId}, record ${recordName} is for ${record.chainId}`); process.exit(2); }
 const drive = record.contracts.token!.address;
 const staking = record.contracts.staking!.address;
 const faucet = record.contracts.faucet!.address;
