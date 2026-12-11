@@ -11,7 +11,7 @@
  *   DEPLOY_LOCAL=1 npx hardhat run scripts/deploy-v4.ts
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { network } from 'hardhat';
+import { artifacts, network } from 'hardhat';
 import { formatEther, getAddress } from 'viem';
 import { parse, stringify } from './lib/config.ts';
 import { loadSuiteConfigV4 } from './lib/configV4.ts';
@@ -57,7 +57,7 @@ console.log(`deployer ${me}, balance ${formatEther(balance)} ETH; timing ${cfg.b
 if (balance === 0n) { console.error('the deployer has no ETH'); process.exit(2); }
 
 console.log('\ndeploying');
-const suite = await deploySuiteV4({ viem, publicClient, deployer, log: (l) => console.log(l) }, cfg, record, save);
+const suite = await deploySuiteV4({ viem, publicClient, deployer, artifacts, log: (l) => console.log(l) }, cfg, record, save);
 
 console.log('\nchecking the wiring on-chain');
 const checks = await checkSuiteV4({ viem, publicClient, deployer }, cfg, suite, record);

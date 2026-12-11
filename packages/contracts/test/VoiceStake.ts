@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { network } from 'hardhat';
+import { artifacts, network } from 'hardhat';
 import { getAddress, keccak256, parseEther, stringToHex, toHex } from 'viem';
 import { loadSuiteConfig } from '../scripts/lib/config.ts';
 import { deploySuite, newRecord } from '../scripts/lib/suite.ts';
@@ -111,7 +111,7 @@ describe('VoiceStake: one wallet, one voice, only with DRIVE', () => {
       roles: { guardian: guardian.account.address, communityPublisher: publisher.account.address, evaluators: [ev1, ev2, ev3].map((x: any) => x.account.address), threshold: 2 },
       earlyContributors: [{ beneficiary: owner.account.address, parts: 1 }],
     });
-    const s: any = await deploySuite({ viem, publicClient, deployer }, cfg, newRecord(cfg, getAddress(deployer.account.address)), () => undefined);
+    const s: any = await deploySuite({ viem, publicClient, deployer, artifacts }, cfg, newRecord(cfg, getAddress(deployer.account.address)), () => undefined);
     const board = await viem.deployContract('KernelBoard', [s.timelock.address, guardian.account.address, KERNEL, 369n, 30 * DAY, 3 * DAY, HOUR, 3, '']);
     const stake = await viem.deployContract('VoiceStake', [s.token.address, board.address, s.timelock.address, MIN, 3 * DAY]);
     const faucet = await viem.deployContract('TestDriveFaucet', [s.token.address, MIN, DAY]);
