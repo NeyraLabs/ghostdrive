@@ -228,7 +228,7 @@ export async function verifyRepairTicket(x: unknown, opts: { now?: number; deleg
  */
 export function repairRank(delegates: readonly string[], delegate: string, index: number): number {
   const at = delegates.indexOf(delegate.toLowerCase());
-  if (at < 0) return -1;
+  if (at < 0 || !Number.isSafeInteger(index) || index < 0) return -1;
   const n = delegates.length;
   return (at - (index % n) + n) % n;
 }
@@ -236,7 +236,11 @@ export function repairRank(delegates: readonly string[], delegate: string, index
 /** How long after a shard's deal failed `delegate` waits before repairing it itself. */
 export function repairWaitMs(t: RepairTicketBody, delegate: string, index: number): number {
   const rank = repairRank(t.delegates, delegate, index);
-  return rank < 0 ? Infinity : t.graceMs + rank * REPAIR_STAGGER_MS;
+  if (rank < 0) return Infinity;
+  // A NaN grace (a ticket body read back from disk) made the wait itself NaN, which a timer
+  // reads as no wait at all: the delegate would repair at once, racing the owner's keeper.
+  const graceMs = Number.isSafeInteger(t.graceMs) && t.graceMs >= 0 ? t.graceMs : REPAIR_GRACE_MS;
+  return graceMs + rank * REPAIR_STAGGER_MS;
 }
 
 /** Which of the three states a pin is in, from what the chain says. */
