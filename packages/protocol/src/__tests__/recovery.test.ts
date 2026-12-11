@@ -31,6 +31,7 @@ describe('passkey wrap', () => {
     expect(await unwrapRoot(w, prf)).toEqual(root);
     await expect(unwrapRoot(w, randomBytes(32))).rejects.toThrow(/does not open/);
     await expect(unwrapRoot({ ...w, credentialId: 'cred-2' }, prf)).rejects.toThrow(/does not open/);
+    await expect(unwrapRoot({ ...w, v: 2 } as unknown as typeof w, prf)).rejects.toThrow(/unsupported wrapped root/);
     expect(w.sealed).not.toContain(Buffer.from(root).toString('base64url'));
   });
 

@@ -92,6 +92,7 @@ export async function wrapRoot(root: Uint8Array, prfOutput: Uint8Array, credenti
 }
 
 export async function unwrapRoot(wrapped: WrappedRoot, prfOutput: Uint8Array): Promise<Uint8Array> {
+  if (wrapped?.v !== 1) throw new CryptoError(`unsupported wrapped root v${String(wrapped?.v)}`);
   const { key, aad } = await wrapKey(prfOutput, wrapped.credentialId);
   const bytes = base64urlDecode(wrapped.sealed);
   try {
