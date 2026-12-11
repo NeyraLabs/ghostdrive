@@ -118,7 +118,14 @@ export class ProbeBudget {
   private day = -1;
   private bytes = 0;
   private count = 0;
-  constructor(private readonly maxBytes = PROBE_DAILY_BYTES, private readonly maxCount = PROBE_DAILY_COUNT) {}
+  private readonly maxBytes: number;
+  private readonly maxCount: number;
+  constructor(maxBytes = PROBE_DAILY_BYTES, maxCount = PROBE_DAILY_COUNT) {
+    // An unusable cap (NaN, Infinity, zero or negative) falls back to the default: every comparison
+    // against NaN is false, so a NaN cap would refuse nothing and the daily budget would not exist.
+    this.maxBytes = Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : PROBE_DAILY_BYTES;
+    this.maxCount = Number.isFinite(maxCount) && maxCount > 0 ? maxCount : PROBE_DAILY_COUNT;
+  }
 
   private roll(now: number): void {
     const d = probeDay(now);
@@ -138,7 +145,9 @@ export class ProbeBudget {
   spend(bytes: number, now: number): void {
     this.roll(now);
     this.count += 1;
-    this.bytes += bytes;
+    // Only a real byte count is added: NaN would poison the total so the byte cap never refuses
+    // again, and a negative count would hand budget back.
+    if (Number.isFinite(bytes) && bytes > 0) this.bytes += bytes;
   }
 
   get spent(): { readonly day: number; readonly bytes: number; readonly count: number } { return { day: this.day, bytes: this.bytes, count: this.count }; }
