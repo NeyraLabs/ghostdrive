@@ -71,15 +71,20 @@ export async function verifyProviderEndpoint(node: Libp2p, listing: ProviderList
   const nonce = randomBytes(32).toString('hex');
   const signal = AbortSignal.timeout(timeoutMs);
   let reply: z.infer<typeof replySchema>;
+  let stream: Stream | undefined;
   try {
     // The dial fails unless the remote proves (Noise) that it holds the key of `peer`; the signed message names
     // `peer` too, so an answer from any other node recovers to the wrong wallet.
-    const stream = await node.dialProtocol(multiaddr(listing.endpoint), PROVIDER_ID_PROTOCOL, { signal });
+    stream = await node.dialProtocol(multiaddr(listing.endpoint), PROVIDER_ID_PROTOCOL, { signal });
     const lp = lpStream(stream, { maxDataLength: MAX_FRAME });
     await lp.write(new TextEncoder().encode(JSON.stringify({ v: 1, escrow, nonce })), { signal });
     reply = replySchema.parse(JSON.parse(new TextDecoder().decode((await lp.read({ signal })).subarray())));
     await stream.close().catch(() => undefined);
   } catch (err) {
+    // A write, read or parse that failed must not leave the stream open behind us: a silent or
+    // garbling endpoint would otherwise hold one of its inbound provider-id slots until its own
+    // read timeout, for every owner that asked it to prove itself.
+    stream?.abort(err instanceof Error ? err : new Error(String(err)));
     if (err instanceof EndpointProofError) throw err;
     throw new EndpointProofError(`${listing.endpoint} did not prove its wallet: ${err instanceof Error ? err.message : String(err)}`);
   }
