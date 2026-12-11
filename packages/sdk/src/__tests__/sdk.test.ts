@@ -198,6 +198,16 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('the constructor refuses a fetch that is not a function instead of reporting the node unreachable', async () => {
+    for (const bad of ['https://proxy.example', 42, true, {}, []]) {
+      expect(() => new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: bad as unknown as typeof fetch })).toThrow(/fetch must be a function/);
+    }
+    const fake = (async () => new Response('{"peerId":"p","addresses":[],"peers":0,"keyId":"k","exchange":{}}')) as typeof fetch;
+    expect((await new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: fake }).status()).peerId).toBe('p');
+    // null still means the global fetch, as a caller forwarding an unset value would expect
+    expect(new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: null as unknown as typeof fetch })).toBeInstanceOf(Ghostdrive);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

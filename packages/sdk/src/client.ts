@@ -163,6 +163,10 @@ export class Ghostdrive {
   readonly messages: Messages;
 
   constructor(private readonly opts: GhostdriveOptions) {
+    // A fetch that is not a function (a config string, an options object) used to be stored as-is: the first
+    // call then failed inside the try that reports an unreachable node, so a caller error read as the node
+    // being down. Null still means the global fetch, as a caller forwarding an unset value would expect.
+    if (opts.fetch !== undefined && opts.fetch !== null && typeof opts.fetch !== 'function') throw new GhostdriveError('Ghostdrive fetch must be a function, e.g. new Ghostdrive({ url, token, fetch })');
     const here = loopbackTarget(opts.url) ?? (opts.local ? localTargetOf(opts.url) : null);
     this.proving = opts.prove ?? (here !== null || opts.local === true);
     // a node on this computer is always dialled at the one address its proof names (localhost as 127.0.0.1)
