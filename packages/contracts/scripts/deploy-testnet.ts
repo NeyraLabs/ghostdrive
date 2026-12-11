@@ -17,7 +17,7 @@
  * different name deploys a fresh suite beside the recorded one).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { network } from 'hardhat';
+import { artifacts, network } from 'hardhat';
 import { formatEther, getAddress } from 'viem';
 import { loadSuiteConfig, parse, stringify } from './lib/config.ts';
 import { checkSuite, deploySuite, newRecord, type DeploymentRecord } from './lib/suite.ts';
@@ -64,7 +64,7 @@ console.log(`guardian ${cfg.guardian}; evaluators ${cfg.evaluators.join(', ')} (
 if (balance === 0n) { console.error('the deployer has no ETH: fund it from a Base Sepolia faucet first'); process.exit(2); }
 
 console.log('\ndeploying');
-const suite = await deploySuite({ viem, publicClient, deployer, log: (l) => console.log(l) }, cfg, record, save);
+const suite = await deploySuite({ viem, publicClient, deployer, artifacts, log: (l) => console.log(l) }, cfg, record, save);
 
 console.log('\nchecking the wiring on-chain');
 const checks = await checkSuite({ viem, publicClient, deployer }, cfg, suite, record);

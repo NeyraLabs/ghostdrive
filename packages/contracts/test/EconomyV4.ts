@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { network } from 'hardhat';
+import { artifacts, network } from 'hardhat';
 import {
   encodeAbiParameters, encodeFunctionData, getAddress, keccak256, parseEther, parseSignature, stringToHex, toHex, zeroAddress, zeroHash,
   type Address, type Hex,
@@ -94,7 +94,7 @@ describe('suite v4 end to end on the deploy script', () => {
     const thresholds = [0n, 3n, 5n, 8n] as [bigint, bigint, bigint, bigint];
     const c = { ...cfg, thresholds };
     let rec = newRecordV4(c, addr(deployer));
-    const env = { viem, publicClient, deployer };
+    const env = { viem, publicClient, deployer, artifacts };
     const s = await deploySuiteV4(env, c, rec, (x) => { rec = x; });
     const checks = await checkSuiteV4(env, c, s, rec);
     assert.deepEqual(checks.filter((x) => !x.ok), []);

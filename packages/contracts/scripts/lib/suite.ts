@@ -31,11 +31,52 @@ export interface DeploymentRecord {
   checkedAt?: string;
 }
 
+export interface ArtifactReader {
+  readArtifact(name: string): Promise<{
+    deployedBytecode?: string;
+    immutableReferences?: Record<string, { start: number; length: number }[]>;
+    deployedLinkReferences?: Record<string, Record<string, { start: number; length: number }[]>>;
+  }>;
+}
+
 export interface SuiteEnv {
   viem: Viem;
   publicClient: Client;
   deployer: Client;
   log?: (line: string) => void;
+  /** When given (the deploy scripts pass Hardhat's), adopted code is checked against the artifact bytecode. */
+  artifacts?: ArtifactReader;
+}
+
+/**
+ * True when `code` is the artifact's deployed bytecode, with the immutable and linked-library ranges masked:
+ * those bytes are filled in at deployment, so they differ from the artifact while the contract is the same.
+ */
+export function sameDeployedBytecode(code: string, artifact: Awaited<ReturnType<ArtifactReader['readArtifact']>>): boolean {
+  const want = artifact.deployedBytecode?.toLowerCase();
+  const got = code.toLowerCase();
+  if (!want || want === '0x' || got.length !== want.length) return false;
+  const masked = new Array<boolean>(got.length).fill(false);
+  const mask = (refs?: { start: number; length: number }[]) => {
+    for (const r of refs ?? []) for (let i = 0; i < r.length * 2; i++) masked[2 + r.start * 2 + i] = true;
+  };
+  for (const refs of Object.values(artifact.immutableReferences ?? {})) mask(refs);
+  for (const libs of Object.values(artifact.deployedLinkReferences ?? {})) for (const refs of Object.values(libs)) mask(refs);
+  for (let i = 0; i < got.length; i++) if (!masked[i] && got[i] !== want[i]) return false;
+  return true;
+}
+
+/**
+ * Refuses to adopt code that is not the named contract's bytecode. A recorded or recovered address having
+ * *some* code proves nothing about which contract it is: a swapped record entry, or another transaction of
+ * the deployer's landing at the predicted CREATE address, would otherwise be wired and funded as this pool.
+ */
+export async function verifyAdoptedBytecode(env: SuiteEnv, key: string, name: string, address: Address, code: string): Promise<void> {
+  if (!env.artifacts) return;
+  const artifact = await env.artifacts.readArtifact(name);
+  if (!sameDeployedBytecode(code, artifact)) {
+    throw new Error(`${key} at ${address} does not hold ${name} bytecode; refusing to adopt it`);
+  }
 }
 
 export const ROLE = {
@@ -65,6 +106,7 @@ export async function deploySuite(env: SuiteEnv, cfg: SuiteConfig, record: Deplo
     if (prev) {
       const code = await publicClient.getCode({ address: prev.address });
       if (code && code !== '0x') {
+        await verifyAdoptedBytecode(env, key, name, prev.address, code);
         handles[key] = await viem.getContractAt(name, prev.address);
         log(`  = ${key.padEnd(16)} ${prev.address} (recorded)`);
         return handles[key];
@@ -83,6 +125,7 @@ export async function deploySuite(env: SuiteEnv, cfg: SuiteConfig, record: Deplo
       for (let i = 0; i < 30; i++) {
         const code = await publicClient.getCode({ address: predicted });
         if (code && code !== '0x') {
+          await verifyAdoptedBytecode(env, key, name, predicted, code);
           record.contracts[key] = { name, address: predicted, args: a, tx: null, block: null, gasUsed: null, recovered: true };
           save(record);
           log(`  + ${key.padEnd(16)} ${predicted}  (recovered after RPC error)`);

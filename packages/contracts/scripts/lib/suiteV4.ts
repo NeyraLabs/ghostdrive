@@ -14,7 +14,7 @@ import { getAddress, type Address, type Hex, zeroAddress } from 'viem';
 import { emissionTable, firstYearTable } from '../../../protocol/src/emission.ts';
 import { SUPPLY } from './config.ts';
 import { genesisRowsV4, type SuiteConfigV4 } from './configV4.ts';
-import { ROLE, type Check, type DeploymentRecord, type SuiteEnv } from './suite.ts';
+import { ROLE, verifyAdoptedBytecode, type Check, type DeploymentRecord, type SuiteEnv } from './suite.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -37,6 +37,7 @@ export async function deploySuiteV4(env: SuiteEnv, cfg: SuiteConfigV4, record: D
     if (prev) {
       const code = await publicClient.getCode({ address: prev.address });
       if (!code || code === '0x') throw new Error(`${key} is recorded at ${prev.address} but has no code there`);
+      await verifyAdoptedBytecode(env, key, name, prev.address, code);
       handles[key] = await viem.getContractAt(name, prev.address);
       log(`  = ${key.padEnd(16)} ${prev.address} (recorded)`);
       return handles[key];
