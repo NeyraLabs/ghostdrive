@@ -133,9 +133,18 @@ export class MemoryIndex {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     if (bytes.length < 8 || view.getUint32(0) !== MAGIC) throw new Error('not a memory index');
     const len = view.getUint32(4);
+    if (8 + len > bytes.length) throw new Error('not a memory index');
     const header = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + len))) as Header;
-    // (`Array.isArray` would widen a readonly array to any[]; a length check keeps the type.)
-    if (header.v !== 1 || typeof header.chunks?.length !== 'number') throw new Error('unknown memory index version');
+    if (!header || typeof header !== 'object' || header.v !== 1 || typeof header.model !== 'string' || !Number.isSafeInteger(header.dim) || header.dim < 1
+      || !Array.isArray(header.chunks) || !header.refs || typeof header.refs !== 'object' || Array.isArray(header.refs)
+      || !Object.values(header.refs).every((fp) => typeof fp === 'string')) {
+      throw new Error('unknown memory index version');
+    }
+    // A passage whose source is not in refs can never be removed or replaced (removeRef keys off refs),
+    // so a snapshot that lost its refs would keep deleted text searchable for ever: it is damaged, refuse it.
+    if (!header.chunks.every((c) => !!c && typeof c === 'object' && typeof c.ref === 'string' && Object.prototype.hasOwnProperty.call(header.refs, c.ref))) {
+      throw new Error('memory index passage has no source');
+    }
     const chunks: MemoryChunk[] = header.chunks.map((c: MemoryChunk): MemoryChunk => ({
       id: String(c.id), ref: String(c.ref), kind: c.kind, title: String(c.title), text: String(c.text), updated: Number(c.updated),
       ...(c.group && typeof c.group.id === 'string' && typeof c.group.name === 'string' ? { group: { id: c.group.id, name: c.group.name } } : {}),
@@ -147,7 +156,7 @@ export class MemoryIndex {
     if (bytes.length - start !== expected) throw new Error('memory index vectors do not match its passages');
     index.chunks = chunks;
     index.vectors = new Float32Array(bytes.slice(start, start + expected).buffer);
-    for (const [ref, fp] of Object.entries(header.refs ?? {})) index.refs.set(ref, fp);
+    for (const [ref, fp] of Object.entries(header.refs)) index.refs.set(ref, fp);
     index.rebuildRows();
     return index;
   }
