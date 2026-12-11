@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KeyRing, MemoryBlockstore } from '@ghostdrive/protocol';
 import { GhostNode, createApiServer } from '@ghostdrive/node';
-import { Ghostdrive, GhostdriveError, keywordScore, memoryMarkdown, slugify } from '../client.js';
+import { Ghostdrive, GhostdriveError, keywordScore, memoryMarkdown, proveNode, slugify } from '../client.js';
 import { connectLocal } from '../node.js';
 
 let node: GhostNode;
@@ -196,6 +196,13 @@ describe('@ghostdrive/sdk', () => {
       process.env.GHOSTDRIVE_SECRET_STORE = before.store;
       if (before.kek === undefined) delete process.env.GHOSTDRIVE_NODE_KEK; else process.env.GHOSTDRIVE_NODE_KEK = before.kek;
     }
+  });
+
+  it('proveNode dials /v1/proof even when the base ends in a slash', async () => {
+    const seen: string[] = [];
+    const fake = (async (input: RequestInfo | URL) => { seen.push(String(input)); return new Response('{}', { status: 404 }); }) as typeof fetch;
+    await expect(proveNode('https://node.example/', TOKEN, fake)).resolves.toBe('mismatch');
+    expect(new URL(seen[0]!).pathname).toBe('/v1/proof');
   });
 
   it('helpers: slugs and keyword scores', () => {
