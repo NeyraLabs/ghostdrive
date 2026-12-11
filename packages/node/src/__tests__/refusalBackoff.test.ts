@@ -280,6 +280,15 @@ describe('hostile or broken providers, read-only gas refresh, accept recheck', (
     expect(k2.memory().walletsSpent).toEqual({});
   });
 
+  it('a saved refusal dated far ahead is clamped to one cooldown, not kept for good', () => {
+    const t = Date.now();
+    const k = new ShardKeeper({ sets: [], memory: { refusedUntil: { '0xaa': t + 365 * 24 * HOUR, '0xbb': t + 10 * 60_000 }, walletsSpent: {} } } as never);
+    const until = k.memory().refusedUntil;
+    expect(until['0xaa']).toBeGreaterThan(t + HOUR - 1_000);
+    expect(until['0xaa']).toBeLessThanOrEqual(t + HOUR + 1_000); // one cooldown from the restart, not a year
+    expect(until['0xbb']).toBe(t + 10 * 60_000); // a refusal still inside its cooldown is kept as saved
+  });
+
   it('sends from one account run one at a time (the keeper and the deal-wallet pool share the queue)', async () => {
     const order: string[] = [];
     const job = (name: string, ms: number) => serialized('0xMAIN', async () => { order.push(`${name}+`); await new Promise((r) => setTimeout(r, ms)); order.push(`${name}-`); });
