@@ -198,6 +198,18 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  // a 200 whose body is not JSON escaped as a raw SyntaxError, against the documented
+  // "errors are GhostdriveError with the node's message and HTTP status"
+  it('reports a malformed JSON success body as a GhostdriveError, not a SyntaxError', async () => {
+    const fake = (async () => new Response('not json', { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+    const client = new Ghostdrive({ url: 'http://127.0.0.1:5369', token: TOKEN, prove: false, fetch: fake });
+    await expect(client.status()).rejects.toBeInstanceOf(GhostdriveError);
+    await expect(client.status()).rejects.toMatchObject({ status: 200 });
+    await expect(client.status()).rejects.toThrow(/malformed JSON/);
+    await expect(client.files.add('a.txt', 'hi')).rejects.toBeInstanceOf(GhostdriveError);
+    await expect(client.files.add('a.txt', 'hi')).rejects.toThrow(/malformed JSON/);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
