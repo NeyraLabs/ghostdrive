@@ -198,6 +198,16 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('connectLocal reads a config.json saved with a UTF-8 BOM', async () => {
+    const repo = join(dir, 'bom-repo');
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(repo, { recursive: true });
+    await writeFile(join(repo, 'api.token'), `${TOKEN}\n`);
+    await writeFile(join(repo, 'config.json'), `\uFEFF${JSON.stringify({ apiHost: '127.0.0.1', apiPort: port })}`);
+    const local = await connectLocal({ repo, withoutKeys: true });
+    expect((await local.status()).peerId).toBe(node.peerId);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
