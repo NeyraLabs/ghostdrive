@@ -179,3 +179,21 @@ describe('pulse', () => {
     await pulse.stop();
   });
 });
+
+describe('pulse lifecycle', () => {
+  it('starting twice and restarting the same Pulse counts saved members once', async () => {
+    const t = Date.parse('2026-11-10T05:30:00Z');
+    await writeFile(join(dir, 'joins.json'), JSON.stringify({ v: 1, tickets: { a: ['passkey', '2026-11-10'] }, hours: { '2026-11-10T04': 1 }, last: t - 3_600_000 }));
+    const f = fakeLibp2p([]);
+    const pulse = new Pulse({ libp2p: f.lp, dir, port: 0, nodeProtocol: NODE, workBits: BITS, now: () => t });
+    await pulse.start();
+    await pulse.start();
+    expect((await pulse.stats()).joined).toMatchObject({ total: 1, today: 1, byMethod: expect.objectContaining({ passkey: 1 }) });
+    await pulse.stop();
+    await pulse.start();
+    const s = await pulse.stats();
+    expect(s.joined).toMatchObject({ total: 1, today: 1, byMethod: expect.objectContaining({ passkey: 1 }) });
+    expect(s.recent?.byHour.reduce((a, b) => a + b, 0)).toBe(1);
+    await pulse.stop();
+  });
+});
