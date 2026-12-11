@@ -49,6 +49,10 @@ export function pageMayDial(addr: string): boolean {
   }
   if (proto === 'ip4') return !ip4Private(host);
   if (proto === 'ip6') return !ip6Private(host);
-  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') {
+    // .i2p, .bit and .eth are alternative naming systems, not DNS delegations: no public relay
+    // answers under them and no certificate covers them, like .onion and the other special-use names.
+    return !/(^|\.)(local|lan|internal|localhost)$/i.test(host) && !/(^|\.)(i2p|bit|eth)\.?$/i.test(host);
+  }
   return false;
 }
