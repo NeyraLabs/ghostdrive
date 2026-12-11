@@ -157,7 +157,13 @@ export async function runMiningEpoch(input: EpochInput): Promise<EpochResult> {
     into.set(k, (into.get(k) ?? 0n) + a.amount);
   }
   // Corrections become debts, paid back out of the address's own next allocations; what is withheld returns to carry.
-  const debts = new Map<string, bigint>(Object.entries(state.debts ?? {}).map(([k, v]) => [normalizeAddress(k), BigInt(v)]));
+  const debts = new Map<string, bigint>();
+  for (const [k, v] of Object.entries(state.debts ?? {})) {
+    const owed = BigInt(v);
+    if (owed < 0n) throw new MiningEpochError('a debt is an amount owed, never negative');
+    const a = normalizeAddress(k);
+    debts.set(a, (debts.get(a) ?? 0n) + owed);
+  }
   for (const [k, v] of Object.entries(input.corrections ?? {})) {
     const owed = BigInt(v);
     if (owed < 0n) throw new MiningEpochError('a correction is an amount owed, never negative');
