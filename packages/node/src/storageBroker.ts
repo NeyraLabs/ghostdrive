@@ -128,6 +128,7 @@ const MAX_JSON = 32 * 1024;
 
 export class StorageBroker {
   private server: Server | null = null;
+  private starting: Promise<void> | null = null;
   private ledger: StorageLedger;
   private persisted = 0;
   private readonly hot: FsBlockstore;
@@ -181,8 +182,20 @@ export class StorageBroker {
   private now(): number { return this.o.now?.() ?? Date.now(); }
   private file(name: string): string { return join(this.o.dir, name); }
 
+  /** Starting twice must not leak the first server and timer past stop; restarting must not recount the segments already loaded. */
   async start(): Promise<void> {
+    if (this.server) return;
+    this.starting ??= this.doStart().finally(() => { this.starting = null; });
+    return this.starting;
+  }
+
+  private async doStart(): Promise<void> {
     await mkdir(this.o.dir, { recursive: true, mode: 0o700 });
+    // What the logs rebuild below starts empty each time, or a restart counts every segment twice.
+    this.segments.length = 0;
+    this.index.clear();
+    this.pending.clear();
+    this.bought.clear();
     const events = (await readLines(this.file('ledger.jsonl'))).map((l) => JSON.parse(l) as LedgerEvent);
     this.ledger = StorageLedger.replay(events, this.ledgerOptions());
     await this.loadTokenKey();
@@ -191,19 +204,28 @@ export class StorageBroker {
     for (const line of await readLines(this.file('segments.jsonl'))) this.addSegment(JSON.parse(line) as SegmentRecord);
     const t = this.now();
     for (const b of this.ledger.kept()) if (!this.index.has(b.cid)) this.pending.set(b.cid, { size: b.size, since: t });
-    this.server = createServer((req, res) => { void this.handle(req, res); });
-    await new Promise<void>((resolve, reject) => {
-      this.server!.once('error', reject);
-      this.server!.listen(this.o.port, '127.0.0.1', () => resolve());
-    });
+    const server = createServer((req, res) => { void this.handle(req, res); });
+    this.server = server;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(this.o.port, '127.0.0.1', () => resolve());
+      });
+    } catch (err) {
+      if (this.server === server) this.server = null;
+      throw err;
+    }
     this.timer = setInterval(() => { void this.flushCold(false).catch((err: unknown) => this.o.log?.(`storage: Filecoin flush failed: ${short(err)}`)); }, 60_000);
     this.timer.unref();
     this.o.log?.(`storage: http://127.0.0.1:${this.port}/storage/stats (${this.segments.length} segments on Filecoin, ${this.pending.size} blocks waiting)`);
   }
 
   async stop(): Promise<void> {
-    if (this.timer) clearInterval(this.timer);
-    await new Promise<void>((r) => { if (this.server) this.server.close(() => r()); else r(); });
+    await this.starting?.catch(() => undefined);
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    const server = this.server;
+    this.server = null;
+    await new Promise<void>((r) => { if (server) server.close(() => r()); else r(); });
     await this.flushing;
     await this.writes;
   }
