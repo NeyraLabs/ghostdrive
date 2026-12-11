@@ -295,9 +295,19 @@ export class Messages {
     const [identity, mailbox] = await Promise.all([keys.identity(), keys.mailbox()]);
     let boxKey = opts.boxKey;
     if (!boxKey) {
-      const found = await this.gd.json<{ record?: { boxKey: string } }>('POST', '/v1/lookup', { ghostId: to }).catch(() => null);
-      boxKey = found?.record?.boxKey;
-      if (!boxKey) throw new GhostdriveError('nobody is receiving for that Ghost ID right now; pass their mailbox key as boxKey');
+      let found: { record?: { ghostId?: unknown; boxKey?: unknown } } | null = null;
+      let lookupFailed = false;
+      try { found = await this.gd.json('POST', '/v1/lookup', { ghostId: to }); } catch { lookupFailed = true; }
+      if (lookupFailed) throw new GhostdriveError('nobody is receiving for that Ghost ID right now; pass their mailbox key as boxKey');
+      // A 200 whose record is missing, carries no usable mailbox key, or names a different Ghost ID is not
+      // "nobody receiving": it used to read as exactly that, crash inside the sealer on a non-string key, or
+      // seal the message to somebody else's key. Refuse it as the malformed answer it is.
+      const record = found && typeof found === 'object' && !Array.isArray(found) ? found.record : undefined;
+      if (!record || typeof record !== 'object' || Array.isArray(record) || record.ghostId !== to
+        || typeof record.boxKey !== 'string' || !record.boxKey.trim()) {
+        throw new GhostdriveError('the Ghostdrive node answered POST /v1/lookup with a malformed lookup response (no mailbox key for that Ghost ID)');
+      }
+      boxKey = record.boxKey;
     }
     const body: Omit<MessageBody, 'boxKey'> = { text, at: Date.now(), ...(opts.cap ? { cap: opts.cap } : {}) };
     const envelope = await sealMessage(identity, mailbox, { ghostId: to, boxKey }, body);
