@@ -250,3 +250,26 @@ describe('the node in the vault\u2019s device list', () => {
     off();
   }, 30_000);
 });
+
+describe('Mesh.stop: live tunnels', () => {
+  it('cuts a tunnel connection that is already open, not only the listener', async () => {
+    const root = new Uint8Array(randomBytes(32));
+    const echo = await echoServer();
+    const server = await device(root, () => ({}), { echo });
+    const laptop = await device(root, () => ({}));
+    const local = await laptop.mesh!.listen({ name: 'echo', remote: addr(server), local: 0 }, ma(server));
+    const port = (local.address() as AddressInfo).port;
+    const client = connect({ host: '127.0.0.1', port });
+    await once(client, 'connect');
+    const chunks: Buffer[] = [];
+    client.on('data', (c: Buffer) => chunks.push(c));
+    client.write('before-stop');
+    await until(async () => Buffer.concat(chunks).toString() === 'before-stop');
+    await laptop.mesh!.stop();
+    // The listener closing does not end an open connection: without cutting it, this socket would keep
+    // tunnelling to the echo service after the mesh stopped.
+    await until(async () => client.destroyed, 5_000);
+    expect(Buffer.concat(chunks).toString()).toBe('before-stop');
+    client.destroy();
+  }, 30_000);
+});

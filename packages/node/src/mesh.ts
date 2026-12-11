@@ -77,6 +77,8 @@ export class Mesh {
   /** Connections that passed the proof, by connection id. */
   private readonly trusted = new Map<string, { peer: string; epoch: number; at: number }>();
   private readonly servers: Server[] = [];
+  /** Live tunnel sockets, both ends (accepted by `listen`, opened by `serveTunnel`), so `stop` cuts them too. */
+  private readonly tunnelSockets = new Set<Socket>();
   private readonly log: (line: string) => void;
   private readonly onClose = (e: CustomEvent<Connection>): void => { this.trusted.delete(e.detail.id); };
 
@@ -95,6 +97,16 @@ export class Mesh {
     await this.o.libp2p.unhandle(MESH_AUTH_PROTOCOL).catch(() => undefined);
     await this.o.libp2p.unhandle(TUNNEL_PROTOCOL).catch(() => undefined);
     for (const s of this.servers.splice(0)) s.close();
+    // Closing a listener leaves its open connections piping: a tunnel opened before the stop would keep
+    // forwarding to (or from) the local service until the client happened to hang up.
+    for (const socket of this.tunnelSockets) socket.destroy();
+    this.tunnelSockets.clear();
+  }
+
+  private track(socket: Socket): Socket {
+    this.tunnelSockets.add(socket);
+    socket.once('close', () => { this.tunnelSockets.delete(socket); });
+    return socket;
   }
 
   /** True when this connection's other end proved it is one of the vault's devices. */
@@ -219,7 +231,7 @@ export class Mesh {
       const port = Object.hasOwn(services, ask.service) ? services[ask.service] : undefined;
       if (port !== undefined && !(Number.isInteger(port) && port > 0 && port < 65536)) { await lp.write(enc({ error: `no service "${ask.service}" on this device` }), { signal }); await stream.close(); return; }
       if (!port) { await lp.write(enc({ error: `no service "${ask.service}" on this device` }), { signal }); await stream.close(); return; }
-      const socket = connect({ host: '127.0.0.1', port, allowHalfOpen: true });
+      const socket = this.track(connect({ host: '127.0.0.1', port, allowHalfOpen: true }));
       try { await once(socket, 'connect', { signal }); } catch (err) {
         socket.destroy();
         await lp.write(enc({ error: `${ask.service} is not running on this device` }), { signal });
@@ -228,6 +240,7 @@ export class Mesh {
         return;
       }
       await lp.write(enc({ ok: true }), { signal });
+      if (socket.destroyed) { await stream.close().catch(() => undefined); return; } // stopped while connecting
       await pipe(lp.unwrap(), socket);
     } catch (err) {
       stream.abort(err instanceof Error ? err : new Error(String(err)));
@@ -262,7 +275,11 @@ export class Mesh {
   async listen(spec: TunnelSpec, target: PeerId | Multiaddr): Promise<Server> {
     // half-open: a client that has sent everything and closed its side still gets the whole answer
     const server = createServer({ allowHalfOpen: true }, (socket) => {
-      void this.tunnel(target, spec.name).then((stream) => pipe(stream, socket), (err: unknown) => {
+      this.track(socket);
+      void this.tunnel(target, spec.name).then((stream) => {
+        if (socket.destroyed) { void stream.close().catch(() => undefined); return; } // stopped while dialling
+        return pipe(stream, socket);
+      }, (err: unknown) => {
         this.log(`mesh: tunnel ${spec.name}: ${err instanceof Error ? err.message : String(err)}`);
         socket.destroy();
       });
