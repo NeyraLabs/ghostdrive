@@ -22,6 +22,15 @@ export interface LocalOptions {
 }
 
 export async function connectLocal(opts: LocalOptions = {}): Promise<Ghostdrive> {
+  // A JavaScript caller passing the path itself (connectLocal('/path')) or a non-string repo used to fall
+  // through to $GHOSTDRIVE_REPO / ~/.ghostdrive and open that repository -- keys included -- instead of the one
+  // named, or crash inside path.join with a message about a missing repository. Refuse both by name.
+  if (typeof opts !== 'object' || opts === null || Array.isArray(opts)) {
+    throw new GhostdriveError('connectLocal options must be an object, e.g. connectLocal({ repo: \'/path/to/repo\' })');
+  }
+  if (opts.repo !== undefined && typeof opts.repo !== 'string') {
+    throw new GhostdriveError('connectLocal repo must be a string path, e.g. connectLocal({ repo: \'/path/to/repo\' })');
+  }
   const repo = opts.repo ?? process.env.GHOSTDRIVE_REPO ?? join(homedir(), '.ghostdrive');
   let token: string;
   let config: { apiHost?: string; apiPort?: number };
