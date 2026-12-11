@@ -198,6 +198,18 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('connectLocal refuses an api.token with whitespace or control characters inside it, instead of proving with a token no header can carry', async () => {
+    const { mkdir } = await import('node:fs/promises');
+    for (const [label, token] of [['two-lines', 'abc\ndef'], ['space', 'abc def'], ['tab', 'abc\tdef'], ['control', 'abc\u0001def'], ['non-ascii', 'abc\u00e9def']] as const) {
+      const repo = join(dir, `bad-token-${label}`);
+      await mkdir(repo, { recursive: true });
+      await writeFile(join(repo, 'api.token'), `${token}\n`);
+      await writeFile(join(repo, 'config.json'), JSON.stringify({ apiHost: '127.0.0.1', apiPort: port }));
+      await expect(connectLocal({ repo, withoutKeys: true })).rejects.toBeInstanceOf(GhostdriveError);
+      await expect(connectLocal({ repo, withoutKeys: true })).rejects.toThrow(/api\.token contains/);
+    }
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

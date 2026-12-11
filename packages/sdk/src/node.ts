@@ -33,6 +33,13 @@ export async function connectLocal(opts: LocalOptions = {}): Promise<Ghostdrive>
   } catch (err) {
     throw new GhostdriveError(`no Ghostdrive repository at ${repo}: run \`ghostdrive init\` (${err instanceof Error ? err.message : String(err)})`);
   }
+  // The token the node writes is base64url, and it travels as a bearer header: a hand-edited api.token with
+  // whitespace or control characters inside it (two lines pasted together, a stray tab) or non-ASCII bytes can
+  // never be that header -- fetch refuses it or mangles it, and the proof then reads as a wrong token or another
+  // program on the port. Name the file here instead. (Leading/trailing whitespace is already trimmed above.)
+  if (token && !/^[!-~]+$/.test(token)) {
+    throw new GhostdriveError(`no Ghostdrive repository at ${repo}: api.token contains whitespace, control or non-ASCII characters, so it is not a bearer token; run \`ghostdrive init\``);
+  }
   // the node on this computer, always proved before the token goes to it, even on a LAN address
   const url = localNodeTarget(config.apiHost, config.apiPort).base;
   if (opts.withoutKeys) return new Ghostdrive({ url, token, local: true });
