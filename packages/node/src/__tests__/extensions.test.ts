@@ -48,6 +48,14 @@ describe('extensions: daemon steps', () => {
     await stops[0]!();
     expect(seen).toEqual(['t1', 't2', 'stop1']);
   });
+
+  it('stops already-started hooks when a later hook throws', async () => {
+    const seen: string[] = [];
+    registerDaemonHook({ name: 't-fail-1', at: 'after-peer-events', run: async () => { seen.push('started'); return () => { seen.push('stopped'); }; } });
+    registerDaemonHook({ name: 't-fail-2', at: 'after-peer-events', run: async () => { throw new Error('boom'); } });
+    await expect(runDaemonHooks('after-peer-events', { repo: {} as Repo, node, print: () => undefined })).rejects.toThrow(/boom/);
+    expect(seen).toEqual(['started', 'stopped']);
+  });
 });
 
 describe('extensions: providers', () => {

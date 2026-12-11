@@ -108,9 +108,14 @@ export function daemonHooksAt(at: DaemonPoint): readonly DaemonHook[] { return d
 /** Runs the hooks of `at` in registration order; returns what they asked to be stopped, in the same order. */
 export async function runDaemonHooks(at: DaemonPoint, ctx: DaemonContext): Promise<DaemonStop[]> {
   const stops: DaemonStop[] = [];
-  for (const h of daemonHooksAt(at)) {
-    const stop = await h.run(ctx);
-    if (stop) stops.push(stop);
+  try {
+    for (const h of daemonHooksAt(at)) {
+      const stop = await h.run(ctx);
+      if (stop) stops.push(stop);
+    }
+  } catch (err) {
+    for (const stop of stops.reverse()) { try { await stop(); } catch { /* the hook error is the one that matters */ } }
+    throw err;
   }
   return stops;
 }
