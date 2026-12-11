@@ -65,6 +65,15 @@ export interface SelectOptions {
   readonly degrade?: boolean;
 }
 
+/**
+ * The `ghostdrive market --max-price` value: token units are a decimal whole number. BigInt() alone
+ * reads `0x10` as 16 and ` 10`/`+10` as 10, so a mistyped cap silently became a different cap.
+ */
+export function marketMaxPrice(value: string): bigint {
+  if (!/^\d+$/.test(value)) throw new Error('--max-price is a whole number of token units, 0 or more');
+  return BigInt(value);
+}
+
 export class NotEnoughProvidersError extends Error {
   override readonly name = 'NotEnoughProvidersError';
   constructor(readonly wanted: number, readonly found: number) {

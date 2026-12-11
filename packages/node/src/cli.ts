@@ -774,10 +774,11 @@ program.command('market')
   .option('--shard-gib <n>', 'GiB each provider would hold', '1')
   .option('--max-price <units>', 'highest price per GiB per epoch')
   .action(async (o: { count: string; shardGib: string; maxPrice?: string }) => {
+    const { marketMaxPrice, readListings, readReputation, reliability, selectProviders, NotEnoughProvidersError } = await import('./market.js');
+    const maxPrice = o.maxPrice === undefined ? undefined : marketMaxPrice(o.maxPrice); // before any chain read
     const repo = await openRepo(repoPath());
     const cfg = await readProviderConfig(repo);
     if (!cfg?.registry) throw new Error('run `ghostdrive provider setup --registry <address>` first');
-    const { readListings, readReputation, reliability, selectProviders, NotEnoughProvidersError } = await import('./market.js');
     const { publicClient } = await chainClients(cfg.rpcUrl);
     const listings = await readListings(publicClient as never, cfg.registry as `0x${string}`);
     const rep = await readReputation(publicClient as never, cfg.escrow as `0x${string}`);
@@ -787,7 +788,7 @@ program.command('market')
     }));
     try {
       const picked = selectProviders(listings, rep, {
-        count: Number(o.count), shardGiB: Number(o.shardGib), ...(o.maxPrice ? { maxPricePerGiBEpoch: BigInt(o.maxPrice) } : {}),
+        count: Number(o.count), shardGiB: Number(o.shardGib), ...(maxPrice !== undefined ? { maxPricePerGiBEpoch: maxPrice } : {}),
       });
       print({ providers: rows, selected: picked.map((p) => p.address) });
     } catch (err) {
