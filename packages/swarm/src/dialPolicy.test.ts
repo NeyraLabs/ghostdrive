@@ -32,5 +32,19 @@ describe('what a page may dial (a page’s connect-src)', () => {
     for (const ip of ['8.8.8.8', '100.128.0.1', '172.32.0.1', '203.0.113.9']) expect(ip4Private(ip), ip).toBe(false);
     for (const ip of ['::1', 'fd00::1', 'fc12::1', 'fe80::1', '::ffff:10.0.0.1']) expect(ip6Private(ip), ip).toBe(true);
     expect(ip6Private('2606:4700::1111')).toBe(false);
+    // loopback and unspecified respelled are still loopback and unspecified
+    for (const ip of ['0:0:0:0:0:0:0:1', '0::1', '::0001', '0:0:0:0:0:0:0:0', '0::']) expect(ip6Private(ip), ip).toBe(true);
+  });
+
+  it('judges a private IPv6 literal under a DNS component, or respelled as loopback, by its address', () => {
+    for (const a of [
+      '/dns6/::1/tcp/443/wss', '/dns/fd00::1/tcp/443/wss', '/dnsaddr/fe80::1/tcp/443/wss',
+      '/dns6/[::1]/tcp/443/wss', '/dns6/::ffff:10.0.0.1/tcp/443/wss',
+      '/ip6/0:0:0:0:0:0:0:1/tcp/443/wss', '/ip6/0::1/tcp/443/wss', '/ip6/0:0:0:0:0:0:0:0/tcp/443/wss',
+    ]) {
+      expect(pageMayDial(a + P), a).toBe(false);
+    }
+    expect(pageMayDial(`/dns6/2606:4700::1111/tcp/443/wss${P}`)).toBe(true);
+    expect(pageMayDial(`/ip6/2606:4700::1111/tcp/443/wss${P}`)).toBe(true);
   });
 });
