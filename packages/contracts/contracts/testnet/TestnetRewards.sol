@@ -37,13 +37,19 @@ contract TestnetRewards is Ownable2Step, Pausable {
     constructor(IERC20 token_, address owner_, address awarder_) Ownable(owner_) {
         if (block.chainid == 1 || block.chainid == 8453) revert NotATestnet();
         if (address(token_) == address(0) || awarder_ == address(0)) revert ZeroAddress();
+        // Itself in any role can never work and nobody can withdraw the pool: as token, claims would call
+        // transfer() on itself; as awarder, only itself could setRoot; as owner, only itself could pause
+        // or name a new awarder. Refuse all three (token is immutable; the others could never be rotated).
+        if (address(token_) == address(this) || owner_ == address(this) || awarder_ == address(this)) {
+            revert ZeroAddress();
+        }
         token = token_;
         awarder = awarder_;
         emit AwarderSet(awarder_);
     }
 
     function setAwarder(address awarder_) external onlyOwner {
-        if (awarder_ == address(0)) revert ZeroAddress();
+        if (awarder_ == address(0) || awarder_ == address(this)) revert ZeroAddress();
         awarder = awarder_;
         emit AwarderSet(awarder_);
     }
