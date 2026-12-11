@@ -275,22 +275,28 @@ export class RewardLedger {
    * receipt from an unlisted signer or escrow, or one that does not verify; the caller checks each tx against the chain.
    */
   async ingestStorage(receipts: readonly StorageReceipt[]): Promise<number> {
-    let n = 0;
+    // Validate the whole batch before counting any of it: a refused receipt must not leave the
+    // earlier ones eligible behind a throw the caller reads as "nothing was ingested".
+    const staged: { c: string; provider: string; deal: string; weight: bigint; payout: string }[] = [];
     for (const r of receipts) {
       if (this.operators && !this.operators.has(r.signer)) throw new LedgerError(`storage receipt signer ${r.signer.slice(0, 16)}… is not on the operator list`);
       await verifyStorageReceipt(r);
       const key = `${r.body.chain_id}:${r.body.escrow}`;
       if (this.escrows && !this.escrows.has(key)) throw new LedgerError(`escrow ${key} is not on the escrow list`);
-      const c = await storageCommitment(r.body);
+      staged.push({
+        c: await storageCommitment(r.body), provider: r.body.provider.toLowerCase(),
+        deal: `${key}:${r.body.deal_id}`, weight: storageWeight(r.body), payout: r.body.provider,
+      });
+    }
+    let n = 0;
+    for (const { c, provider, deal, weight, payout } of staged) {
       if (this.services.has(c)) continue;
       // a provider's deals count up to a cap: many declared-size deals cannot take the pool
-      const provider = r.body.provider.toLowerCase();
       const deals = this.providerDeals.get(provider) ?? new Set<string>();
-      const deal = `${key}:${r.body.deal_id}`;
       if (!deals.has(deal) && deals.size >= STORAGE_COUNT.maxDealsPerProvider) continue;
       deals.add(deal);
       this.providerDeals.set(provider, deals);
-      this.services.set(c, { pool: 'storage', weight: storageWeight(r.body), payout: r.body.provider });
+      this.services.set(c, { pool: 'storage', weight, payout });
       n += 1;
     }
     return n;
