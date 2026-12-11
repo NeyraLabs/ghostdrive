@@ -198,6 +198,14 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('messages.send refuses a blank recipient or text instead of sealing an empty message', async () => {
+    const seen: string[] = [];
+    const fake = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, keys: await KeyRing.fromRootMaterial(vaultRoot), fetch: (async (input: RequestInfo | URL) => { seen.push(String(input)); return new Response('{}'); }) as typeof fetch });
+    await expect(fake.messages.send('  ', 'hi', { boxKey: 'x' })).rejects.toThrow(/recipient/);
+    await expect(fake.messages.send('some-ghost-id', '  ', { boxKey: 'x' })).rejects.toThrow(/nothing to send/);
+    expect(seen).toEqual([]);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
