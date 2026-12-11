@@ -17,12 +17,15 @@ const IP4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 export function ip4Private(ip: string): boolean {
   const m = IP4.exec(ip);
   if (!m) return false;
-  const [a, b] = [Number(m[1]), Number(m[2])];
+  const [a, b, c] = [Number(m[1]), Number(m[2]), Number(m[3])];
   return a === 0 || a === 10 || a === 127 || a >= 224
     || (a === 100 && b >= 64 && b <= 127)
     || (a === 169 && b === 254)
     || (a === 172 && b >= 16 && b <= 31)
-    || (a === 192 && b === 168);
+    || (a === 192 && b === 168)
+    // AMT anycast relay discovery (192.52.193.0/24): a shared anycast service address, not a
+    // relay host a page dials over wss, and no certificate covers it
+    || (a === 192 && b === 52 && c === 193);
 }
 
 /** Loopback, unique-local, link-local, unspecified and IPv4-mapped private IPv6. */
