@@ -54,6 +54,9 @@ contract StorageEscrow is ReentrancyGuard {
 
     constructor(uint64 blockSeconds, IDrandVerifier drand, address feeVault) {
         if ((blockSeconds == 0) != (address(drand) == address(0))) revert BadParams();
+        // The fee is transferred straight to FEE_VAULT and never credited in `owed`: itself as the fee
+        // vault would trap every epoch's fee here, with no way out. (Zero stays legal: no fee.)
+        if (feeVault == address(this)) revert BadParams();
         BLOCK_SECONDS = blockSeconds;
         DRAND = drand;
         FEE_VAULT = feeVault;
