@@ -78,6 +78,8 @@ export class ProviderHealth {
 
 /** `copies` providers taking pieces of `size`, at most one per operator, the SDK's preferred one first, none left out. */
 export function choosePair(providers: readonly ProviderView[], preferred: readonly bigint[], size: number, copies = 2, excluded: ReadonlySet<bigint> = new Set()): bigint[] {
+  if (!Number.isSafeInteger(copies) || copies < 1) throw new Error(`copies must be a positive whole number (got ${copies})`);
+  if (!Number.isSafeInteger(size) || size < 0) throw new Error(`piece size must be a non-negative whole number of bytes (got ${size})`);
   const fits = providers.filter((p) => p.maxPieceSize >= BigInt(size) && !excluded.has(p.id));
   const order = [...preferred.map((id) => fits.find((p) => p.id === id)).filter((p): p is ProviderView => !!p), ...fits];
   const out: ProviderView[] = [];
@@ -91,6 +93,9 @@ export function choosePair(providers: readonly ProviderView[], preferred: readon
 }
 
 export async function filecoinCold(o: FilecoinColdOptions): Promise<ColdStore> {
+  if (o.copies !== undefined && (!Number.isSafeInteger(o.copies) || o.copies < 1)) {
+    throw new Error(`copies must be a positive whole number (got ${o.copies})`);
+  }
   const [{ Synapse }, chains, { privateKeyToAccount }] = await Promise.all([
     import('@filoz/synapse-sdk'), import('@filoz/synapse-core/chains'), import('viem/accounts'),
   ]);
