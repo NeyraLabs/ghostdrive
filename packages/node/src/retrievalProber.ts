@@ -88,6 +88,8 @@ export interface ProberOptions {
 export class RetrievalProber {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private loops: ReturnType<typeof setInterval>[] = [];
+  /** Bumped by stop(): work that began before a stop must not commit after it. */
+  private stopCount = 0;
   private state: ProbeState | null = null;
   private readonly budget: ProbeBudget;
   readonly stats = { probes: 0, passed: 0, failed: 0, skipped: 0, repairs: 0, published: 0, collected: 0 };
@@ -123,6 +125,7 @@ export class RetrievalProber {
   }
 
   stop(): void {
+    this.stopCount += 1;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     for (const t of this.loops) clearInterval(t);
@@ -210,6 +213,7 @@ export class RetrievalProber {
   /** Reads other owners' reports for today and yesterday from the relays. */
   async collect(): Promise<number> {
     if (!this.o.rendezvous) return 0;
+    const stopCount = this.stopCount;
     const day = probeDay(this.now());
     const found: SignedProbeReport[] = [];
     for (const d of [day, day - 1]) {
@@ -223,6 +227,9 @@ export class RetrievalProber {
         }
       }
     }
+    // Stopped while reading the relays: do not keep or save what was read after the stop
+    // (a restarted prober's state must not be overwritten by this one's older copy).
+    if (stopCount !== this.stopCount) return 0;
     this.keep(found);
     await this.save();
     this.stats.collected += found.length;
