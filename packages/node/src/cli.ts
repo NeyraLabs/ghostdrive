@@ -1407,6 +1407,11 @@ aiCmd.command('set').description('configure the model host')
   .option('--model <name>', 'model name, e.g. qwen3.5:4b')
   .option('--key <apiKey>', 'API key for an openai endpoint (stored in config.json, mode 0600)')
   .action(async (o: { kind?: string; url?: string; model?: string; key?: string }) => {
+    // A mistyped --kind (or an empty --url/--model/--key) must not silently keep the old value and report saved.
+    if (o.kind !== undefined && o.kind !== 'ollama' && o.kind !== 'openai') throw new Error('--kind is ollama or openai');
+    for (const [flag, v] of [['--url', o.url], ['--model', o.model], ['--key', o.key]] as const) {
+      if (v !== undefined && !v.trim()) throw new Error(`${flag} needs a value`);
+    }
     const repo = await openRepo(repoPath());
     const kind = o.kind === 'openai' ? 'openai' : o.kind === 'ollama' ? 'ollama' : repo.config.ai.kind;
     const ai = {
