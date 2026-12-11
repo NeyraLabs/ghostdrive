@@ -197,7 +197,8 @@ export class Ghostdrive {
   }
 
   async json<T>(method: string, path: string, body?: unknown): Promise<T> {
-    return (await this.call(method, path, body)).json() as Promise<T>;
+    const res = await this.call(method, path, body);
+    try { return await res.json() as T; } catch { throw new GhostdriveError(`the Ghostdrive node at ${this.base} answered ${method} ${path} with malformed JSON`, res.status); }
   }
 
   /** Keep a text as an encrypted Markdown file under `memory/`; returns its read capability. */
@@ -254,7 +255,9 @@ export class Files {
     const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
     const mime = opts.mime ?? (typeof content === 'string' ? 'text/plain' : 'application/octet-stream');
     const q = `name=${encodeURIComponent(name)}&mime=${encodeURIComponent(mime)}${opts.policy ? `&policy=${opts.policy}` : ''}`;
-    const r = await (await this.gd.call('POST', `/v1/add?${q}`, undefined, bytes)).json() as { cap: string; cid: string; size: number };
+    const res = await this.gd.call('POST', `/v1/add?${q}`, undefined, bytes);
+    let r: { cap: string; cid: string; size: number };
+    try { r = await res.json() as { cap: string; cid: string; size: number }; } catch { throw new GhostdriveError('the Ghostdrive node answered POST /v1/add with malformed JSON', res.status); }
     return { cap: r.cap, cid: r.cid, name, size: r.size };
   }
 
