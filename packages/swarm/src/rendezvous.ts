@@ -46,6 +46,15 @@ export interface RendezvousReply {
 }
 
 const KEY = /^[a-z0-9]{10,128}$/;
+/** Peers remembered as servers / as refusing the protocol, each: past this the least recently seen is forgotten. */
+const MAX_REMEMBERED_PEERS = 1024;
+
+/** Remembers `id` in `set`, evicting the least recently seen past the cap so a long session cannot grow it for good. */
+function remember(set: Set<string>, id: string): void {
+  set.delete(id);
+  set.add(id);
+  while (set.size > MAX_REMEMBERED_PEERS) set.delete(set.values().next().value as string);
+}
 const te = new TextEncoder();
 const td = new TextDecoder();
 
@@ -87,7 +96,7 @@ export class RendezvousClient {
     try {
       stream = await openStream(this.node, server, RENDEZVOUS_PROTOCOL, { signal });
     } catch (err) {
-      if ((err as Error).name === 'UnsupportedProtocolError') this.refused.add(server.toString());
+      if ((err as Error).name === 'UnsupportedProtocolError') remember(this.refused, server.toString());
       return [];
     }
     this.stats.asked += 1;
@@ -101,7 +110,7 @@ export class RendezvousClient {
       const reply: unknown = JSON.parse(td.decode((await lp.read({ signal })).subarray()));
       await stream.close().catch(() => undefined);
       if (!isReply(reply)) return [];
-      this.servers.add(server.toString());
+      remember(this.servers, server.toString());
       const me = this.node.peerId.toString();
       const out = reply.peers.filter((p) => p.id !== me);
       this.stats.found += out.length;
