@@ -168,11 +168,18 @@ export function loadSuiteConfig(overrides: {
   return { ...cfg, hash: keccak256(stringToHex(stringify(cfg))) };
 }
 
-/** JSON with bigints as "123n" strings; `parse` reverses it. Used for config hashes and deployment records. */
+/** JSON with bigints as "123n" strings; `parse` reverses it. Used for config hashes and deployment records.
+ * A plain string that itself looks like "123n" (a profile named so, say) is escaped with a NUL marker, so it
+ * round-trips as a string instead of coming back as a bigint; unescaped "123n" in an old record still parses
+ * as the bigint it was written for, and no other value's spelling (or config hash) changes. */
+const BIGINT_LIKE = /^-?\d+n$/;
+const ESCAPE = '\u0000n:';
 export const stringify = (v: unknown): string =>
-  JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? `${x}n` : x), 2);
+  JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? `${x}n`
+    : typeof x === 'string' && (BIGINT_LIKE.test(x) || x.startsWith(ESCAPE)) ? ESCAPE + x : x), 2);
 export const parse = <T>(s: string): T =>
-  JSON.parse(s, (_k, x) => (typeof x === 'string' && /^-?\d+n$/.test(x) ? BigInt(x.slice(0, -1)) : x)) as T;
+  JSON.parse(s, (_k, x) => (typeof x === 'string' && x.startsWith(ESCAPE) ? x.slice(ESCAPE.length)
+    : typeof x === 'string' && BIGINT_LIKE.test(x) ? BigInt(x.slice(0, -1)) : x)) as T;
 
 /** Genesis rows in table order: the six vaults, the early-contributor row split into one row per wallet. */
 export function genesisRows(cfg: SuiteConfig): { key: string; label: `0x${string}`; amount: bigint }[] {

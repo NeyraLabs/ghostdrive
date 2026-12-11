@@ -6,7 +6,7 @@ import {
   type Address, type Hex,
 } from 'viem';
 import { emissionTable, firstYearTable } from '../../protocol/src/emission.ts';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { parse, stringify, SUPPLY } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV4 } from '../scripts/lib/configV4.ts';
 import { checkSuiteV4, deploySuiteV4, newRecordV4 } from '../scripts/lib/suiteV4.ts';
 
@@ -81,6 +81,18 @@ async function proposeAndFinalize(v: any, p: Proposal, signers = [ev1, ev2]) {
 }
 
 // ── the whole suite, end to end ──────────────────────────────────────────────────────────────────────────────
+
+describe('deployment record JSON', () => {
+  it('a string that looks like a bigint round-trips as a string; a bigint stays a bigint', () => {
+    const v = parse<{ profile: unknown; start: unknown; neg: unknown }>(
+      stringify({ profile: '369n', start: 369n, neg: '-5n' }));
+    assert.equal(v.profile, '369n');
+    assert.equal(v.start, 369n);
+    assert.equal(v.neg, '-5n');
+    // an old record's unescaped "369n" was written for a bigint and still parses as one
+    assert.equal(parse<{ start: unknown }>('{"start": "369n"}').start, 369n);
+  });
+});
 
 describe('suite v4 end to end on the deploy script', () => {
   it('stake → vote → pay with fee → fee rewards → mining epoch with the gate → a tranche gated by wallets', async () => {
