@@ -144,7 +144,19 @@ export function memoryMarkdown(title: string, text: string, tags?: readonly stri
 
 /** Function words that carry no memory of their own; a question's "when does the" should not match every note. */
 const STOP = new Set(['the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'any', 'can', 'had', 'her', 'was', 'one', 'our', 'out', 'has', 'his', 'how', 'its', 'may', 'who', 'did', 'does', 'what', 'when', 'where', 'which', 'with', 'that', 'this', 'from', 'have', 'into', 'will', 'your', 'about', 'there', 'their', 'they', 'them', 'then', 'than', 'were', 'been', 'being', 'should', 'would', 'could']);
-const words = (s: string): string[] => s.toLowerCase().normalize('NFKD').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w));
+// Chinese and Japanese are written without spaces, so a whole sentence is one "word" a query can never equal and
+// keyword recall matched nothing. The overlapping character pairs (bigrams) of a Han/kana run are its terms: a
+// query's pairs appear inside a longer sentence. Other scripts keep whole words.
+const CJK_RUN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+|[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+/gu;
+const isCjk = (w: string): boolean => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(w);
+const words = (s: string): string[] => s.toLowerCase().normalize('NFKD').split(/[^\p{L}\p{N}]+/u).flatMap((w) => {
+  if (!isCjk(w)) return w.length > 2 && !STOP.has(w) ? [w] : [];
+  return (w.match(CJK_RUN) ?? []).flatMap((run) => {
+    if (!isCjk(run)) return run.length > 2 && !STOP.has(run) ? [run] : [];
+    const chars = [...run];
+    return chars.length === 1 ? chars : chars.slice(0, -1).map((c, i) => `${c}${chars[i + 1]}`);
+  });
+});
 
 /** Term overlap of a query with a text, 0..1: the share of distinct query words that appear in the text. */
 export function keywordScore(query: string, text: string): number {
