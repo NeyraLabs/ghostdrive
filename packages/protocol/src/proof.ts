@@ -53,6 +53,7 @@ export async function answerChallenge(store: Blockstore, challenge: StorageChall
 /** Verifier side. Requires the verifier to hold the block too. */
 export async function verifyProof(store: Blockstore, challenge: StorageChallenge, proof: StorageProof): Promise<boolean> {
   if (proof.cid !== challenge.cid || proof.nonce !== challenge.nonce) return false;
+  if (!/^[0-9a-f]{64}$/.test(proof.digest)) return false;
   const block = await store.get(challenge.cid);
   if (block === undefined) return false;
   const expected = await proofDigest(block, challenge);
