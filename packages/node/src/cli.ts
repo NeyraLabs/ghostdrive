@@ -245,13 +245,16 @@ program.command('storage-broker').argument('<port|off>', 'a loopback port for th
   .option('--pool <address>', 'the storage pool on Base Sepolia that bought space is paid to (test DRIVE over x402); off to close buying')
   .option('--legacy-until <date|never>', 'until when a Ghost ID may still sign puts itself with its free bytes (older apps); after it, quota comes only as unlinkable tokens (YYYY-MM-DD, or never)')
   .action(async (arg: string, o: { network?: string; freeBytes?: string; pool?: string; legacyUntil?: string }) => {
+    // Decimal text only: Number() read `0x1000000` as 16777216 free bytes and `1e7` as 10000000, and an
+    // empty --free-bytes as 0, silently closing the free tier for every Ghost ID.
+    const askedFree = o.freeBytes === undefined ? undefined : /^\d+$/.test(o.freeBytes) ? Number(o.freeBytes) : NaN;
+    if (askedFree !== undefined && !Number.isSafeInteger(askedFree)) throw new Error('--free-bytes is a whole decimal number of bytes');
     const repo = await openRepo(repoPath());
     const port = arg === 'off' ? 0 : Number(arg);
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('give a port (e.g. 4376) or off');
     const network = o.network ?? repo.config.storageNetwork;
     if (network !== 'calibration' && network !== 'mainnet') throw new Error('--network is calibration or mainnet');
-    const free = o.freeBytes === undefined ? repo.config.storageFreeBytes : Number(o.freeBytes);
-    if (!Number.isSafeInteger(free) || free < 0) throw new Error('--free-bytes is a whole number of bytes');
+    const free = askedFree ?? repo.config.storageFreeBytes;
     const pool = o.pool === undefined ? repo.config.storagePool : o.pool === 'off' ? '' : o.pool.trim();
     if (pool && !/^0x[0-9a-fA-F]{40}$/.test(pool)) throw new Error('--pool is a 0x address, or off');
     const legacy = o.legacyUntil === undefined ? repo.config.storageLegacyUntil : o.legacyUntil === 'never' ? 0 : Date.parse(o.legacyUntil);
