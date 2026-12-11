@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import {
@@ -7,7 +8,7 @@ import {
 } from 'viem';
 import { emissionTable, firstYearTable } from '../../protocol/src/emission.ts';
 import { SUPPLY } from '../scripts/lib/config.ts';
-import { loadSuiteConfigV4 } from '../scripts/lib/configV4.ts';
+import { loadSuiteConfigV4, type V4File } from '../scripts/lib/configV4.ts';
 import { checkSuiteV4, deploySuiteV4, newRecordV4 } from '../scripts/lib/suiteV4.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -171,3 +172,18 @@ describe('suite v4 end to end on the deploy script', () => {
 void getAddress; void deployer;
 
 void parseSignature; void emissionTable; void firstYearTable; void rng; void stakingUnit; void record; void BOUNDS;
+
+describe('v4 suite config table pools', () => {
+  it('refuses a table that sums to 100,000 pcm but contradicts the pools it cross-checks', () => {
+    const v4 = JSON.parse(readFileSync(new URL('../config/v4.json', import.meta.url), 'utf8')) as V4File;
+    // One pcm moved between rows: the old sum-only check loaded this allocation.
+    const moved = { ...v4.tablePools, 'Proof-of-Utility mining': 69301, 'Community activity': 5939 };
+    assert.throws(() => loadSuiteConfigV4({ v4: { ...v4, tablePools: moved } }), /table pool "Proof-of-Utility mining" is 69301 pcm, not the 69300 pcm/);
+    const dropped = { ...v4.tablePools, 'Proof-of-Utility mining': 72990 } as Record<string, number | string>;
+    delete dropped['Early contributors'];
+    assert.throws(() => loadSuiteConfigV4({ v4: { ...v4, tablePools: dropped } }), /table pool "Early contributors" is missing/);
+    const invented = { ...v4.tablePools, 'Bogus pool': 0 };
+    assert.throws(() => loadSuiteConfigV4({ v4: { ...v4, tablePools: invented } }), /unknown table pool "Bogus pool"/);
+    assert.ok(loadSuiteConfigV4({ v4: structuredClone(v4) }).hash);
+  });
+});
