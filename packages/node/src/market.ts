@@ -76,6 +76,15 @@ export class NotEnoughProvidersError extends Error {
 export function selectProviders(
   listings: readonly ProviderListing[], reputation: ReadonlyMap<string, Reputation>, opts: SelectOptions,
 ): ProviderListing[] {
+  // Parameters the selection cannot honour must refuse, not compare false against everything: a NaN count (the
+  // CLI's Number('--count abc')) picked every eligible provider, 2.5 picked three, -1 picked none, and a cohort
+  // cap of 0 was bypassed by the first passes' limit of one.
+  if (!Number.isSafeInteger(opts.count) || opts.count < 0) throw new RangeError(`count must be a whole number of providers, got ${opts.count}`);
+  if (!Number.isFinite(opts.shardGiB) || opts.shardGiB <= 0) throw new RangeError(`shardGiB must be a positive size, got ${opts.shardGiB}`);
+  if (opts.maxPerCohort !== undefined && opts.maxPerCohort !== Infinity
+    && (!Number.isSafeInteger(opts.maxPerCohort) || opts.maxPerCohort < 1)) {
+    throw new RangeError(`maxPerCohort must be a whole number of shards, got ${opts.maxPerCohort}`);
+  }
   const minRel = opts.minReliability ?? 0.5;
   const rep = (p: ProviderListing) => reputation.get(p.address.toLowerCase());
   const eligible = listings
