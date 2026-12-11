@@ -169,10 +169,18 @@ export class Pulse {
   private flushLog(): void {
     if (this.logTimer) { clearTimeout(this.logTimer); this.logTimer = null; }
     if (!this.pendingLines.length) return;
-    const text = this.pendingLines.join('');
+    const lines = this.pendingLines;
     this.pendingLines = [];
-    this.saving = this.saving.then(() => appendFile(join(this.o.dir, 'joins.log'), text, { mode: 0o600 }))
-      .catch((err: unknown) => { this.o.log?.(`pulse: could not save (${err instanceof Error ? err.message : String(err)})`); });
+    this.saving = this.saving.then(() => appendFile(join(this.o.dir, 'joins.log'), lines.join(''), { mode: 0o600 }))
+      .catch((err: unknown) => {
+        // The members are counted in memory: dropping their lines here would lose them on the next restart,
+        // so they go back in front of the queue and the next flush (a join, the retry below, or stop) writes
+        // them. A part-written append only duplicates lines, which the restart read already dedupes by ticket.
+        this.pendingLines = [...lines, ...this.pendingLines];
+        this.logTimer ??= setTimeout(() => this.flushLog(), 30_000);
+        this.logTimer.unref?.();
+        this.o.log?.(`pulse: could not save (${err instanceof Error ? err.message : String(err)}); will retry`);
+      });
   }
 
   private cors(req: IncomingMessage, res: ServerResponse): boolean { return relayCors(req, res, this.o.origins); }
