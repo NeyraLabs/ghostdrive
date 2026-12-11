@@ -102,8 +102,12 @@ export async function deploySuite(env: SuiteEnv, cfg: SuiteConfig, record: Deplo
     handles[key] = c;
     return c;
   };
-  const step = async (key: string, send: () => Promise<Hex>) => {
+  const step = async (key: string, send: () => Promise<Hex>, alreadyDone?: () => Promise<boolean>) => {
     if (record.steps[key]) { log(`  = ${key} (recorded)`); return; }
+    // A one-shot step (genesis.distribute) can land on chain and still be missing from the
+    // record if the run stopped between the transaction and save(); sending it again reverts for good
+    // (the distributor/setup account is cleared by the first call), so a resume asks the chain first.
+    if (alreadyDone && await alreadyDone()) { log(`  = ${key} (already done on chain)`); return; }
     const hash = await send();
     const receipt = await publicClient.waitForTransactionReceipt({ hash });
     if (receipt.status !== 'success') throw new Error(`${key} reverted`);
@@ -171,7 +175,7 @@ export async function deploySuite(env: SuiteEnv, cfg: SuiteConfig, record: Deplo
     community: community.address, treasury: treasury.address,
     ...Object.fromEntries(vesting.map((v, i) => [`vesting${i}`, v.address])),
   };
-  await step('genesis.distribute', () => genesis.write.distribute([token.address, rows.map((r) => byKey[r.key]!)], as));
+  await step('genesis.distribute', () => genesis.write.distribute([token.address, rows.map((r) => byKey[r.key]!)], as), () => genesis.read.done());
 
   const drand = cfg.market.drandBlockSeconds > 0n ? await contract('drandVerifier', 'DrandVerifier', () => []) : null;
   const escrow = await contract('escrow', 'StorageEscrow', () => [cfg.market.drandBlockSeconds, drand ? drand.address : zeroAddress, zeroAddress]); // suites before v4: no protocol fee
