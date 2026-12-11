@@ -49,6 +49,10 @@ export function pageMayDial(addr: string): boolean {
   }
   if (proto === 'ip4') return !ip4Private(host);
   if (proto === 'ip6') return !ip6Private(host);
-  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') {
+    // example.com, example.net and example.org (and anything under them) are reserved for
+    // documentation (RFC 6761): they name no relay a page may dial, trailing dot or not.
+    return !/(^|\.)(local|lan|internal|localhost)$/i.test(host) && !/(^|\.)example\.(com|net|org)\.?$/i.test(host);
+  }
   return false;
 }
