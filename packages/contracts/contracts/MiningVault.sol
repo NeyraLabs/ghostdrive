@@ -166,6 +166,7 @@ contract MiningVault is EIP712 {
         emit GuardianSet(guardian_);
         // Bound at genesis: this vault never accepts a root that does not name the anchored registry head.
         if (registryAnchor_ != address(0)) {
+            _probeAnchor(registryAnchor_);
             registryAnchor = registryAnchor_;
             emit RegistryAnchorSet(registryAnchor_);
         }
@@ -415,8 +416,18 @@ contract MiningVault is EIP712 {
     function setRegistryAnchor(address anchor) external onlyAdmin {
         if (anchor == address(0)) revert ZeroAddress();
         if (registryAnchor != address(0)) revert AnchorAlreadySet();
+        _probeAnchor(anchor);
         registryAnchor = anchor;
         emit RegistryAnchorSet(anchor);
+    }
+
+    /// @dev The binding is one-way, so the anchor must answer `latestHead()` before it is taken: an
+    ///      address with no code (or the wrong contract, this vault included) would make every
+    ///      `proposeAnchored` revert for ever, with no way to unbind it.
+    function _probeAnchor(address anchor) private view {
+        try IRegistryHead(anchor).latestHead() returns (bytes32) {} catch {
+            revert ZeroAddress();
+        }
     }
 
     /// @notice The guardian or the admin can stop proposals, finalization and claims (an emergency, or a vault
