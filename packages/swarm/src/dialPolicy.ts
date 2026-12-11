@@ -31,6 +31,11 @@ export function ip6Private(ip: string): boolean {
   if (l === '::' || l === '::1') return true;
   const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(l);
   if (mapped) return ip4Private(mapped[1]!);
+  // IETF protocol assignments: PCP/TURN/DNS-SD anycast (2001:1::1-3), AMT (2001:3::/32),
+  // AS112 (2001:4:112::/48, 2620:4f:8000::/48) and drone-ID tags (2001:30::/28) — none is a relay
+  if (/^2001:0{0,3}1(?:::(?:0{0,3}[123])|:(?:0{1,4}:){5}0{0,3}[123])$/.test(l)
+    || /^2001:0{0,3}3:/.test(l) || /^2001:0{0,3}4:0?112:/.test(l)
+    || /^2620:0?4f:8000:/.test(l) || /^2001:0{0,2}3[0-9a-f]:/.test(l)) return true;
   return /^f[cd][0-9a-f]{0,2}:/.test(l) || /^fe[89ab][0-9a-f]?:/.test(l);
 }
 
