@@ -263,6 +263,18 @@ describe('hostile or broken providers, read-only gas refresh, accept recheck', (
     expect(keeperRunning()).toBe(false);
   });
 
+  it('an unusable start interval falls back to a minute instead of ticking in a tight loop', async () => {
+    for (const bad of [Number.NaN, 0, -1, Number.POSITIVE_INFINITY, 30 * 24 * 3_600_000]) {
+      const k = new ShardKeeper({ sets: [] } as never);
+      let ticks = 0;
+      (k as unknown as { tick(): Promise<void> }).tick = async () => { ticks++; };
+      k.start(bad);
+      await new Promise((r) => setTimeout(r, 30));
+      k.stop();
+      expect(ticks).toBe(1); // the immediate pass only; Node would clamp the old interval to 1 ms
+    }
+  });
+
   it('the refusal memory and the wallet cap are saved and survive a restart', async () => {
     const saved: unknown[] = [];
     type K = { noteRefusal(a: string, retry?: number): number; memory(): { refusedUntil: Record<string, number>; walletsSpent: Record<string, number[]> } };
