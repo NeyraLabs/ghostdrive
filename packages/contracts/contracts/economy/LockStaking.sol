@@ -416,7 +416,10 @@ contract LockStaking is ERC20, ERC20Permit, ERC20Votes, ReentrancyGuard {
     // ── bond, voice, slashing ───────────────────────────────────────────────────────────────────────────────
 
     function isBonded(address account, bool evaluator) external view returns (bool) {
-        return balanceOf(account) >= (evaluator ? evaluatorBond : nodeBond);
+        uint256 bond = evaluator ? evaluatorBond : nodeBond;
+        // A zero bond is no bond at all (as in canVoice): balance >= 0 held for every empty wallet, so a
+        // zeroed bond would have waved unbonded evaluators and claimants through MiningVaultV4's gate.
+        return bond > 0 && balanceOf(account) >= bond;
     }
 
     function canVoice(address account) external view returns (bool) {
