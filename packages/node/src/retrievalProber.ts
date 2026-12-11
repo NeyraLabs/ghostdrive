@@ -88,6 +88,8 @@ export interface ProberOptions {
 export class RetrievalProber {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private loops: ReturnType<typeof setInterval>[] = [];
+  /** Bumped by stop(): work that began before a stop must not commit after it. */
+  private stopCount = 0;
   private state: ProbeState | null = null;
   private readonly budget: ProbeBudget;
   readonly stats = { probes: 0, passed: 0, failed: 0, skipped: 0, repairs: 0, published: 0, collected: 0 };
@@ -123,6 +125,7 @@ export class RetrievalProber {
   }
 
   stop(): void {
+    this.stopCount += 1;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     for (const t of this.loops) clearInterval(t);
@@ -196,14 +199,16 @@ export class RetrievalProber {
 
   /** Files today's report under this owner's key, and keeps it with the others for scoring. */
   async publish(): Promise<number> {
+    const stopCount = this.stopCount;
     const r = await this.report();
-    if (!r) return 0;
+    // Stopped while the report was signing: do not keep, save or file it after the stop.
+    if (!r || stopCount !== this.stopCount) return 0;
     this.keep([r]);
     await this.save();
     if (!this.o.rendezvous) return 0;
     const blob = new TextEncoder().encode(JSON.stringify(r));
     const filed = await this.o.rendezvous.publish(probeReportKey(r.body.day, probeShardOf(r.signer)), blob).catch(() => 0);
-    if (filed) this.stats.published += 1;
+    if (filed && stopCount === this.stopCount) this.stats.published += 1;
     return filed;
   }
 
