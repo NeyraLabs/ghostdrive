@@ -86,11 +86,14 @@ export interface CohortRisk {
 /** How a file's placed shards spread over cohorts, and which shards to move to fix it. */
 export function assessCohorts(shards: readonly PlacedShard[], layout: { readonly k: number; readonly m: number }): CohortRisk {
   const cap = maxPerCohort(layout);
+  // One shard counts once per cohort however many deals name it: a replacement in flight lists the
+  // same index under its old and new deal, and counting both would call a spread file single-operator
+  // risk and ask for the same shard to move twice.
   const byCohort = new Map<string, number[]>();
   for (const s of shards) {
     if (s.cohort === null) continue;
     const list = byCohort.get(s.cohort) ?? [];
-    list.push(s.index);
+    if (!list.includes(s.index)) list.push(s.index);
     byCohort.set(s.cohort, list);
   }
   const counts: Record<string, number> = {};

@@ -46,6 +46,20 @@ describe('operator cohorts', () => {
     expect(cohortNote(assessCohorts([], { k: 1, m: 2 }), { k: 1, m: 2 })).toBe('Not placed yet.');
   });
 
+  it('counts a shard listed twice under one cohort once, as a replacement in flight lists it', () => {
+    const risk = assessCohorts(
+      [{ index: 0, cohort: 'a' }, { index: 0, cohort: 'a' }, { index: 1, cohort: 'a' }, { index: 2, cohort: 'b' }],
+      { k: 1, m: 2 },
+    );
+    expect(risk.counts).toEqual({ a: 2, b: 1 });
+    expect(risk.compliant).toBe(true);
+    expect(risk.excess).toEqual([]);
+    // the same index under two cohorts is still counted in both: either copy may be the one that stays
+    const both = assessCohorts([{ index: 0, cohort: 'a' }, { index: 0, cohort: 'b' }, { index: 1, cohort: 'a' }, { index: 2, cohort: 'a' }], { k: 1, m: 2 });
+    expect(both.counts).toEqual({ a: 3, b: 1 });
+    expect(both.excess).toEqual([2]);
+  });
+
   it('property: after moving the excess to new cohorts no cohort is over the cap, and no fewer moves would do', () => {
     const next = rng(369);
     for (let run = 0; run < 500; run++) {
