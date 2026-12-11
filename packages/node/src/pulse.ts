@@ -72,7 +72,12 @@ export class Pulse {
     await mkdir(this.o.dir, { recursive: true, mode: 0o700 });
     try {
       const saved = JSON.parse(await readFile(join(this.o.dir, 'joins.json'), 'utf8')) as Saved;
-      if (saved.v === 1 && saved.tickets && typeof saved.tickets === 'object') for (const [k, [m, d]] of Object.entries(saved.tickets)) this.count(k, m, d);
+      if (saved.v === 1 && saved.tickets && typeof saved.tickets === 'object') {
+        for (const [k, v] of Object.entries(saved.tickets)) {
+          if (!Array.isArray(v) || typeof v[0] !== 'string' || typeof v[1] !== 'string') continue; // one damaged entry hides nobody after it
+          this.count(k, v[0], v[1]);
+        }
+      }
       if (saved.hours && typeof saved.hours === 'object') this.hours = saved.hours;
       if (typeof saved.last === 'number') this.last = saved.last;
     } catch { /* first start */ }
@@ -81,8 +86,7 @@ export class Pulse {
         const [ticket, method, at] = line.split(' ');
         const ms = Number(at);
         if (!ticket || !method || !Number.isFinite(ms) || this.tickets.has(ticket)) continue;
-        this.count(ticket, method, day(ms));
-        this.hour(ms);
+        try { this.count(ticket, method, day(ms)); this.hour(ms); } catch { /* a damaged line (a time no Date holds) hides nobody after it */ }
       }
     } catch { /* no member since */ }
     this.o.libp2p.addEventListener('connection:close', (e) => { this.seen.set(e.detail.remotePeer.toString(), this.now()); });
