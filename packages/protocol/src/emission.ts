@@ -82,12 +82,26 @@ export function firstYearTable(reserve: bigint = KNOWLEDGE_RESERVE): bigint[] {
   return Array.from({ length: EMISSION_YEARS + 1 }, (_, y) => (y === 0 ? 0n : reserve));
 }
 
-/** True for a `firstYearTable` (everything unlocks in year 1). */
+/** True for a `firstYearTable` (everything unlocks in year 1, flat after that). */
 export const isFirstYearTable = (table: readonly bigint[]): boolean =>
-  table.length === EMISSION_YEARS + 1 && table[0] === 0n && (table[1] as bigint) > 0n && table[1] === table[EMISSION_YEARS];
+  table.length === EMISSION_YEARS + 1 && table[0] === 0n && (table[1] as bigint) > 0n &&
+  table.every((v, y) => y === 0 || v === table[EMISSION_YEARS]);
+
+/**
+ * The table is the 370-entry cumulative schedule `emissionTable`/`firstYearTable` build: 0 at the opening,
+ * never decreasing, a positive reserve at the end. Anything else (a truncated or hand-edited table revived
+ * from stored state) is refused here instead of unlocking a decreasing or over-reserve amount, or dying on
+ * an undefined entry in the arithmetic below.
+ */
+function checkTable(table: readonly bigint[]): void {
+  const ok = table.length === EMISSION_YEARS + 1 && table[0] === 0n && (table[EMISSION_YEARS] as bigint) > 0n &&
+    table.every((v, y) => typeof v === 'bigint' && v >= 0n && (y === 0 || v >= (table[y - 1] as bigint)));
+  if (!ok) throw new RangeError('table must be the 370-entry cumulative emission schedule');
+}
 
 /** Total releasable by the end of day `day` (0-based days since start), linear inside each year. */
 export function unlockedByDay(table: readonly bigint[], day: number): bigint {
+  checkTable(table);
   if (day < 0) return 0n;
   const y = Math.floor(day / DAYS_PER_YEAR);
   if (y >= EMISSION_YEARS) return table[EMISSION_YEARS] as bigint;
