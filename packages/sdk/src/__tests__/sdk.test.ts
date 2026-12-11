@@ -198,6 +198,16 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('does not follow a redirect from the node with the token and body', async () => {
+    const seen: (RequestInit | undefined)[] = [];
+    const fake = (async (_i: RequestInfo | URL, init?: RequestInit) => { seen.push(init); return new Response('{}', { headers: { 'content-type': 'application/json' } }); }) as typeof fetch;
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: fake });
+    await remote.files.readText('some-capability');
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.redirect).toBe('error');
+    expect(new Headers(seen[0]?.headers).get('authorization')).toBe(`Bearer ${TOKEN}`);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
