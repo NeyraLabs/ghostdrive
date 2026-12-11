@@ -126,6 +126,7 @@ describe('@ghostdrive/sdk', () => {
     const down = new Ghostdrive({ url: 'http://127.0.0.1:1', token: TOKEN });
     await expect(down.status()).rejects.toThrow(/cannot reach/);
     await expect(gd.remember('', 'x')).rejects.toThrow(/title/);
+    await expect(gd.files.add('   ', 'x')).rejects.toThrow(/file name/);
     await expect(gd.recall('   ')).rejects.toThrow(/query/);
   });
 
