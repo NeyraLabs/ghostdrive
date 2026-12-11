@@ -187,13 +187,14 @@ export class LocalIndex {
     this.assertOpen();
     const q = query.trim();
     if (!q) return Number(this.db.selectValue('SELECT count(*) FROM files'));
-    if (q.length >= 3) {
+    if ([...q].length >= 3) {
       return Number(this.db.selectValue('SELECT count(*) FROM files_fts WHERE files_fts MATCH ?', [`"${q.replace(/"/g, '""')}"`]));
     }
     return Number(this.db.selectValue("SELECT count(*) FROM files WHERE name LIKE ? ESCAPE '\\'", [likePattern(q)]));
   }
 
-  /** Newest first. Name search uses the trigram index from 3 characters, a LIKE scan below that. */
+  /** Newest first. Name search uses the trigram index from 3 characters, a LIKE scan below that. Characters are
+   * code points: an astral character is one character (two UTF-16 units) and cannot form a trigram alone. */
   list(opts: ListOptions = {}): VaultEntry[] {
     this.assertOpen();
     const q = (opts.query ?? '').trim();
@@ -202,7 +203,7 @@ export class LocalIndex {
     let rows: Row[];
     if (!q) {
       rows = this.db.selectObjects('SELECT * FROM files ORDER BY created DESC, cid LIMIT ? OFFSET ?', [limit, offset]);
-    } else if (q.length >= 3) {
+    } else if ([...q].length >= 3) {
       rows = this.db.selectObjects(
         `SELECT f.* FROM files_fts JOIN files f ON f.rowid = files_fts.rowid
          WHERE files_fts MATCH ? ORDER BY f.created DESC, f.cid LIMIT ? OFFSET ?`,
@@ -290,7 +291,7 @@ export class LocalIndex {
   searchNotes(query: string, limit = 200): string[] {
     this.assertOpen();
     const q = query.trim();
-    const rows = q.length >= 3
+    const rows = [...q].length >= 3
       ? this.db.selectObjects(
         `SELECT n.id FROM notes_fts JOIN notes n ON n.rowid = notes_fts.rowid
          WHERE notes_fts MATCH ? ORDER BY n.updated DESC LIMIT ?`, [`"${q.replace(/"/g, '""')}"`, limit])
