@@ -28,6 +28,11 @@ function isqrt(n: bigint): bigint {
 
 /** Quote-token units per tDRIVE unit (tDRIVE has 18 decimals) as a fraction: price in USD over the quote's USD price. */
 function wethPerToken(priceUsd: string, ethUsd: string, quoteDecimals = 18): [bigint, bigint] {
+  // decimals() is a uint8: anything else is a config typo, and a huge value would build a
+  // 10^quoteDecimals bigint with that many digits before any price check could refuse it.
+  if (!Number.isInteger(quoteDecimals) || quoteDecimals < 0 || quoteDecimals > 255) {
+    throw new Error(`quoteDecimals must be an integer 0-255: ${quoteDecimals}`);
+  }
   const [pn, pd] = fraction(priceUsd);
   const [en, ed] = fraction(ethUsd);
   return [pn * ed * 10n ** BigInt(quoteDecimals), pd * en * 10n ** 18n];

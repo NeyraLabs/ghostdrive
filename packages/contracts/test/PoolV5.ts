@@ -13,6 +13,17 @@ describe('v5 pool launch maths', () => {
     assert.ok(Math.abs(price - 0.08 / 2116.53) / (0.08 / 2116.53) < 1e-9);
   });
 
+  it('refuses a quoteDecimals that is not a token decimals value', () => {
+    // Negative or fractional values threw a bare RangeError from BigInt, and a huge one built a
+    // 10^quoteDecimals bigint with that many digits; decimals() itself is a uint8.
+    for (const quoteDecimals of [-1, 6.5, Number.NaN, 256, 100_000]) {
+      assert.throws(() => tickOfPrice('0.08', '1', false, quoteDecimals), /quoteDecimals/);
+      assert.throws(() => sqrtPriceX96Of('0.08', '1', false, quoteDecimals), /quoteDecimals/);
+    }
+    assert.ok(Number.isInteger(tickOfPrice('0.08', '1', false, 6)));
+    assert.ok(sqrtPriceX96Of('0.08', '1', false, 0) > 0n);
+  });
+
   it('a 0x369 token sorts before WETH, so the position holds token0 only, starting at the next tick above the price', () => {
     const p = launchPosition({ token: TDRIVE, weth: WETH, priceUsd: '0.08', ethUsd: '2116.53', fee: 10000, tickSpacing: 200, tickUpper: 887200, amount: 3_690_000n * 10n ** 18n });
     assert.equal(p.token0.toLowerCase(), TDRIVE.toLowerCase());
