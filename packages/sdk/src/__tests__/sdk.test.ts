@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KeyRing, MemoryBlockstore } from '@ghostdrive/protocol';
 import { GhostNode, createApiServer } from '@ghostdrive/node';
-import { Ghostdrive, GhostdriveError, keywordScore, memoryMarkdown, slugify } from '../client.js';
+import { Ghostdrive, GhostdriveError, keywordScore, memoryMarkdown, proveNode, slugify } from '../client.js';
 import { connectLocal } from '../node.js';
 
 let node: GhostNode;
@@ -196,6 +196,18 @@ describe('@ghostdrive/sdk', () => {
       process.env.GHOSTDRIVE_SECRET_STORE = before.store;
       if (before.kek === undefined) delete process.env.GHOSTDRIVE_NODE_KEK; else process.env.GHOSTDRIVE_NODE_KEK = before.kek;
     }
+  });
+
+  it('proveNode refuses a base with a query, fragment, credentials or non-http(s) scheme instead of reporting mismatch or down', async () => {
+    const sent: string[] = [];
+    const fake = (async (input: RequestInfo | URL) => { sent.push(String(input)); return new Response('{"proof":"nope"}'); }) as typeof fetch;
+    for (const bad of ['https://node.example/?x=1', 'https://node.example/#frag', 'https://user:pass@node.example', 'ftp://node.example']) {
+      await expect(proveNode(bad, TOKEN, fake)).rejects.toThrow(/plain http\(s\) node base/);
+    }
+    expect(sent).toEqual([]);
+    await expect(proveNode('https://node.example/prefix', TOKEN, fake)).resolves.toBe('mismatch');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('/prefix/v1/proof?nonce=');
   });
 
   it('helpers: slugs and keyword scores', () => {

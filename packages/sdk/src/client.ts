@@ -46,6 +46,16 @@ const toHex = (b: ArrayBuffer | Uint8Array): string => Array.from(b instanceof U
  * relay the nonce to it; pass a canonical `loopbackTarget(base).base`. Elsewhere the unbound v1 proof.
  */
 export async function proveNode(base: string, token: string, f: typeof fetch = fetch, local = false): Promise<'ok' | 'down' | 'mismatch'> {
+  // The proof path is joined onto the base, so a query or fragment in it would swallow /v1/proof
+  // (`https://node.example/?x=1/v1/proof` is the root page with a query) and read as a token mismatch,
+  // credentials in the base make fetch throw and read as the node being down, and a non-http(s) scheme
+  // can never be the node's API. Refuse those here, by name, as the Ghostdrive constructor does for
+  // its url; a path prefix (a reverse proxy) stays allowed.
+  let parsed: URL | null = null;
+  try { parsed = new URL(base); } catch { /* a relative base keeps its existing behaviour */ }
+  if (parsed && (parsed.protocol !== 'http:' && parsed.protocol !== 'https:' || parsed.search || parsed.hash || parsed.username || parsed.password)) {
+    throw new GhostdriveError('proveNode needs a plain http(s) node base without a query, fragment or credentials, e.g. http://127.0.0.1:5369');
+  }
   const target = loopbackTarget(base) ?? (local ? localTargetOf(base) : null);
   if (target) return proveLoopbackNode(target, token, f);
   const nonce = toHex(crypto.getRandomValues(new Uint8Array(32)));
