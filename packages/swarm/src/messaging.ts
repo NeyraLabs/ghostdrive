@@ -66,11 +66,23 @@ export type DeliveryResult = { readonly ok: true; readonly peer: string } | { re
 export class Messenger {
   private timer: ReturnType<typeof setInterval> | undefined;
   private running = false;
+  /** Start and stop run one at a time, in call order (see start). */
+  private lifecycle: Promise<void> = Promise.resolve();
   readonly stats = { received: 0, refused: 0, full: 0, served: 0, delivered: 0 };
 
   constructor(private readonly node: Libp2p, private readonly opts: MessengerOptions) {}
 
-  async start(): Promise<void> {
+  start(): Promise<void> {
+    // Serialised with stop(): a stop that lands while start() is still registering handlers used to
+    // unhandle nothing (the second handler was not registered yet), after which start() registered it
+    // and set the announce timer on a stopped messenger, and a later stop() returned early because
+    // `running` was already false, leaving both running for good.
+    const run = this.lifecycle.then(() => this.startNow());
+    this.lifecycle = run.catch(() => undefined);
+    return run;
+  }
+
+  private async startNow(): Promise<void> {
     if (this.running) return;
     this.running = true;
     await this.node.handle(IDENTITY_PROTOCOL, (stream) => { void this.serveIdentity(stream); }, { maxInboundStreams: 32, runOnLimitedConnection: true });
@@ -80,7 +92,13 @@ export class Messenger {
     if (typeof this.timer === 'object' && 'unref' in this.timer) (this.timer as { unref(): void }).unref();
   }
 
-  async stop(): Promise<void> {
+  stop(): Promise<void> {
+    const run = this.lifecycle.then(() => this.stopNow());
+    this.lifecycle = run.catch(() => undefined);
+    return run;
+  }
+
+  private async stopNow(): Promise<void> {
     if (!this.running) return;
     this.running = false;
     if (this.timer) clearInterval(this.timer);
