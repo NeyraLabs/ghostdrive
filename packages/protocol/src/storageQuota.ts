@@ -289,6 +289,10 @@ export class StorageLedger {
 
   /** Takes new blocks in `tier`; blocks this person already keeps move to `tier` without counting again. */
   admit(id: string, blocks: readonly StorageBlockRef[], tier: StorageTier = 'hot'): StorageAdmitResult {
+    if (tier !== 'hot' && tier !== 'cold') throw new Error('a put tier is hot or cold');
+    for (const b of blocks) {
+      if (!b || typeof b.cid !== 'string' || !b.cid || !Number.isSafeInteger(b.size) || b.size < 1) throw new Error('a block reference is malformed');
+    }
     const o = this.owner(id);
     const unique = blocks.filter((b, i) => blocks.findIndex((x) => x.cid === b.cid) === i);
     const added = unique.filter((b) => !o.blocks.has(b.cid));
@@ -325,6 +329,20 @@ export class StorageLedger {
   }
 
   private apply(e: LedgerEvent): void {
+    // A malformed event must not enter the ledger, live or on replay: a negative block size is quota credit
+    // (usedBytes goes below zero and later puts fit past the quota), a NaN grant term never expires.
+    if (e.t === 'put') {
+      if (e.tier !== undefined && e.tier !== 'hot' && e.tier !== 'cold') throw new Error('a put tier is hot or cold');
+      for (const b of e.blocks) {
+        if (!b || typeof b.cid !== 'string' || !b.cid || !Number.isSafeInteger(b.size) || b.size < 1) throw new Error('a block reference is malformed');
+      }
+    } else if (e.t === 'issue') {
+      if (!Number.isSafeInteger(e.bytes) || e.bytes < 1) throw new Error('an issue is a positive number of bytes');
+    } else if (e.t === 'grant') {
+      if (!Number.isSafeInteger(e.bytes) || e.bytes < 1) throw new Error('a grant is a positive number of bytes');
+      if (e.tier !== undefined && e.tier !== 'hot' && e.tier !== 'cold') throw new Error('a grant tier is hot or cold');
+      if (e.until !== undefined && e.until !== Number.POSITIVE_INFINITY && (!Number.isFinite(e.until) || e.until < 0)) throw new Error('a grant term ends at a real time');
+    }
     const o = this.owner(e.owner);
     if (e.t === 'put') {
       const cold = e.tier === 'cold';

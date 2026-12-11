@@ -123,3 +123,19 @@ describe('buying space', () => {
     expect(again.usage(A)).toEqual(l.usage(A));
   });
 });
+
+describe('storage ledger malformed blocks', () => {
+  it('a negative block size is refused, not taken as quota credit', () => {
+    const l = new StorageLedger({ freeBytes: 100 });
+    const id = 'a'.repeat(52);
+    const cid = 'bafkrei' + 'a'.repeat(52);
+    expect(() => l.admit(id, [{ cid, size: -1000 }])).toThrow(/malformed/);
+    expect(() => l.admit(id, [{ cid, size: 0 }])).toThrow(/malformed/);
+    expect(() => l.admit(id, [{ cid, size: Number.NaN }])).toThrow(/malformed/);
+    expect(l.usage(id)).toMatchObject({ usedBytes: 0, blocks: 0 });
+    expect(l.admit(id, [{ cid, size: 1000 }])).toMatchObject({ ok: false, reason: 'quota' });
+    expect(() => StorageLedger.replay([{ t: 'put', owner: id, blocks: [{ cid, size: -1 }] }], { freeBytes: 100 })).toThrow(/malformed/);
+    expect(() => l.grant(id, 100, 'tx:nan', { until: Number.NaN })).toThrow(/real time/);
+    expect(l.spent('tx:nan')).toBe(false);
+  });
+});
