@@ -147,7 +147,14 @@ export class IDBTable<T> {
   }
   /** Number of keys that start with `prefix` (a key range scan; values are not read). */
   async countPrefix(prefix: string): Promise<number> {
-    return requestToPromise((await this.tx('readonly')).count(IDBKeyRange.bound(prefix, `${prefix}\uffff`)));
+    // The successor of the prefix (its last non-\uffff unit, bumped) bounds every key that starts with it;
+    // `${prefix}\uffff` would miss a key that continues past that unit, e.g. `${prefix}\uffffx`.
+    let end = prefix.length;
+    while (end > 0 && prefix.charCodeAt(end - 1) === 0xffff) end -= 1;
+    const range = end === 0
+      ? IDBKeyRange.lowerBound(prefix)
+      : IDBKeyRange.bound(prefix, prefix.slice(0, end - 1) + String.fromCharCode(prefix.charCodeAt(end - 1) + 1), false, true);
+    return requestToPromise((await this.tx('readonly')).count(range));
   }
   async values(): Promise<T[]> {
     return requestToPromise((await this.tx('readonly')).getAll()) as Promise<T[]>;
