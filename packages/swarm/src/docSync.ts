@@ -392,6 +392,9 @@ export class DocSync {
       const addrs = this.node.getMultiaddrs().map((m) => m.toString()).slice(0, 8);
       const servers = this.rendezvous.candidates().slice(0, this.opts.presenceServers ?? 3);
       for (const ring of [...this.rings.values()]) {
+        // The snapshot can outlive a ring: one removed (or replaced) while an earlier ring's round was
+        // in flight must not have its sealed heads registered with the rendezvous nodes afterwards.
+        if (this.rings.get(ring.keys.keyId) !== ring) continue;
         const [today, yesterday] = await Promise.all([this.rendezvousCid(0, ring), this.rendezvousCid(-1, ring)]);
         // read by every device of the ring, old builds too: padded only once padded writes are switched on
         const blob = await this.announcement(ring, { inline: false, pad: paddedWrites.presence, max: MAX_BLOB_BYTES });
