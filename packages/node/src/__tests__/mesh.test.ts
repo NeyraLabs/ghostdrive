@@ -250,3 +250,34 @@ describe('the node in the vault\u2019s device list', () => {
     off();
   }, 30_000);
 });
+
+describe('Mesh.listen: listening again under a tunnel name replaces it', () => {
+  const refused = (port: number): Promise<boolean> => new Promise((resolve) => {
+    const sock = connect({ host: '127.0.0.1', port });
+    sock.once('connect', () => { sock.destroy(); resolve(false); });
+    sock.once('error', () => resolve(true));
+  });
+
+  it('reusing the tunnel\'s own local port succeeds, and moving it closes the old port', async () => {
+    const mesh = new Mesh({
+      libp2p: { removeEventListener: () => undefined, unhandle: async () => undefined } as never,
+      keys: {} as never, identity: async () => ({}),
+    });
+    const target = multiaddr('/ip4/127.0.0.1/tcp/9');
+    const first = await mesh.listen({ name: 'echo', remote: 'x', local: 0 }, target);
+    const port = (first.address() as AddressInfo).port;
+    // Repointing the tunnel while keeping its local port used to fail with EADDRINUSE against itself.
+    const replaced = await mesh.listen({ name: 'echo', remote: 'y', local: port }, target);
+    expect(first.listening).toBe(false);
+    expect(replaced.listening).toBe(true);
+    expect(await refused(port)).toBe(false);
+    // Moving the tunnel to another local port used to leave the old port forwarding as well.
+    const moved = await mesh.listen({ name: 'echo', remote: 'y', local: 0 }, target);
+    const movedPort = (moved.address() as AddressInfo).port;
+    expect(replaced.listening).toBe(false);
+    expect(await refused(port)).toBe(true);
+    expect(await refused(movedPort)).toBe(false);
+    await mesh.stop();
+    expect(await refused(movedPort)).toBe(true);
+  });
+});
