@@ -31,7 +31,9 @@ export function upgradeDirect(node: Libp2p, peer: PeerId, now = Date.now()): boo
   if (node.getConnections(peer).some((c) => c.status === 'open' && c.limits == null)) return false;
   upgradeTried.set(id, now);
   void node.peerStore.get(peer).then((p) => {
-    const direct = p.addresses.map((a) => a.multiaddr).filter((m) => m.toString().includes('/webrtc'));
+    // By component, not substring: a host named webrtc.example.com is a plain wss relay, not a
+    // WebRTC address, and dialling it is not the direct upgrade this is for.
+    const direct = p.addresses.map((a) => a.multiaddr).filter((m) => m.toString().split('/').some((c) => c === 'webrtc' || c === 'webrtc-direct'));
     if (direct.length) return node.dial(direct, { signal: AbortSignal.timeout(15_000) });
     return undefined;
   }).catch(() => undefined);
