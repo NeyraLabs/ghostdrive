@@ -84,6 +84,16 @@ describe('owner side: refusal memory and `owner retry`', () => {
     expect(k.clearRefusals(Date.now() + 61_000)).toBe(1);
   });
 
+  it('wallet timestamps in the future do not cap a provider', () => {
+    const future = Date.now() + 365 * 24 * 3_600_000;
+    const k = new ShardKeeper({ sets: [], memory: { refusedUntil: {}, walletsSpent: { 's|0xaa': [future, future] }, walletsTied: { 's|0xaa': [future, future, future] } } } as never) as unknown as {
+      capped(set: unknown, provider: string): boolean; memory(): { walletsSpent: Record<string, number[]>; walletsTied?: Record<string, number[]> };
+    };
+    expect(k.capped({ id: 's' }, '0xaa')).toBe(false);
+    expect(k.memory().walletsSpent).toEqual({});
+    expect(k.memory().walletsTied).toBeUndefined();
+  });
+
   it('the retry mark is taken once', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'gd-retry-'));
     expect(await takeRetryMark(dir)).toBe(false);

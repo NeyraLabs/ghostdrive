@@ -335,11 +335,11 @@ export class ShardKeeper {
     const now = Date.now();
     for (const [a, until] of Object.entries(m.refusedUntil ?? {})) if (Number.isFinite(until) && until > now) this.refusedUntil.set(a.toLowerCase(), until);
     for (const [k, ts] of Object.entries(m.walletsSpent ?? {})) {
-      const live = Array.isArray(ts) ? ts.filter((t) => Number.isFinite(t) && now - t < WALLET_CAP_MS) : [];
+      const live = Array.isArray(ts) ? ts.filter((t) => Number.isFinite(t) && t <= now && now - t < WALLET_CAP_MS) : [];
       if (live.length) this.walletsSpent.set(k.toLowerCase(), live);
     }
     for (const [k, ts] of Object.entries(m.walletsTied ?? {})) {
-      const live = Array.isArray(ts) ? ts.filter((t) => Number.isFinite(t) && now - t < WALLET_CAP_MS) : [];
+      const live = Array.isArray(ts) ? ts.filter((t) => Number.isFinite(t) && t <= now && now - t < WALLET_CAP_MS) : [];
       if (live.length) this.walletsTied.set(k.toLowerCase(), live);
     }
     for (const c of m.pendingCancels ?? []) if (c && typeof c.dealId === 'string' && /^\d+$/.test(c.dealId)) this.pendingCancels.push(c);
@@ -351,9 +351,9 @@ export class ShardKeeper {
     const refusedUntil: Record<string, number> = {};
     for (const [a, until] of this.refusedUntil) if (until > now) refusedUntil[a] = until;
     const walletsSpent: Record<string, number[]> = {};
-    for (const [k, ts] of this.walletsSpent) { const live = ts.filter((t) => now - t < WALLET_CAP_MS); if (live.length) walletsSpent[k] = live; }
+    for (const [k, ts] of this.walletsSpent) { const live = ts.filter((t) => t <= now && now - t < WALLET_CAP_MS); if (live.length) walletsSpent[k] = live; }
     const walletsTied: Record<string, number[]> = {};
-    for (const [k, ts] of this.walletsTied) { const live = ts.filter((t) => now - t < WALLET_CAP_MS); if (live.length) walletsTied[k] = live; }
+    for (const [k, ts] of this.walletsTied) { const live = ts.filter((t) => t <= now && now - t < WALLET_CAP_MS); if (live.length) walletsTied[k] = live; }
     return {
       refusedUntil, walletsSpent, ...(Object.keys(walletsTied).length ? { walletsTied } : {}), ...(this.pendingCancels.length ? { pendingCancels: [...this.pendingCancels] } : {}),
       ...(this.extraDeals.length ? { extraDeals: [...this.extraDeals] } : {}),
@@ -372,7 +372,7 @@ export class ShardKeeper {
   /** Whether `provider` already tied MAX_WALLETS_PER_PROVIDER deal wallets to `set` by refusing after a yes. */
   private capped(set: ShardSet, provider: string, now = Date.now()): boolean {
     const key = this.spentKey(set, provider);
-    const within = (m: Map<string, number[]>) => (m.get(key) ?? []).filter((t) => now - t < WALLET_CAP_MS).length;
+    const within = (m: Map<string, number[]>) => (m.get(key) ?? []).filter((t) => t <= now && now - t < WALLET_CAP_MS).length;
     return within(this.walletsSpent) >= MAX_WALLETS_PER_PROVIDER || within(this.walletsTied) >= MAX_WALLETS_TIED;
   }
 
