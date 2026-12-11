@@ -198,6 +198,20 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('call refuses a body JSON cannot serialize instead of reporting the node unreachable or sending an empty body', async () => {
+    let calls = 0;
+    const sent: unknown[] = [];
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async (_i: RequestInfo | URL, init?: RequestInit) => { calls++; sent.push(init?.body); return new Response('{}'); }) as typeof fetch });
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    await expect(remote.call('POST', '/v1/search', circular)).rejects.toThrow(/not JSON-serializable/);
+    await expect(remote.call('POST', '/v1/search', { k: BigInt(1) })).rejects.toBeInstanceOf(GhostdriveError);
+    await expect(remote.call('POST', '/v1/search', () => {})).rejects.toThrow(/not JSON-serializable/);
+    expect(calls).toBe(0);
+    await remote.call('POST', '/v1/search', { query: 'lease' });
+    expect(sent).toEqual(['{"query":"lease"}']);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
