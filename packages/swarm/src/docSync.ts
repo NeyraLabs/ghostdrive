@@ -407,7 +407,10 @@ export class DocSync {
             if (seen.has(e.id) || !this.running) continue;
             seen.add(e.id);
             const theirs = this.from(await this.open(decodeBlob(e.blob)).catch(() => undefined), e.id);
-            if (!theirs) { this.stats.foreign += 1; continue; }
+            // Entries are asked for under this ring's rendezvous key, so a blob sealed for another ring is
+            // not an answer for this ring: merging it here would merge it again when its own ring's round
+            // comes, and count and dial it under the wrong ring.
+            if (!theirs || theirs.ring.keys.keyId !== ring.keys.keyId) { this.stats.foreign += 1; continue; }
             const peer = peerIdFromString(e.id);
             if (!this.siblingsByRing.get(theirs.ring.keys.keyId)?.has(e.id)) { this.stats.presence += 1; met += 1; }
             // Their heads from the blob first (blocks come through the swarm); then a direct exchange so they get ours.
