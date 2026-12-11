@@ -46,6 +46,7 @@ const toHex = (b: ArrayBuffer | Uint8Array): string => Array.from(b instanceof U
  * relay the nonce to it; pass a canonical `loopbackTarget(base).base`. Elsewhere the unbound v1 proof.
  */
 export async function proveNode(base: string, token: string, f: typeof fetch = fetch, local = false): Promise<'ok' | 'down' | 'mismatch'> {
+  if (typeof local !== 'boolean') throw new GhostdriveError('proveNode local must be true or false');
   const target = loopbackTarget(base) ?? (local ? localTargetOf(base) : null);
   if (target) return proveLoopbackNode(target, token, f);
   const nonce = toHex(crypto.getRandomValues(new Uint8Array(32)));
@@ -163,6 +164,12 @@ export class Ghostdrive {
   readonly messages: Messages;
 
   constructor(private readonly opts: GhostdriveOptions) {
+    // prove and local are booleans, not truthiness tests: prove: '' or 0 (as a config value can arrive)
+    // switched the node proof off for a loopback node, so the bearer token went to whatever held the
+    // port, while prove: 'false' switched it on and local: 'false' proved a LAN address as this
+    // computer. Refuse anything that is not true or false, by name, before any call can be made.
+    if (opts.prove !== undefined && typeof opts.prove !== 'boolean') throw new GhostdriveError('Ghostdrive prove must be true or false, e.g. new Ghostdrive({ url, token, prove: false })');
+    if (opts.local !== undefined && typeof opts.local !== 'boolean') throw new GhostdriveError('Ghostdrive local must be true or false, e.g. new Ghostdrive({ url, token, local: true })');
     const here = loopbackTarget(opts.url) ?? (opts.local ? localTargetOf(opts.url) : null);
     this.proving = opts.prove ?? (here !== null || opts.local === true);
     // a node on this computer is always dialled at the one address its proof names (localhost as 127.0.0.1)
