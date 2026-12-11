@@ -94,6 +94,18 @@ describe('Drive end-to-end', () => {
     expect(v.corrupt).toEqual([victim]);
   });
 
+  it('verifyFile reports a same-length corrupt chunk even from a plain store', async () => {
+    const { drive, inner } = await setup();
+    const res = await drive.putFile(randomBytes(10_000));
+    const victim = res.manifest.chunks[0]?.cid as string;
+    const bytes = (await inner.get(victim)) as Uint8Array;
+    bytes[0] = (bytes[0] as number) ^ 1;
+    await inner.put(victim, bytes);
+    const v = await verifyFile(inner, res.cap);
+    expect(v.ok).toBe(false);
+    expect(v.corrupt).toEqual([victim]);
+  });
+
   it('reports missing blocks and enumerates blocks', async () => {
     const { drive, inner, store } = await setup();
     const res = await drive.putFile(randomBytes(300_000));
