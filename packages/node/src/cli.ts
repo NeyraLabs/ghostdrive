@@ -84,6 +84,13 @@ async function api(repo: Repo, method: string, path: string, body?: unknown, raw
 
 const print = (v: unknown): void => { console.log(typeof v === 'string' ? v : JSON.stringify(v, null, 2)); };
 
+/** The P2P port of `init`/`join`: WebSockets listen on the next port, so both must be real ports. */
+function p2pPort(raw: string): number {
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 1 || port > 65_534) throw new Error(`--port must be a whole number in 1-65534, so the WebSocket port after it fits too (got ${raw})`);
+  return port;
+}
+
 /** What extension commands use from this file. */
 const cliCtx: CliContext = { repoPath, api, print };
 
@@ -101,7 +108,7 @@ program.command('init').description('create a new node repository')
   .option('--public <host>', 'a public relay and bootstrap node at this DNS name: announce wss on 443 (behind a TLS proxy), no mDNS')
   .option('--storage-only', 'a storage node that never holds your vault (servers, backup machines): blocks and mail as ciphertext only')
   .action(async (o: { port: string; apiPort: string; restore?: boolean; replace?: boolean; public?: string; storageOnly?: boolean }) => {
-    const port = Number(o.port);
+    const port = p2pPort(o.port);
     let root: Uint8Array | undefined;
     if (o.replace && !o.restore) throw new Error('--replace goes with --restore');
     if (o.storageOnly && o.restore) throw new Error('--storage-only never holds your vault: drop --restore');
@@ -144,13 +151,13 @@ program.command('join').description('one step: make this machine a node of your 
   .option('--api-port <n>', 'local API port', '5369')
   .option('--no-backup', 'join without keeping a copy of the vault for your other devices')
   .action(async (o: { port: string; apiPort: string; backup: boolean }) => {
+    const port = p2pPort(o.port);
     const path = repoPath();
     const { isInitialized } = await import('./repo.js');
     if (isInitialized(path)) throw new Error(`${path} is already a node: use \`ghostdrive init --restore --replace\` to point it at other words`);
     const { phraseToRoot, KeyRing } = await import('@ghostdrive/protocol');
     if (process.stdin.isTTY) console.error('Type or paste your 24-word recovery phrase, then press Ctrl-D:');
     const root = phraseToRoot(await readStdin());
-    const port = Number(o.port);
     const keyId = (await KeyRing.fromRootMaterial(root)).keyId;
     const repo = await initRepo(path, {
       listen: [`/ip4/0.0.0.0/tcp/${port}`, `/ip4/0.0.0.0/tcp/${port + 1}/ws`], apiPort: Number(o.apiPort),
