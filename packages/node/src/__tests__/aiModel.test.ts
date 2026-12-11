@@ -10,6 +10,13 @@ describe('the model named in the node\'s AI config', () => {
     expect(chatRequestSchema.safeParse({ messages: msg, model: 'x y' }).success).toBe(false);
   });
 
+  it('trims copy-paste padding around the url, model and key instead of saving it verbatim', () => {
+    const cfg = aiConfigSchema.parse({ kind: 'openai', baseUrl: '  https://x.example/v1  ', model: '  paid-model\n', apiKey: '  k  ' });
+    expect(cfg.baseUrl).toBe('https://x.example/v1');
+    expect(cfg.model).toBe('paid-model');
+    expect(cfg.apiKey).toBe('k');
+  });
+
   it('asks Ollama for that model, and an OpenAI-compatible key only ever for the configured one', async () => {
     const seen: string[] = [];
     const fake = (async (_url: string, init: { body: string }) => {

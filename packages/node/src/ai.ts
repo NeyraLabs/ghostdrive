@@ -10,9 +10,9 @@ import { z } from 'zod';
 
 export const aiConfigSchema = z.object({
   kind: z.enum(['ollama', 'openai']).default('ollama'),
-  baseUrl: z.string().default('http://127.0.0.1:11434'),
-  apiKey: z.string().default(''),
-  model: z.string().default('auto'),
+  baseUrl: z.string().trim().default('http://127.0.0.1:11434'),
+  apiKey: z.string().trim().default(''),
+  model: z.string().trim().default('auto'),
 });
 
 /**
