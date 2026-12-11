@@ -45,6 +45,18 @@ export const ROLE = {
   canceller: keccak256(stringToHex('CANCELLER_ROLE')),
 };
 
+
+/** Whether recorded constructor args are the args this run would deploy with (address case aside). */
+export function sameArgs(a: unknown, b: unknown): boolean {
+  if (typeof a === 'string' && typeof b === 'string' && /^0x[0-9a-fA-F]+$/.test(a) && /^0x[0-9a-fA-F]+$/.test(b)) return a.toLowerCase() === b.toLowerCase();
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameArgs(x, b[i]));
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const ka = Object.keys(a); const kb = Object.keys(b as object);
+    return ka.length === kb.length && ka.every((k) => k in (b as object) && sameArgs((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+  }
+  return a === b;
+}
+
 export function newRecord(cfg: SuiteConfig, deployer: Address): DeploymentRecord {
   return { chainId: cfg.chainId, configHash: cfg.hash, profile: cfg.profile, timing: cfg.timingProfile, deployer, contracts: {}, steps: {} };
 }
@@ -63,6 +75,9 @@ export async function deploySuite(env: SuiteEnv, cfg: SuiteConfig, record: Deplo
   const contract = async (key: string, name: string, args: () => unknown[]) => {
     const prev = record.contracts[key];
     if (prev) {
+      // Code at the recorded address is not enough: a swapped or copied record entry (treasury and
+      // devInfra are both ReserveVaults) would be reused as this pool and funded by genesis.distribute.
+      if (prev.name !== name || !sameArgs(prev.args, args())) throw new Error(`${key} is recorded as ${prev.name} with different constructor args; refusing to reuse ${prev.address} as ${name}`);
       const code = await publicClient.getCode({ address: prev.address });
       if (code && code !== '0x') {
         handles[key] = await viem.getContractAt(name, prev.address);

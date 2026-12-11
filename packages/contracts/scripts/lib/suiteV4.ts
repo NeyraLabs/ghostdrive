@@ -14,7 +14,7 @@ import { getAddress, type Address, type Hex, zeroAddress } from 'viem';
 import { emissionTable, firstYearTable } from '../../../protocol/src/emission.ts';
 import { SUPPLY } from './config.ts';
 import { genesisRowsV4, type SuiteConfigV4 } from './configV4.ts';
-import { ROLE, type Check, type DeploymentRecord, type SuiteEnv } from './suite.ts';
+import { ROLE, sameArgs, type Check, type DeploymentRecord, type SuiteEnv } from './suite.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -35,6 +35,9 @@ export async function deploySuiteV4(env: SuiteEnv, cfg: SuiteConfigV4, record: D
   const contract = async (key: string, name: string, args: () => unknown[]) => {
     const prev = record.contracts[key];
     if (prev) {
+      // Code at the recorded address is not enough: a swapped or copied record entry (treasury and
+      // devInfra are both ReserveVaults) would be reused as this pool and funded by genesis.distribute.
+      if (prev.name !== name || !sameArgs(prev.args, args())) throw new Error(`${key} is recorded as ${prev.name} with different constructor args; refusing to reuse ${prev.address} as ${name}`);
       const code = await publicClient.getCode({ address: prev.address });
       if (!code || code === '0x') throw new Error(`${key} is recorded at ${prev.address} but has no code there`);
       handles[key] = await viem.getContractAt(name, prev.address);
