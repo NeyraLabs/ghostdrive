@@ -129,6 +129,13 @@ describe('@ghostdrive/sdk', () => {
     await expect(gd.recall('   ')).rejects.toThrow(/query/);
   });
 
+  it('refuses a blank or relative node url and a blank token, instead of sending the token to a relative path', () => {
+    expect(() => new Ghostdrive({ url: '', token: TOKEN })).toThrow(/node url/);
+    expect(() => new Ghostdrive({ url: '/v1', token: TOKEN })).toThrow(/node url/);
+    expect(() => new Ghostdrive({ url: 'ftp://127.0.0.1:5369', token: TOKEN })).toThrow(/http/);
+    expect(() => new Ghostdrive({ url: `http://127.0.0.1:${port}`, token: '  ' })).toThrow(/token/);
+  });
+
   // the SDK sent the token to whatever held the node's port on this computer
   it('sends nothing to a program on the port that cannot prove it holds the token', async () => {
     const { createServer } = await import('node:http');
