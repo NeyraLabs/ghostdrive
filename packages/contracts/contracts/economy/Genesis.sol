@@ -44,6 +44,7 @@ contract Genesis {
         uint256 sum;
         for (uint256 i = 0; i < n; i++) {
             if (amounts_[i] == 0 || labels_[i] == bytes32(0)) revert BadTable();
+            for (uint256 j = 0; j < i; j++) if (labels_[j] == labels_[i]) revert BadTable();
             sum += amounts_[i];
         }
         if (sum != total_) revert BadTable();
