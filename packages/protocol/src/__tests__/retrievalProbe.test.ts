@@ -77,6 +77,20 @@ describe('probe budget', () => {
     expect(b.refuse(5, 0)).toBe('daily probe bytes reached');
   });
 
+  it('an unusable cap or spend does not disable the daily budget', () => {
+    const t = Date.UTC(2026, 10, 8, 12);
+    const nan = new ProbeBudget(Number.NaN, Number.NaN);
+    for (let i = 0; i < PROBE_DAILY_COUNT; i++) nan.spend(1, t);
+    expect(nan.refuse(1, t)).toBe('daily probe count reached');
+    const inf = new ProbeBudget(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY);
+    expect(inf.refuse(10_000, t)).toBe('daily probe bytes reached');
+    const b = new ProbeBudget(1024 * 1024, PROBE_DAILY_COUNT);
+    b.spend(Number.NaN, t);
+    b.spend(-1_000_000_000, t);
+    expect(b.spent.bytes).toBe(0);
+    expect(b.refuse(5, t)).toBe('daily probe bytes reached');
+  });
+
   it('waits on battery and on a metered link', () => {
     const b = new ProbeBudget();
     expect(b.refuse(1, 0, { onBattery: true })).toBe('on battery');
