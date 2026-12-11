@@ -26,7 +26,8 @@ export class GatewayBlockstore implements Blockstore {
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: GatewayOptions = {}) {
-    this.gateways = options.gateways ?? DEFAULT_GATEWAYS;
+    // Snapshot the list: mutating the caller's array later must not redirect fetches to other gateways.
+    this.gateways = options.gateways ? [...options.gateways] : DEFAULT_GATEWAYS;
     this.timeoutMs = options.timeoutMs ?? 15_000;
     this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
   }
