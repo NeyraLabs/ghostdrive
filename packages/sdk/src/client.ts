@@ -174,6 +174,11 @@ export class Ghostdrive {
 
   /** Low level: one API call. Throws GhostdriveError with the node's message. */
   async call(method: string, path: string, body?: unknown, raw?: Uint8Array): Promise<Response> {
+    // A method or path that is not a string (null from an unset field, a number), or a method that is
+    // not an HTTP token, used to be glued onto the node's address or handed to fetch, whose TypeError
+    // was then reported as the node being unreachable. Refuse them here, before proving or dialling.
+    if (typeof method !== 'string' || !/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(method)) throw new GhostdriveError("an HTTP method is required, e.g. call('GET', '/v1/status')");
+    if (typeof path !== 'string') throw new GhostdriveError("an API path string is required, e.g. call('GET', '/v1/status')");
     if (this.proving) {
       const proof = await proveNode(this.base, this.opts.token, this.fetchImpl, this.opts.local === true);
       if (proof === 'down') throw new GhostdriveError(`cannot reach the Ghostdrive node at ${this.base}; start it with \`ghostdrive daemon\``);
