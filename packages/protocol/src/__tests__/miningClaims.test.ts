@@ -26,6 +26,9 @@ describe('cumulative claims tree', () => {
     expect([...e1]).toEqual([[A.toLowerCase(), 10n], [B.toLowerCase(), 1n]]);
     expect(e2.get(B.toLowerCase() as `0x${string}`)).toBe(5n);
     expect(() => accumulate(e1, new Map([[A, -1n]]))).toThrow();
+    // a negative running total is refused, not netted against the next allocation
+    expect(() => accumulate(new Map([[A, -100n]]), new Map([[A, 150n]]))).toThrow(/total must not be negative/);
+    expect(() => accumulate(new Map([[A, -1n]]), new Map())).toThrow(/total must not be negative/);
   });
 
   it('refuses malformed addresses and duplicate accounts', () => {
