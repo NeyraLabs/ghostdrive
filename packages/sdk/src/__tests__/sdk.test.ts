@@ -59,6 +59,27 @@ describe('@ghostdrive/sdk', () => {
     expect(none.hits).toEqual([]);
   });
 
+  it('keyword recall skips a memory it cannot read instead of hiding every other memory', async () => {
+    const entry = (name: string, capString: string, created: number) => ({ name, capString, cid: 'cid', mime: 'text/markdown', size: 10, created });
+    const stub = new Ghostdrive({
+      url: 'https://node.example', token: TOKEN,
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/v1/search')) return new Response('{"error":"memory is off"}', { status: 503, headers: { 'content-type': 'application/json' } });
+        if (url.endsWith('/v1/ls')) return Response.json([entry('memory/damaged.md', 'cap-damaged', 2), entry('memory/lease.md', 'cap-lease', 1)]);
+        if (url.endsWith('/v1/cat')) {
+          const { cap } = JSON.parse(String(init?.body)) as { cap: string };
+          if (cap === 'cap-damaged') return new Response('{"error":"block unavailable"}', { status: 500, headers: { 'content-type': 'application/json' } });
+          return new Response('# Lease\n\nThe lease runs until 30 June 2027.\n', { headers: { 'content-type': 'text/markdown' } });
+        }
+        throw new Error(`unexpected ${url}`);
+      }) as typeof fetch,
+    });
+    const r = await stub.recall('when does the lease end');
+    expect(r.source).toBe('keyword');
+    expect(r.hits.map((h) => h.title)).toEqual(['Lease']);
+  });
+
   it('lists files newest first with a name filter, and stores bytes under any name', async () => {
     const bytes = new Uint8Array([0, 1, 2, 3, 255, 0, 7]);
     const added = await gd.files.add('bin/blob.bin', bytes);
