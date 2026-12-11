@@ -677,7 +677,9 @@ providerCmd.command('offers')
   });
 
 providerCmd.command('add <dealId> <cap>').description('serve a deal (the file must be stored on this node)')
-  .action(async (dealId: string, cap: string) => {
+  .action(async (rawDealId: string, cap: string) => {
+    const { dealIdOf } = await import('./provider.js');
+    const dealId = dealIdOf(rawDealId); // before provider.json: a bad id must not be persisted for the daemon to choke on
     const repo = await openRepo(repoPath());
     const cfg = await readProviderConfig(repo);
     if (!cfg) throw new Error('run `ghostdrive provider setup` first');
@@ -689,7 +691,9 @@ providerCmd.command('add <dealId> <cap>').description('serve a deal (the file mu
 providerCmd.command('add-shard <dealId> <layoutFile>')
   .description('serve one shard of an erasure-coded file (see `ghostdrive erasure`); no key is needed, lost shards are rebuilt from the other providers')
   .requiredOption('--index <n>', 'this provider\'s shard index (0 … k+m-1)')
-  .action(async (dealId: string, layoutFile: string, o: { index: string }) => {
+  .action(async (rawDealId: string, layoutFile: string, o: { index: string }) => {
+    const { dealIdOf } = await import('./provider.js');
+    const dealId = dealIdOf(rawDealId);
     const { shardBlocks } = await import('@ghostdrive/protocol');
     const repo = await openRepo(repoPath());
     const cfg = await readProviderConfig(repo);
