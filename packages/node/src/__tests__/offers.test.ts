@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DealIntake } from '../offers.js';
+import { DealIntake, parseOfferReply } from '../offers.js';
 
 const ESCROW = '0x00000000000000000000000000000000000000e5';
 function intake() {
@@ -95,5 +95,14 @@ describe('DealIntake: token and size bounds', () => {
   it('with drand on, epochs are seconds: 10 s is too short to fetch a round, 300 s is fine', async () => {
     expect((await make(base(ESCROW, 4n, 10n, 8), 2n).consider(offer)).reason).toMatch(/epoch length 10 seconds/);
     expect((await make(base(ESCROW, 4n, 300n, 8), 2n).consider(offer)).reason).not.toMatch(/epoch length/);
+  });
+});
+
+describe('parseOfferReply: a refusal carries no transaction', () => {
+  it('drops a tx hash attached to a refusal, keeps it on an accept', () => {
+    const tx = `0x${'22'.repeat(32)}`;
+    expect(parseOfferReply({ accepted: false, reason: 'no', tx })).toEqual({ accepted: false, reason: 'no' });
+    expect(parseOfferReply({ accepted: false, tx, retryAfterMs: 5, code: 'gas' })).toEqual({ accepted: false, retryAfterMs: 5, code: 'gas' });
+    expect(parseOfferReply({ accepted: true, tx })).toEqual({ accepted: true, tx });
   });
 });
