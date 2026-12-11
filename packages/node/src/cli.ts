@@ -1504,6 +1504,7 @@ program.command('send <ghostId> <text>').description("seal a message to a Ghost 
   .option('--at <when>', 'deliver at this time (ISO 8601, or "+2h", "+30m")')
   .option('--box <boxKey>', "the recipient's mailbox key if the swarm lookup cannot find it")
   .action(async (ghostId: string, text: string, opts: { at?: string; box?: string }) => {
+    const at = opts.at ? parseWhen(opts.at) : Date.now();
     const repo = await openRepo(repoPath());
     const keys = await KeyRing.fromRootMaterial(repo.vaultRoot);
     const [id, box] = await Promise.all([keys.identity(), keys.mailbox()]);
@@ -1515,16 +1516,15 @@ program.command('send <ghostId> <text>').description("seal a message to a Ghost 
       boxKey = found.boxKey;
     }
     const env = await sealMessage(id, box, { ghostId, boxKey }, { text, at: Date.now(), ...(repo.config.alias ? { alias: repo.config.alias } : {}) });
-    const at = opts.at ? parseWhen(opts.at) : Date.now();
     print(await (await api(repo, 'POST', '/v1/send', { envelope: env, at })).json());
   });
 
-/** "+2h", "+30m", "+1d" or an ISO 8601 time. */
+/** "+2h", "+30m", "+1d" or an ISO 8601 time, in the future: a past time would deliver at once, not when named. */
 function parseWhen(s: string): number {
   const rel = /^\+(\d+)([mhd])$/.exec(s.trim());
-  if (rel) return Date.now() + Number(rel[1]) * { m: 60_000, h: 3600_000, d: 86_400_000 }[rel[2] as 'm' | 'h' | 'd']!;
-  const t = Date.parse(s);
+  const t = rel ? Date.now() + Number(rel[1]) * { m: 60_000, h: 3600_000, d: 86_400_000 }[rel[2] as 'm' | 'h' | 'd']! : Date.parse(s);
   if (Number.isNaN(t)) throw new Error('--at: use ISO 8601 or +30m / +2h / +1d');
+  if (t <= Date.now()) throw new Error(`--at: ${s} is not in the future; drop --at to send now, or name a later time`);
   return t;
 }
 
