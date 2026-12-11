@@ -78,6 +78,10 @@ export function dealAmountProblem(o: {
   }
   if (o.total > o.balance) return `the deal needs ${show(o.total)} and the paying wallet holds ${show(o.balance)}`;
   const cap = o.maxDealUsd ?? DEFAULT_MAX_DEAL_USD;
+  // A cap or a price that is not a usable number must refuse, not compare false against every amount
+  // (NaN, zero or negative tokenUsd, or a NaN maxDealUsd from a hand-edited owner.json, would wave any deal through).
+  if (Number.isNaN(cap)) return 'the per-deal dollar cap (owner.json maxDealUsd) is not a number; fix it before opening a deal (nothing was paid)';
+  if (o.tokenUsd !== null && !(o.tokenUsd > 0)) return `the token's dollar price (${o.tokenUsd}) is not usable, so the $${cap} cap per deal cannot be checked; set it with \`ghostdrive owner setup --token-usd\` (nothing was paid)`;
   if (o.tokenUsd !== null) {
     const usd = (Number(o.total) / 10 ** o.meta.decimals) * o.tokenUsd;
     if (usd > cap) return `the deal would escrow ${show(o.total)} (≈ $${usd.toFixed(2)}), above the $${cap} cap per deal (owner.json maxDealUsd)`;
