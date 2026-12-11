@@ -25,6 +25,8 @@ export const RENDEZVOUS_TTL_MS = 10 * 60_000;
 export const MAX_PEERS_PER_KEY = 32;
 export const MAX_ADDRS = 8;
 export const MAX_BLOB_BYTES = 32 * 1024;
+/** The longest base64url spelling of a MAX_BLOB_BYTES blob (unpadded). */
+const MAX_BLOB_CHARS = Math.ceil((MAX_BLOB_BYTES * 4) / 3);
 
 export interface RendezvousEntry {
   readonly id: string;
@@ -54,7 +56,7 @@ export function isRendezvousRequest(x: unknown): x is RendezvousRequest {
   if (!r || r.v !== 1 || typeof r.key !== 'string' || !KEY.test(r.key)) return false;
   if (r.register !== undefined) {
     const g = r.register;
-    if (!g || typeof g.blob !== 'string' || g.blob.length > MAX_BLOB_BYTES * 2 || !Array.isArray(g.addrs) || g.addrs.length > MAX_ADDRS) return false;
+    if (!g || typeof g.blob !== 'string' || g.blob.length > MAX_BLOB_CHARS || !Array.isArray(g.addrs) || g.addrs.length > MAX_ADDRS) return false;
     if (!g.addrs.every((a) => typeof a === 'string' && a.length < 512)) return false;
   }
   return true;
