@@ -23,8 +23,8 @@ export interface SourceDoc {
   readonly group?: MemoryGroup;
 }
 
-/** The ref of a group's source: `group:<groupId>/<inner ref>`. */
-export const groupRef = (groupId: string, inner: string): string => `group:${groupId}/${inner}`;
+/** The ref of a group's source: `group:<groupId>/<inner ref>`, the id percent-encoded so a `/` in it cannot split it. */
+export const groupRef = (groupId: string, inner: string): string => `group:${encodeURIComponent(groupId)}/${inner}`;
 
 /** Splits a ref into its group (if any) and the inner "kind:id" part. */
 export function parseRef(ref: string): { groupId?: string; kind: string; id: string } {
@@ -33,7 +33,12 @@ export function parseRef(ref: string): { groupId?: string; kind: string; id: str
   const colon = inner.indexOf(':');
   const kind = colon < 0 ? inner : inner.slice(0, colon);
   const id = colon < 0 ? '' : inner.slice(colon + 1);
-  return { ...(m ? { groupId: m[1]! } : {}), kind, id };
+  let groupId: string | undefined;
+  if (m) {
+    // A plain id written before the encoding reads back as itself; a stray `%` is kept, not fatal.
+    try { groupId = decodeURIComponent(m[1]!); } catch { groupId = m[1]!; }
+  }
+  return { ...(groupId !== undefined ? { groupId } : {}), kind, id };
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
