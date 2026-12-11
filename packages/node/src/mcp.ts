@@ -7,7 +7,7 @@
  * sealing and opening messages uses the node's own keys, which never leave this process. Logs go to stderr only:
  * stdout is the protocol channel.
  */
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { KeyRing, openMessage, sealMessage, type Envelope, type VaultEntry } from '@ghostdrive/protocol';
@@ -145,7 +145,8 @@ export function createMcpServer(api: NodeApi, opts: McpOptions = {}): McpServer 
       tags: z.array(z.string().max(40)).max(20).optional().describe('Optional tags, kept in the file header'),
     },
   }, ({ title, text: body, tags }) => guard(async () => {
-    const name = `memory/${slug(title)}-${Date.now().toString(36)}.md`;
+    // the random suffix: two remembers of one title in the same millisecond must not land on one name, newer-version-wins
+    const name = `memory/${slug(title)}-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}.md`;
     const content = `# ${title}\n${tags?.length ? `tags: ${tags.join(', ')}\n` : ''}\n${body}\n`;
     const res = await api.call('POST', `/v1/add?name=${encodeURIComponent(name)}&mime=${encodeURIComponent('text/markdown')}`, undefined, new TextEncoder().encode(content));
     return text({ name, ...hideCaps(await res.json() as Record<string, unknown>) });

@@ -159,6 +159,19 @@ describe('@ghostdrive/sdk', () => {
     await new Promise<void>((r) => squat.close(() => r()));
   });
 
+  it('remembering one title twice gives each memory its own file name', async () => {
+    const names: string[] = [];
+    const fake = (async (input: RequestInfo | URL) => {
+      names.push(new URL(String(input)).searchParams.get('name') ?? '');
+      return new Response(JSON.stringify({ cap: 'cap', cid: 'cid', size: 1 }), { headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    const remote = new Ghostdrive({ url: 'http://node.example', token: TOKEN, fetch: fake });
+    const a = await remote.remember('Lease', 'first');
+    const b = await remote.remember('Lease', 'second');
+    expect(a.name).not.toBe(b.name);
+    expect(new Set(names).size).toBe(2);
+  });
+
   it('connectLocal reads a repository: token, port and keys', async () => {
     const repo = join(dir, 'repo');
     await rm(repo, { recursive: true, force: true });
