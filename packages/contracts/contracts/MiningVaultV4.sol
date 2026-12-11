@@ -164,6 +164,8 @@ contract MiningVaultV4 is EIP712 {
         uint256 baseline0_
     ) EIP712("DRIVE MiningVault", "4") {
         if (address(token_) == address(0) || guardian_ == address(0) || admin_ == address(0)) revert ZeroAddress();
+        // The vault has no latestHead: anchored to itself, every proposal would revert for ever.
+        if (registryAnchor_ == address(this)) revert ZeroAddress();
         if (challengeWindow_ < MIN_CHALLENGE_WINDOW || challengeWindow_ > MAX_CHALLENGE_WINDOW) revert BadWindow();
         if (baseline0_ > type(uint128).max) revert BadBaseline();
         if (cumulative_[0] != 0 || cumulative_[1] == 0) revert BadTable();
