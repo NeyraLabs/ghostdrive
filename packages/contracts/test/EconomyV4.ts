@@ -6,7 +6,7 @@ import {
   type Address, type Hex,
 } from 'viem';
 import { emissionTable, firstYearTable } from '../../protocol/src/emission.ts';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { SUPPLY, splitByParts } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV4 } from '../scripts/lib/configV4.ts';
 import { checkSuiteV4, deploySuiteV4, newRecordV4 } from '../scripts/lib/suiteV4.ts';
 
@@ -171,3 +171,11 @@ describe('suite v4 end to end on the deploy script', () => {
 void getAddress; void deployer;
 
 void parseSignature; void emissionTable; void firstYearTable; void rng; void stakingUnit; void record; void BOUNDS;
+
+
+describe('splitByParts', () => {
+  it('refuses a negative total instead of returning parts that do not sum to it', () => {
+    assert.deepEqual(splitByParts(11n, [1n, 1n]), [6n, 5n]);
+    assert.throws(() => splitByParts(-11n, [1n, 1n]), /total must not be negative/);
+  });
+});

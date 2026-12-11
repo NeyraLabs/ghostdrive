@@ -78,6 +78,7 @@ export function vaultAmounts(economy: EconomyFile, profile = economy.active): Re
 /** Splits `total` by integer parts with the largest-remainder rule; the result sums to `total` exactly. */
 export function splitByParts(total: bigint, parts: readonly bigint[]): bigint[] {
   const sum = parts.reduce((a, b) => a + b, 0n);
+  if (total < 0n) throw new Error('total must not be negative');
   if (sum <= 0n || parts.some((p) => p <= 0n)) throw new Error('parts must be positive');
   const out = parts.map((p) => (total * p) / sum);
   let left = total - out.reduce((a, b) => a + b, 0n);
