@@ -371,6 +371,17 @@ export class DealIntake {
   /** Validates and, if everything checks out, accepts one offer. Exposed for tests and for a local API. */
   private retryMs(): number { return this.opts.temporaryRetryMs ?? TEMPORARY_REFUSAL_MS; }
 
+  /**
+   * The reply for a deal already accepted on-chain and now served here. The onAccepted callback (e.g. persisting
+   * the deal) runs after both, so its failure must not rewrite the answer into a refusal: the owner would be told
+   * no for a deal that is Active with this node, and a retry only meets 'deal is not open'.
+   */
+  private async acceptedReply(deal: ProviderDeal, offer: DealOffer, tx: `0x${string}`): Promise<OfferReply> {
+    this.opts.service.addDeal(deal);
+    try { await this.opts.onAccepted?.(deal, offer); } catch { /* the accept already landed; see above */ }
+    return { accepted: true, tx };
+  }
+
   async consider(raw: Uint8Array | string): Promise<OfferReply> {
     this.stats.offers += 1;
     const reply = await this.check(raw).catch((err: unknown): OfferReply => ({ accepted: false, reason: (err instanceof Error ? err.message : String(err)).slice(0, 500) }));
@@ -493,17 +504,11 @@ export class DealIntake {
       // refused; an Active deal is served.
       if (tx) {
         const outcome = await this.acceptOutcome(dealId, tx, sentNonce);
-        if (outcome === 'active') {
-          service.addDeal(deal);
-          await this.opts.onAccepted?.(deal, offer);
-          return { accepted: true, tx };
-        }
+        if (outcome === 'active') return this.acceptedReply(deal, offer, tx);
         return refuse(`acceptDeal ${outcome}`, this.retryMs(), 'accept');
       }
       return refuse(`acceptDeal failed: ${(err instanceof Error ? err.message : String(err)).split('\n')[0]}`, this.retryMs(), 'accept');
     }
-    service.addDeal(deal);
-    await this.opts.onAccepted?.(deal, offer);
-    return { accepted: true, tx };
+    return this.acceptedReply(deal, offer, tx);
   }
 }
