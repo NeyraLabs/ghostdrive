@@ -151,9 +151,9 @@ export class GhostNode {
     readonly replicas: ReplicaBlockstore,
   ) {}
 
-  /** The record other peers get when they ask who this node receives for. */
+  /** The record other peers get when they ask who this node receives for: reach hints a stranger can use, never a loopback or LAN address (a sender dialing one reaches its own machine, or nothing). */
   identityRecord(): Promise<IdentityRecord> {
-    return signIdentityRecord(this.identity, this.mailbox, { ...(this.alias ? { alias: this.alias } : {}), reach: this.addresses.filter((a) => !a.includes('/127.0.0.1/')) });
+    return signIdentityRecord(this.identity, this.mailbox, { ...(this.alias ? { alias: this.alias } : {}), reach: publicOnly(this.addresses) });
   }
 
   setAlias(alias: string | undefined): void { this.alias = alias; }
