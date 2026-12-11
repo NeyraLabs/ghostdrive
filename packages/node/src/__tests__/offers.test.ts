@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DealIntake } from '../offers.js';
+import { DealIntake, offerTokens } from '../offers.js';
 
 const ESCROW = '0x00000000000000000000000000000000000000e5';
 function intake() {
@@ -95,5 +95,19 @@ describe('DealIntake: token and size bounds', () => {
   it('with drand on, epochs are seconds: 10 s is too short to fetch a round, 300 s is fine', async () => {
     expect((await make(base(ESCROW, 4n, 10n, 8), 2n).consider(offer)).reason).toMatch(/epoch length 10 seconds/);
     expect((await make(base(ESCROW, 4n, 300n, 8), 2n).consider(offer)).reason).not.toMatch(/epoch length/);
+  });
+});
+
+describe('offerTokens', () => {
+  const A = '0x00000000000000000000000000000000000000aa';
+  const B = '0x00000000000000000000000000000000000000BB';
+  it('refuses a mistyped token instead of silently dropping it', () => {
+    expect(() => offerTokens([A, '0x1234'])).toThrow(/--token is not an address: 0x1234/);
+    expect(() => offerTokens(['not-an-address'])).toThrow(/--token is not an address/);
+  });
+  it('still requires at least one token, and keeps every valid one', () => {
+    expect(() => offerTokens(undefined)).toThrow(/name at least one settlement token/);
+    expect(() => offerTokens([])).toThrow(/name at least one settlement token/);
+    expect(offerTokens([A, B])).toEqual([A, B]);
   });
 });
