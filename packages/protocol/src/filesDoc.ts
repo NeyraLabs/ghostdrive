@@ -88,21 +88,41 @@ export function fileNameKey(name: string): string {
  * `report (added by an agent 2026-11-12 14:05).md`, with a number when that is taken too. For writes nobody approved
  * file by file (agents, connectors, browser downloads): they never take the place of the person's file.
  */
+const utf8 = new TextEncoder();
+const byteLength = (s: string): number => utf8.encode(s).length;
+/** `s` cut to at most `max` UTF-8 bytes, never through a character. */
+function truncateBytes(s: string, max: number): string {
+  let out = '';
+  let bytes = 0;
+  for (const ch of s) {
+    const n = byteLength(ch);
+    if (bytes + n > max) break;
+    out += ch;
+    bytes += n;
+  }
+  return out;
+}
+
 export function freeFileName(name: string, taken: Iterable<string>, by: string, now = new Date()): string {
   const keys = new Set<string>();
   for (const t of taken) keys.add(fileNameKey(t));
   if (!keys.has(fileNameKey(name))) return name;
   const dot = name.lastIndexOf('.');
   const slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
-  const ext = dot > slash + 1 ? name.slice(dot) : '';
-  // the marked last segment stays well under the 255 a folder entry allows, or a file manager could not place it at all
-  const room = 200 - ext.length;
-  const full = dot > slash + 1 ? name.slice(0, dot) : name;
-  const stem = full.length - (slash + 1) > room ? full.slice(0, slash + 1 + Math.max(room, 1)) : full;
+  // an "extension" longer than any real one is part of the stem, so truncating the stem can cut it
+  const ext = dot > slash + 1 && byteLength(name.slice(dot)) <= 32 ? name.slice(dot) : '';
+  const full = ext ? name.slice(0, dot) : name;
+  const dir = full.slice(0, slash + 1);
+  const stem = full.slice(slash + 1);
   const stamp = now.toISOString().slice(0, 16).replace('T', ' ');
-  let put = `${stem} (added by ${by} ${stamp})${ext}`;
-  for (let n = 2; keys.has(fileNameKey(put)); n++) put = `${stem} (added by ${by} ${stamp} ${n})${ext}`;
-  return put;
+  // the marked last segment stays well under the 255 BYTES a folder entry allows, or a file manager could not
+  // place it at all: counting characters would let a name of two-byte letters through at twice that
+  const mark = truncateBytes(by, 64);
+  for (let n = 1; ; n++) {
+    const suffix = ` (added by ${mark} ${stamp}${n > 1 ? ` ${n}` : ''})${ext}`;
+    const put = `${dir}${truncateBytes(stem, Math.max(1, 240 - byteLength(suffix)))}${suffix}`;
+    if (!keys.has(fileNameKey(put))) return put;
+  }
 }
 
 /** The names of the live files in a `files:v1` document. */
