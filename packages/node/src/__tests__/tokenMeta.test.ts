@@ -36,6 +36,16 @@ describe('readTokenMeta', () => {
     expect(calls).toBe(2);
   });
 
+  it('the same address through another reader is another token, not the first chain\'s meta', async () => {
+    let calls = 0;
+    const chainA: TokenReader = { readContract: (async (a: { functionName: string }) => { calls += 1; return a.functionName === 'decimals' ? 6 : 'tUSDC'; }) as never };
+    const chainB: TokenReader = { readContract: (async (a: { functionName: string }) => a.functionName === 'decimals' ? 18 : 'OTHER') as never };
+    expect(await readTokenMeta(chainA, TOKEN)).toEqual({ decimals: 6, symbol: 'tUSDC' });
+    expect(await readTokenMeta(chainB, TOKEN)).toEqual({ decimals: 18, symbol: 'OTHER' });
+    expect(await readTokenMeta(chainA, TOKEN)).toEqual({ decimals: 6, symbol: 'tUSDC' });
+    expect(calls).toBe(2); // the first reader's entry is still cached
+  });
+
   it('a token without symbol() still has decimals; a failed read is not cached', async () => {
     let fail = true;
     const chain: TokenReader = { readContract: (async (a: { functionName: string }) => {
