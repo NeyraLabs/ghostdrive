@@ -144,7 +144,15 @@ export function memoryMarkdown(title: string, text: string, tags?: readonly stri
 
 /** Function words that carry no memory of their own; a question's "when does the" should not match every note. */
 const STOP = new Set(['the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'any', 'can', 'had', 'her', 'was', 'one', 'our', 'out', 'has', 'his', 'how', 'its', 'may', 'who', 'did', 'does', 'what', 'when', 'where', 'which', 'with', 'that', 'this', 'from', 'have', 'into', 'will', 'your', 'about', 'there', 'their', 'they', 'them', 'then', 'than', 'were', 'been', 'being', 'should', 'would', 'could']);
-const words = (s: string): string[] => s.toLowerCase().normalize('NFKD').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w));
+// Two-letter terms are real memory content (AI, ML, IT, a room 42), so only the two-letter function words are
+// dropped with the longer ones; an all-caps spelling (IT, US) is the acronym, not the pronoun, and stays.
+const STOP2 = new Set(['am', 'an', 'as', 'at', 'be', 'by', 'do', 'he', 'if', 'in', 'is', 'it', 'me', 'my', 'no', 'of', 'on', 'or', 'so', 'to', 'up', 'us', 'we']);
+const words = (s: string): string[] => s.normalize('NFKD').split(/[^\p{L}\p{N}]+/u).filter((w) => {
+  if (w.length < 2) return false;
+  const lower = w.toLowerCase();
+  if (!STOP.has(lower) && !STOP2.has(lower)) return true;
+  return w.length === 2 && w === w.toUpperCase() && /\p{L}/u.test(w);
+}).map((w) => w.toLowerCase());
 
 /** Term overlap of a query with a text, 0..1: the share of distinct query words that appear in the text. */
 export function keywordScore(query: string, text: string): number {
