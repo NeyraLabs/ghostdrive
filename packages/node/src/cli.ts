@@ -916,6 +916,18 @@ ownerCmd.command('setup').description('set the chain RPC, StorageEscrow, Provide
     const raw = o.excludeOperators === undefined || o.excludeOperators.trim() === 'none' ? [] : o.excludeOperators.split(',').map((x) => x.trim()).filter(Boolean);
     const excludeOperators = raw.map((x) => cohortLabel(x));
     if (excludeOperators.some((x) => !x)) throw new Error('--exclude-operators: labels of 1–48 letters, digits, dots, dashes or underscores, or `none`');
+    // A mistyped hot wallet or dollar figure must not be silently dropped while the command prints "saved":
+    // the saved hot list / quote price / deal cap would quietly stay whatever it was before.
+    const hotProviders = o.hot === undefined ? undefined : o.hot.split(',').map((a) => a.trim().toLowerCase());
+    if (hotProviders?.some((a) => !isAddress(a))) throw new Error('--hot: comma-separated provider wallet addresses');
+    const dollars = (flag: string, v: string | undefined): number | undefined => {
+      if (v === undefined) return undefined;
+      const n = /^\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : NaN;
+      if (!Number.isFinite(n) || n <= 0) throw new Error(`${flag} is a positive number of dollars`);
+      return n;
+    };
+    const tokenUsd = dollars('--token-usd', o.tokenUsd);
+    const maxDealUsd = dollars('--max-deal-usd', o.maxDealUsd);
     const repo = await openRepo(repoPath());
     const moved = await mutateOwnerConfig(repo.path, (disk) => {
     const cfg = disk ?? { sets: [] };
@@ -928,9 +940,9 @@ ownerCmd.command('setup').description('set the chain RPC, StorageEscrow, Provide
     return { out: moved, cfg: {
       ...rest, sets, rpcUrl: o.rpc, escrow: o.escrow as `0x${string}`, registry: o.registry as `0x${string}`, token: o.token as `0x${string}`,
       ...(o.lan ? { allowSameSubnet: true } : {}),
-      ...(o.hot ? { hotProviders: o.hot.split(',').map((a) => a.trim().toLowerCase()).filter((a) => isAddress(a)) } : {}),
-      ...(o.tokenUsd && Number(o.tokenUsd) > 0 ? { tokenUsd: Number(o.tokenUsd) } : {}),
-      ...(o.maxDealUsd && Number(o.maxDealUsd) > 0 ? { maxDealUsd: Number(o.maxDealUsd) } : {}),
+      ...(hotProviders ? { hotProviders } : {}),
+      ...(tokenUsd !== undefined ? { tokenUsd } : {}),
+      ...(maxDealUsd !== undefined ? { maxDealUsd } : {}),
       ...(o.rebalance === 'off' ? { rebalanceCohorts: false } : o.rebalance === 'on' ? { rebalanceCohorts: true } : {}),
       ...(o.unlinkable === 'off' ? { unlinkable: false } : o.unlinkable === 'on' ? { unlinkable: true } : {}),
       ...(o.repairVault ? { repairVault: o.repairVault as `0x${string}` } : {}),
