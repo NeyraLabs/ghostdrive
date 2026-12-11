@@ -427,16 +427,24 @@ export class DocSync {
   async discover(only?: SyncRing): Promise<number> {
     if (!this.running) return 0;
     let synced = 0;
-    for (const ring of only ? [only] : [...this.rings.values()]) synced += await this.discoverRing(ring);
+    // The ring list is a snapshot: a ring removed (or replaced) while an earlier ring was discovering is no
+    // longer synced, so its keys must not be provided or exchanged under when its turn comes.
+    for (const ring of only ? [only] : [...this.rings.values()]) {
+      if (this.rings.get(ring.keys.keyId) !== ring) continue;
+      synced += await this.discoverRing(ring);
+    }
     return synced;
   }
 
   private async discoverRing(ring: SyncRing): Promise<number> {
+    const current = (): boolean => this.rings.get(ring.keys.keyId) === ring;
     const today = CID.parse(await this.rendezvousCid(0, ring));
+    if (!current()) return 0;
     void this.node.contentRouting.provide(today, { signal: AbortSignal.timeout(30_000) }).catch(() => undefined);
     const found = new Map<string, PeerId>();
     // Yesterday too, so two devices on either side of midnight UTC still meet.
     for (const key of [today, CID.parse(await this.rendezvousCid(-1, ring))]) {
+      if (!current()) return 0;
       try {
         for await (const prov of this.node.contentRouting.findProviders(key, { signal: AbortSignal.timeout(15_000) })) {
           if (prov.id.equals(this.node.peerId)) continue;
@@ -446,7 +454,10 @@ export class DocSync {
       } catch { /* DHT lookups time out routinely on small networks */ }
     }
     let synced = 0;
-    for (const peer of found.values()) if (await this.exchange(peer, ring)) synced += 1;
+    for (const peer of found.values()) {
+      if (!current()) break;
+      if (await this.exchange(peer, ring)) synced += 1;
+    }
     return synced;
   }
 }
