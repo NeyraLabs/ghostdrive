@@ -16,6 +16,13 @@ const addr = (w: any): Address => getAddress(w.account.address);
 const as = (w: any) => ({ account: w.account });
 
 describe('suite v5 on the deploy script', () => {
+  it('the suite config refuses a zero early-contributor beneficiary, whose vesting could never release', () => {
+    assert.throws(
+      () => loadSuiteConfigV5({ earlyContributors: [{ beneficiary: '0x0000000000000000000000000000000000000000', parts: 1 }] }),
+      /zero address/,
+    );
+  });
+
   it('every contract lands at a vanity address, the table holds, the float sits with the Safe, the faucet drips 36.9', async () => {
     const cfg = loadSuiteConfigV5({
       chainId,

@@ -6,7 +6,7 @@
  * anywhere; early-contributor parts split their vault exactly (largest remainder, so no dust either).
  */
 import { readFileSync } from 'node:fs';
-import { getAddress, keccak256, stringToHex, type Address } from 'viem';
+import { getAddress, keccak256, stringToHex, zeroAddress, type Address } from 'viem';
 
 export const WEI = 10n ** 18n;
 export const SUPPLY = 369_000_000n * WEI;
@@ -130,6 +130,8 @@ export function loadSuiteConfig(overrides: {
   const ecRows = overrides.earlyContributors ?? net.earlyContributors;
   const ecAmounts = splitByParts(amounts.earlyContributors, ecRows.map((r) => BigInt(r.parts)));
   const earlyContributors = ecRows.map((r, i) => ({ beneficiary: getAddress(r.beneficiary), amount: ecAmounts[i]! }));
+  // a vesting wallet owned by the zero address can never release: its share would be locked for good
+  if (earlyContributors.some((r) => r.beneficiary === zeroAddress)) throw new Error('early contributor beneficiary must not be the zero address');
   if (earlyContributors.reduce((s, r) => s + r.amount, 0n) !== amounts.earlyContributors) throw new Error('early contributors leave dust');
   if (earlyContributors.length > 26) throw new Error('at most 26 early-contributor wallets (Genesis MAX_ROWS = 32)');
 
