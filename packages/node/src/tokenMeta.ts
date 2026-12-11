@@ -1,5 +1,5 @@
 /**
- * The payment token as the chain reports it: decimals and symbol, read once per token and kept for the process. Pin
+ * The payment token as the chain reports it: decimals and symbol, read once per reader and token and kept. Pin
  * prices and deal amounts are in the token's base units (10^-decimals of a token), so a quote made for an 18-decimal
  * token and paid in a 6-decimal one asks 10^12 times too much: everything that turns dollars into base units, or base
  * units into a transaction, goes through here. dealAmountProblem is the last check before StorageEscrow.createDeal.
@@ -18,10 +18,16 @@ const TOKEN_ABI = [
   { type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'uint256' }] },
 ] as const;
 
-const cache = new Map<string, Promise<TokenMeta>>();
+let caches = new WeakMap<TokenReader, Map<string, Promise<TokenMeta>>>();
 
-/** decimals() and symbol() of `token`, cached per token address; a failed read is not cached. */
+/**
+ * decimals() and symbol() of `token`, cached per reader and token address; a failed read is not cached. The reader
+ * is part of the key: the same address on another chain is another token, and serving the first chain's decimals
+ * for it is exactly the 10^12 mistake this file exists to prevent.
+ */
 export function readTokenMeta(client: TokenReader, token: Address): Promise<TokenMeta> {
+  const cache = caches.get(client) ?? new Map<string, Promise<TokenMeta>>();
+  caches.set(client, cache);
   const key = token.toLowerCase();
   let hit = cache.get(key);
   if (!hit) {
@@ -33,7 +39,7 @@ export function readTokenMeta(client: TokenReader, token: Address): Promise<Toke
       return { decimals, symbol };
     })();
     cache.set(key, hit);
-    hit.catch(() => cache.delete(key));
+    hit.catch(() => { if (cache.get(key) === hit) cache.delete(key); });
   }
   return hit;
 }
@@ -42,7 +48,7 @@ export const readTokenBalance = (client: TokenReader, token: Address, owner: Add
   client.readContract({ address: token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [owner] }) as Promise<bigint>;
 
 /** Tests only: forget what was read. */
-export const clearTokenMetaCache = (): void => cache.clear();
+export const clearTokenMetaCache = (): void => { caches = new WeakMap(); };
 
 /**
  * Dollar prices of tokens whose value is fixed by design, by symbol: the test stablecoin, and the nominal testnet
