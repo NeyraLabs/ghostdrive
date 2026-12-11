@@ -178,6 +178,19 @@ describe('@ghostdrive/sdk', () => {
     await expect(connectLocal({ repo: join(dir, 'nowhere') })).rejects.toThrow(/ghostdrive init/);
   });
 
+  it('connectLocal reports a config whose apiHost or apiPort is not usable, instead of crashing or dialling a broken address', async () => {
+    const repo = join(dir, 'bad-config');
+    await rm(repo, { recursive: true, force: true });
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(repo, { recursive: true });
+    await writeFile(join(repo, 'api.token'), `${TOKEN}\n`);
+    for (const config of [{ apiHost: 123, apiPort: port }, { apiHost: '127.0.0.1', apiPort: port + 0.5 }, { apiHost: '127.0.0.1', apiPort: 0 }, { apiHost: '127.0.0.1', apiPort: 65536 }]) {
+      await writeFile(join(repo, 'config.json'), JSON.stringify(config));
+      await expect(connectLocal({ repo, withoutKeys: true })).rejects.toBeInstanceOf(GhostdriveError);
+      await expect(connectLocal({ repo, withoutKeys: true })).rejects.toThrow(/ghostdrive init/);
+    }
+  });
+
   it('connectLocal opens a node whose key is sealed', async () => {
     const repo = join(dir, 'sealed');
     await rm(repo, { recursive: true, force: true });
