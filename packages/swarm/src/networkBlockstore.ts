@@ -172,7 +172,13 @@ export class NetworkBlockstore implements Blockstore {
     options: NetworkBlockstoreOptions = {},
   ) {
     this.fanout = options.fanout ?? 32;
-    this.timeoutMs = options.timeoutMs ?? 20_000;
+    // A budget that is not a positive number is no budget the scheduler can honour: 0 or less puts the
+    // deadline in the past, so flush() settles every miss undefined without asking anyone, and NaN or a
+    // value past the timer limit makes the AbortSignal.timeout() budget downstream throw, so the miss
+    // dies in wantFrom's catch and falls through to the DHT. Fall back to the default, and clamp a
+    // huge-but-usable budget to the largest delay a timer accepts.
+    const timeout = options.timeoutMs ?? 20_000;
+    this.timeoutMs = Number.isNaN(timeout) || timeout <= 0 ? 20_000 : Math.min(timeout, 2_147_483_647);
     this.provideBlocks = options.provide ?? true;
     this.streamsPerPeer = options.streamsPerPeer ?? 2;
     this.batchDelayMs = options.batchDelayMs ?? 0;
