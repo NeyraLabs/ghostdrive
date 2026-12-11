@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import {
@@ -7,7 +8,7 @@ import {
 } from 'viem';
 import { emissionTable, firstYearTable } from '../../protocol/src/emission.ts';
 import { SUPPLY } from '../scripts/lib/config.ts';
-import { loadSuiteConfigV4 } from '../scripts/lib/configV4.ts';
+import { loadSuiteConfigV4, type V4File } from '../scripts/lib/configV4.ts';
 import { checkSuiteV4, deploySuiteV4, newRecordV4 } from '../scripts/lib/suiteV4.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -171,3 +172,15 @@ describe('suite v4 end to end on the deploy script', () => {
 void getAddress; void deployer;
 
 void parseSignature; void emissionTable; void firstYearTable; void rng; void stakingUnit; void record; void BOUNDS;
+
+describe('v4 suite config liquidity spacing', () => {
+  it('refuses a negative or fractional spacing LiquidityManager could never take', () => {
+    const v4 = JSON.parse(readFileSync(new URL('../config/v4.json', import.meta.url), 'utf8')) as V4File;
+    for (const spacing of [-3600, 1.5]) {
+      const liquiditySpacing = { rehearsal: spacing, paper: spacing };
+      assert.throws(() => loadSuiteConfigV4({ v4: { ...v4, liquiditySpacing } }), /liquidity spacing/);
+    }
+    // Zero stays allowed: it switches the spacing gate off, as LiquidityManager does.
+    assert.equal(loadSuiteConfigV4({ v4: { ...v4, liquiditySpacing: { rehearsal: 0, paper: 0 } } }).spacing, 0n);
+  });
+});

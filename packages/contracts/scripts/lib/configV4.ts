@@ -68,6 +68,10 @@ export function loadSuiteConfigV4(overrides: Parameters<typeof loadSuiteConfig>[
   const thr = v4.liquidityThresholds[timing]; const spacing = v4.liquiditySpacing[timing];
   const delay = v4.staking.unstakeDelay[timing]; const baseline = v4.growthGate.baselineBytes[timing];
   if (!thr || thr.length !== 4 || spacing === undefined || delay === undefined || baseline === undefined) throw new Error(`v4: no ${timing} values`);
+  // LiquidityManager takes spacing as uint256 seconds between tranches: a negative one cannot encode, and a
+  // fractional one only throws a bare RangeError from BigInt below, both mid-deploy. Zero is allowed: it
+  // switches the spacing gate off, as the contract does.
+  if (!Number.isSafeInteger(spacing) || spacing < 0) throw new Error('v4: liquidity spacing must be a non-negative integer number of seconds');
   const fs = v4.feeSplitBps;
   if (fs.treasury + fs.stakers + fs.liquidity !== 10_000) throw new Error('v4: fee split must sum to 10,000 bps');
   const us = v4.utilitySplitBps;
