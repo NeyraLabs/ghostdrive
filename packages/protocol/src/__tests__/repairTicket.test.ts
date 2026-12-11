@@ -159,6 +159,11 @@ describe('malformed or foreign tickets are refused', () => {
     expect(() => ticketPadsShards(t.body)).not.toThrow();
   });
 
+  it('a shard index past the vault\'s uint32 is refused, not wrapped onto another shard', async () => {
+    expect(await verifyRepairTicket(await signed({}, [{ index: 2 ** 32, root: root(1), segmentCount: 4, dealId: '1' }]))).toBeNull();
+    expect(await verifyRepairTicket(await signed({}, [{ index: 2 ** 32 - 1, root: root(1), segmentCount: 4, dealId: '1' }]))).not.toBeNull();
+  });
+
   it('terms that are not whole numbers are refused', async () => {
     expect(await verifyRepairTicket(await signed({ terms: { ...body().terms, epochs: '1.5' } }))).toBeNull();
     expect(await verifyRepairTicket(await signed({ terms: { ...body().terms, challenges: 0 } }))).toBeNull();
