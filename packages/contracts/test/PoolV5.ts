@@ -48,4 +48,12 @@ describe('v5 pool launch maths', () => {
     const price = Number(p.sqrtPriceX96) ** 2 / 2 ** 192;
     assert.ok(Math.abs(price / 1.25e13 - 1) < 1e-9, String(price));
   });
+
+  it('refuses a launch that cannot mint: the token against itself, or a non-positive amount', () => {
+    const base = { token: TDRIVE, weth: WETH, priceUsd: '0.08', ethUsd: '2116.53', fee: 10000, tickSpacing: 200, tickUpper: 887200, amount: 10n ** 18n };
+    assert.throws(() => launchPosition({ ...base, token: WETH }), /same address/);
+    assert.throws(() => launchPosition({ ...base, token: WETH.toLowerCase() }), /same address/);
+    assert.throws(() => launchPosition({ ...base, amount: 0n }), /amount must be positive/);
+    assert.throws(() => launchPosition({ ...base, amount: -5n }), /amount must be positive/);
+  });
 });

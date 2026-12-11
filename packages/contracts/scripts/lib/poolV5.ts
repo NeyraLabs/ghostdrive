@@ -55,6 +55,10 @@ export interface LaunchPosition {
 
 export function launchPosition(i: LaunchInput): LaunchPosition {
   const token = getAddress(i.token); const weth = getAddress(i.weth);
+  // A pool of a token against itself, or a position of nothing, cannot be created or minted; refuse here
+  // instead of building a Safe transaction whose create/mint calls revert on-chain.
+  if (token.toLowerCase() === weth.toLowerCase()) throw new Error('the launch token and the quote token are the same address');
+  if (i.amount <= 0n) throw new Error('the launch amount must be positive');
   const tokenIs0 = BigInt(token) < BigInt(weth);
   const sqrtPriceX96 = sqrtPriceX96Of(i.priceUsd, i.ethUsd, !tokenIs0, i.quoteDecimals);
   const tick = tickOfPrice(i.priceUsd, i.ethUsd, !tokenIs0, i.quoteDecimals);
