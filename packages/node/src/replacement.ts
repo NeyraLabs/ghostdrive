@@ -94,8 +94,12 @@ export const MAX_WALLETS_PER_PROVIDER = 2;
  * owner pay for an offer on every pass).
  */
 export function refusalWait(cooldownMs: number, retryAfterMs: unknown, minRetryMs = MIN_RETRY_MS): number {
-  if (typeof retryAfterMs !== 'number' || !Number.isFinite(retryAfterMs) || retryAfterMs <= 0) return cooldownMs;
-  return Math.min(cooldownMs, Math.max(minRetryMs, retryAfterMs));
+  // An unusable cooldown or floor must not turn the wait into NaN (asked again on every pass, a round of gas
+  // each time) or infinity (never asked again): fall back to the defaults.
+  const cooldown = Number.isFinite(cooldownMs) && cooldownMs > 0 ? cooldownMs : 3_600_000;
+  const floor = Number.isFinite(minRetryMs) && minRetryMs >= 0 ? minRetryMs : MIN_RETRY_MS;
+  if (typeof retryAfterMs !== 'number' || !Number.isFinite(retryAfterMs) || retryAfterMs <= 0) return cooldown;
+  return Math.min(cooldown, Math.max(floor, retryAfterMs));
 }
 
 export interface ShardDeal {
