@@ -46,6 +46,9 @@ const toHex = (b: ArrayBuffer | Uint8Array): string => Array.from(b instanceof U
  * relay the nonce to it; pass a canonical `loopbackTarget(base).base`. Elsewhere the unbound v1 proof.
  */
 export async function proveNode(base: string, token: string, f: typeof fetch = fetch, local = false): Promise<'ok' | 'down' | 'mismatch'> {
+  // the same base the Ghostdrive constructor accepts: a trailing slash must not turn the proof path into
+  // //v1/proof, which the node's exact-path router answers 404, reading as a token mismatch
+  base = base.replace(/\/+$/, '');
   const target = loopbackTarget(base) ?? (local ? localTargetOf(base) : null);
   if (target) return proveLoopbackNode(target, token, f);
   const nonce = toHex(crypto.getRandomValues(new Uint8Array(32)));
