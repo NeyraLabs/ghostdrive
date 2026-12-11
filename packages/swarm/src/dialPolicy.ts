@@ -49,6 +49,13 @@ export function pageMayDial(addr: string): boolean {
   }
   if (proto === 'ip4') return !ip4Private(host);
   if (proto === 'ip6') return !ip6Private(host);
-  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  if (proto === 'dns' || proto === 'dns4' || proto === 'dns6' || proto === 'dnsaddr') {
+    // judge the host the browser will use, not the spelling announced: its URL parser rewrites
+    // percent-escapes and non-ASCII (a unicode dot, fullwidth letters) and reads '@' as userinfo,
+    // so `%6cocalhost`, `nas\u3002local` and `relay.example.com@127.0.0.1` all reach another host
+    // than the suffix check sees. A public relay announces its plain ASCII (punycode) name.
+    if (/[^\x21-\x7e]/.test(host) || host.includes('%') || host.includes('@')) return false;
+    return !/(^|\.)(local|lan|internal|localhost)$/i.test(host);
+  }
   return false;
 }
