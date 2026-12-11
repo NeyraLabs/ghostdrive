@@ -198,6 +198,13 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('call refuses a JSON body and raw bytes together instead of silently dropping one', async () => {
+    let sent = 0;
+    const c = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, fetch: (async () => { sent++; return new Response('{}'); }) as typeof fetch });
+    await expect(c.call('POST', '/v1/add', { name: 'x' }, new Uint8Array([1]))).rejects.toThrow(/not both/);
+    expect(sent).toBe(0);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
