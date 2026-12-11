@@ -175,6 +175,19 @@ contract MiningVaultV4 is EIP712 {
         challengeWindow = challengeWindow_;
         admin = admin_;
         guardian = guardian_;
+        // Both bindings are immutable, so each must answer before it is taken: an address with no
+        // code (or the wrong contract, this vault included) would make every proposal or claim
+        // revert for ever. Zero stays allowed: no anchor, no bond gate.
+        if (registryAnchor_ != address(0)) {
+            try IRegistryHeadV4(registryAnchor_).latestHead() returns (bytes32) {} catch {
+                revert ZeroAddress();
+            }
+        }
+        if (address(staking_) != address(0)) {
+            try staking_.isBonded(address(0), false) returns (bool) {} catch {
+                revert ZeroAddress();
+            }
+        }
         registryAnchor = registryAnchor_;
         staking = staking_;
         baseline0 = baseline0_;
