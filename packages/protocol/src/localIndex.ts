@@ -132,9 +132,13 @@ function rowToEntry(r: Row): VaultEntry {
   };
 }
 
-function likePattern(text: string): string {
-  return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-}
+/**
+ * Case folding for the substring scan below 3 characters. SQLite LIKE (and lower()) fold ASCII only, so a short
+ * non-ASCII query like 'äp' would miss 'Äpfel.txt'; the trigram index above that length folds Unicode already.
+ * Registered as the SQL function fold_case on every connection; instr() then does a literal substring test,
+ * so LIKE wildcards in the query need no escaping.
+ */
+const foldCase = (v: unknown): unknown => (typeof v === 'string' ? v.toLowerCase() : v);
 
 export class LocalIndex {
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -147,7 +151,9 @@ export class LocalIndex {
     private readonly opts: LocalIndexOptions,
     /** True when the index came from a snapshot; false when it is new and should be rebuilt from VaultIndex. */
     readonly restored: boolean,
-  ) {}
+) {
+    db.createFunction('fold_case', (_ctx, v) => foldCase(v) as string);
+  }
 
   static snapshotName(keys: KeyRing): string { return `index-${keys.keyId}.sealed`; }
 
@@ -190,10 +196,10 @@ export class LocalIndex {
     if (q.length >= 3) {
       return Number(this.db.selectValue('SELECT count(*) FROM files_fts WHERE files_fts MATCH ?', [`"${q.replace(/"/g, '""')}"`]));
     }
-    return Number(this.db.selectValue("SELECT count(*) FROM files WHERE name LIKE ? ESCAPE '\\'", [likePattern(q)]));
+    return Number(this.db.selectValue('SELECT count(*) FROM files WHERE instr(fold_case(name), fold_case(?)) > 0', [q]));
   }
 
-  /** Newest first. Name search uses the trigram index from 3 characters, a LIKE scan below that. */
+  /** Newest first. Name search uses the trigram index from 3 characters, a substring scan below that. */
   list(opts: ListOptions = {}): VaultEntry[] {
     this.assertOpen();
     const q = (opts.query ?? '').trim();
@@ -210,8 +216,8 @@ export class LocalIndex {
       );
     } else {
       rows = this.db.selectObjects(
-        "SELECT * FROM files WHERE name LIKE ? ESCAPE '\\' ORDER BY created DESC, cid LIMIT ? OFFSET ?",
-        [likePattern(q), limit, offset],
+        'SELECT * FROM files WHERE instr(fold_case(name), fold_case(?)) > 0 ORDER BY created DESC, cid LIMIT ? OFFSET ?',
+        [q, limit, offset],
       );
     }
     return rows.map(rowToEntry);
@@ -295,8 +301,8 @@ export class LocalIndex {
         `SELECT n.id FROM notes_fts JOIN notes n ON n.rowid = notes_fts.rowid
          WHERE notes_fts MATCH ? ORDER BY n.updated DESC LIMIT ?`, [`"${q.replace(/"/g, '""')}"`, limit])
       : this.db.selectObjects(
-        "SELECT id FROM notes WHERE title LIKE ?1 ESCAPE '\\' OR body LIKE ?1 ESCAPE '\\' ORDER BY updated DESC LIMIT ?2",
-        [likePattern(q), limit]);
+        'SELECT id FROM notes WHERE instr(fold_case(title), fold_case(?1)) > 0 OR instr(fold_case(body), fold_case(?1)) > 0 ORDER BY updated DESC LIMIT ?2',
+        [q, limit]);
     return rows.map((r) => r.id as string);
   }
 
