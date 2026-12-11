@@ -113,4 +113,17 @@ describe('LocalIndex', () => {
     const again = await LocalIndex.open({ keys, store, sqlite });
     expect(again.count()).toBe(1);
   });
+
+  it('a negative or fractional note search limit does not return everything or throw', async () => {
+    const idx = await LocalIndex.open({ keys: await ring(8), store: new MemorySnapshotStore(), sqlite });
+    idx.replaceNotes([
+      { id: 'a', title: 'Shopping', body: 'milk and eggs', updated: 1 },
+      { id: 'b', title: 'Ideas', body: 'a film about eggs', updated: 2 },
+    ]);
+    expect(idx.searchNotes('eggs', -1)).toEqual([]);
+    expect(idx.searchNotes('eggs', 0)).toEqual([]);
+    expect(idx.searchNotes('eggs', 1.5)).toEqual(['b']);
+    expect(idx.searchNotes('eg', -1)).toEqual([]); // the LIKE path clamps too
+    await idx.close();
+  });
 });
