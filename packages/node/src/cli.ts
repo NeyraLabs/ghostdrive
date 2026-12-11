@@ -909,11 +909,13 @@ ownerCmd.command('setup').description('set the chain RPC, StorageEscrow, Provide
   .option('--repair-vault <address>', 'RepairVault next to the escrow: keeps pins repaired while you are away (`ghostdrive repair on`)')
   .option('--exclude-operators <labels>', 'comma-separated operators never chosen for a deal, `none` for none (default: ghostdrive-test, the label of test providers)')
   .action(async (o: { rpc: string; escrow: string; registry: string; token: string; lan?: boolean; hot?: string; tokenUsd?: string; maxDealUsd?: string; rebalance?: string; unlinkable?: string; repairVault?: string; excludeOperators?: string }) => {
-    const { memoryForEscrow, mutateOwnerConfig, setsForEscrow } = await import('./owner.js');
+    const { memoryForEscrow, mutateOwnerConfig, ownerOnOff, setsForEscrow } = await import('./owner.js');
     const { isAddress } = await import('viem');
     for (const a of [o.escrow, o.registry, o.token, ...(o.repairVault ? [o.repairVault] : [])]) if (!isAddress(a)) throw new Error(`not an address: ${a}`);
     const { cohortLabel } = await import('@ghostdrive/protocol');
     const raw = o.excludeOperators === undefined || o.excludeOperators.trim() === 'none' ? [] : o.excludeOperators.split(',').map((x) => x.trim()).filter(Boolean);
+    const rebalance = ownerOnOff('--rebalance', o.rebalance);
+    const unlinkable = ownerOnOff('--unlinkable', o.unlinkable);
     const excludeOperators = raw.map((x) => cohortLabel(x));
     if (excludeOperators.some((x) => !x)) throw new Error('--exclude-operators: labels of 1–48 letters, digits, dots, dashes or underscores, or `none`');
     const repo = await openRepo(repoPath());
@@ -931,8 +933,8 @@ ownerCmd.command('setup').description('set the chain RPC, StorageEscrow, Provide
       ...(o.hot ? { hotProviders: o.hot.split(',').map((a) => a.trim().toLowerCase()).filter((a) => isAddress(a)) } : {}),
       ...(o.tokenUsd && Number(o.tokenUsd) > 0 ? { tokenUsd: Number(o.tokenUsd) } : {}),
       ...(o.maxDealUsd && Number(o.maxDealUsd) > 0 ? { maxDealUsd: Number(o.maxDealUsd) } : {}),
-      ...(o.rebalance === 'off' ? { rebalanceCohorts: false } : o.rebalance === 'on' ? { rebalanceCohorts: true } : {}),
-      ...(o.unlinkable === 'off' ? { unlinkable: false } : o.unlinkable === 'on' ? { unlinkable: true } : {}),
+      ...(rebalance !== undefined ? { rebalanceCohorts: rebalance } : {}),
+      ...(unlinkable !== undefined ? { unlinkable } : {}),
       ...(o.repairVault ? { repairVault: o.repairVault as `0x${string}` } : {}),
       ...(o.excludeOperators !== undefined ? { excludeOperators: excludeOperators as string[] } : {}),
     } };

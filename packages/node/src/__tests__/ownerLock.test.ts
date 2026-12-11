@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { OWNER_LOCK, OwnerMovedError, daemonOwnerWriter, mutateOwnerConfig, persistLiveSets, setsForEscrow, readOwnerConfig, withOwnerLock, writeOwnerConfig, type OwnerConfig, type StoredSet } from '../owner.js';
+import { OWNER_LOCK, OwnerMovedError, daemonOwnerWriter, mutateOwnerConfig, ownerOnOff, persistLiveSets, setsForEscrow, readOwnerConfig, withOwnerLock, writeOwnerConfig, type OwnerConfig, type StoredSet } from '../owner.js';
 
 const dirs: string[] = [];
 afterAll(async () => { await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true }))); });
@@ -215,5 +215,16 @@ describe('one writer of owner.json: the daemon never loses a pin or undoes an un
     await pool.tick();
     expect(sent).toBe(1);
     expect(pool.state.wallets).toHaveLength(0); // not even planned
+  });
+});
+
+describe('ownerOnOff', () => {
+  it('refuses a mistyped on/off flag instead of silently keeping the saved setting', () => {
+    for (const v of ['onn', 'offf', 'yes', 'ON', '']) expect(() => ownerOnOff('--unlinkable', v)).toThrow(/--unlinkable is on or off/);
+  });
+  it('absent keeps the saved setting; on and off are themselves', () => {
+    expect(ownerOnOff('--rebalance', undefined)).toBeUndefined();
+    expect(ownerOnOff('--rebalance', 'on')).toBe(true);
+    expect(ownerOnOff('--rebalance', 'off')).toBe(false);
   });
 });

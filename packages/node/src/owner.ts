@@ -74,6 +74,15 @@ interface OwnerJson {
 
 export const ownerFile = (repoPath: string): string => join(repoPath, 'owner.json');
 
+/** An `owner setup` on/off flag: absent keeps the saved setting, and anything but on/off is refused rather than
+ * silently keeping it — a mistyped `--unlinkable on` would leave new pins paying from the main wallet. */
+export function ownerOnOff(flag: string, value: string | undefined): boolean | undefined {
+  if (value === undefined) return undefined;
+  if (value === 'on') return true;
+  if (value === 'off') return false;
+  throw new Error(`${flag} is on or off`);
+}
+
 /** Stable id of a set; a set of unique replicas (protocol replicas.ts) has its own, so a re-pin is a new set. */
 export function setId(layout: ErasureLayout, uniqueReplicas = false): string {
   return createHash('sha256').update(JSON.stringify(layout)).update(uniqueReplicas ? '|ghostdrive/replica/v1' : '').digest('hex').slice(0, 16);
