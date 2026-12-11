@@ -46,6 +46,12 @@ const toHex = (b: ArrayBuffer | Uint8Array): string => Array.from(b instanceof U
  * relay the nonce to it; pass a canonical `loopbackTarget(base).base`. Elsewhere the unbound v1 proof.
  */
 export async function proveNode(base: string, token: string, f: typeof fetch = fetch, local = false): Promise<'ok' | 'down' | 'mismatch'> {
+  // A JavaScript caller with a non-string base or token used to get 'down'/'mismatch' -- or, for a numeric
+  // token, an HMAC of its decimal spelling -- and a non-function fetch read as the node being down. Those are
+  // caller errors, not answers about the node, so name them instead of returning a verdict.
+  if (typeof base !== 'string' || !base.trim()) throw new GhostdriveError('proveNode needs the node base url as a string, e.g. http://127.0.0.1:5369');
+  if (typeof token !== 'string' || !token.trim()) throw new GhostdriveError('proveNode needs the bearer token as a string');
+  if (typeof f !== 'function') throw new GhostdriveError('proveNode needs a fetch function');
   const target = loopbackTarget(base) ?? (local ? localTargetOf(base) : null);
   if (target) return proveLoopbackNode(target, token, f);
   const nonce = toHex(crypto.getRandomValues(new Uint8Array(32)));
@@ -134,11 +140,19 @@ const MEMORY_DIR = 'memory/';
 const KEYWORD_SCAN_LIMIT = 200;
 
 export function slugify(s: string): string {
+  if (typeof s !== 'string') throw new GhostdriveError('slugify needs a string');
   return s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'memory';
 }
 
 /** The body `remember` writes: a Markdown file with the title as heading and optional tags in the header. */
 export function memoryMarkdown(title: string, text: string, tags?: readonly string[]): string {
+  // The exported helpers are called directly by JavaScript callers too: a non-string used to crash on a
+  // method it does not have, or be written into the memory as "null" / "[object Object]" / "123".
+  if (typeof title !== 'string') throw new GhostdriveError('memoryMarkdown needs a title string');
+  if (typeof text !== 'string') throw new GhostdriveError('memoryMarkdown needs a text string');
+  if (tags !== undefined && tags !== null && (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string'))) {
+    throw new GhostdriveError('memoryMarkdown tags must be an array of strings');
+  }
   return `# ${title}\n${tags?.length ? `tags: ${tags.join(', ')}\n` : ''}\n${text}\n`;
 }
 
@@ -148,6 +162,8 @@ const words = (s: string): string[] => s.toLowerCase().normalize('NFKD').split(/
 
 /** Term overlap of a query with a text, 0..1: the share of distinct query words that appear in the text. */
 export function keywordScore(query: string, text: string): number {
+  if (typeof query !== 'string') throw new GhostdriveError('keywordScore needs a query string');
+  if (typeof text !== 'string') throw new GhostdriveError('keywordScore needs a text string');
   const q = [...new Set(words(query))];
   if (q.length === 0) return 0;
   const t = new Set(words(text));
