@@ -202,6 +202,12 @@ export async function runMiningEpoch(input: EpochInput): Promise<EpochResult> {
 }
 
 const hexBytes = (h: string): Uint8Array => Uint8Array.from((h.slice(2).match(/../g) ?? []).map((x) => parseInt(x, 16)));
+/** A bytes32 field as the contract reads it: exactly 32 bytes of hex. The lax parse above read 'zz' as the zero
+ * byte and a short field shifted every field after it, so a malformed root could spell another message's digest. */
+const bytes32 = (h: Hex32, field: string): Uint8Array => {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(h)) throw new RangeError(`${field} must be 32-byte hex`);
+  return hexBytes(h);
+};
 const word = (v: bigint): Uint8Array => hexBytes(`0x${v.toString(16).padStart(64, '0')}`);
 const toHex = (b: Uint8Array): Hex32 => `0x${Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')}`;
 const keccak = (b: Uint8Array): Uint8Array => keccak_256(b);
@@ -250,8 +256,8 @@ const typedDigest = (chainId: bigint, vaultAddress: string, struct: Uint8Array):
 /** MiningVault.digest(...) computed off-chain: keccak256(0x1901 ‖ domainSeparator ‖ hashStruct(Root)). */
 export function vaultDigest(chainId: bigint, vaultAddress: string, m: RootMessage): Hex32 {
   return typedDigest(chainId, vaultAddress, keccak(concat([
-    hexBytes(MINING_ROOT_TYPEHASH), word(m.epoch), hexBytes(m.root), word(m.cumulativeTotal), hexBytes(m.proofHash),
-    word(m.prevEpoch), hexBytes(m.prevRoot), word(m.validUntil),
+    hexBytes(MINING_ROOT_TYPEHASH), word(m.epoch), bytes32(m.root, 'root'), word(m.cumulativeTotal), bytes32(m.proofHash, 'proofHash'),
+    word(m.prevEpoch), bytes32(m.prevRoot, 'prevRoot'), word(m.validUntil),
   ])));
 }
 
@@ -272,7 +278,7 @@ export function vaultNoteClaimDigest(chainId: bigint, vaultAddress: string, m: N
 /** MiningVault.anchoredDigest(...) computed off-chain. */
 export function vaultAnchoredDigest(chainId: bigint, vaultAddress: string, m: AnchoredRootMessage): Hex32 {
   return typedDigest(chainId, vaultAddress, keccak(concat([
-    hexBytes(MINING_ANCHORED_ROOT_TYPEHASH), word(m.epoch), hexBytes(m.root), word(m.cumulativeTotal), hexBytes(m.proofHash),
-    hexBytes(m.registryHead), word(m.prevEpoch), hexBytes(m.prevRoot), word(m.validUntil),
+    hexBytes(MINING_ANCHORED_ROOT_TYPEHASH), word(m.epoch), bytes32(m.root, 'root'), word(m.cumulativeTotal), bytes32(m.proofHash, 'proofHash'),
+    bytes32(m.registryHead, 'registryHead'), word(m.prevEpoch), bytes32(m.prevRoot, 'prevRoot'), word(m.validUntil),
   ])));
 }
