@@ -72,6 +72,10 @@ describe('pinning tiers', () => {
     expect(() => quotePin({ tier: 'cold', bytes: 10, blocks: 1, months: 0, tokenUsd: 1 })).toThrow(PinError);
     expect(() => quotePin({ tier: 'hot', bytes: 10, blocks: 1, months: 1, tokenUsd: 0 })).toThrow(PinError);
     expect(() => tierLayout('cold', 0)).toThrow(PinError);
+    // a mistyped tier is refused, never read as cold (layout/quote) or as anyone-may-hold-it (providers)
+    expect(() => tierLayout('bogus' as never, 10)).toThrow(PinError);
+    expect(() => quotePin({ tier: 'bogus' as never, bytes: 1024, blocks: 1, months: 1, tokenUsd: 1 })).toThrow(PinError);
+    expect(() => tierProviders('hot ' as never, [])).toThrow(PinError);
   });
 
   it('hot needs three SSD providers on the pinned list', () => {
