@@ -174,6 +174,7 @@ export class Ghostdrive {
 
   /** Low level: one API call. Throws GhostdriveError with the node's message. */
   async call(method: string, path: string, body?: unknown, raw?: Uint8Array): Promise<Response> {
+    if (body !== undefined && raw !== undefined) throw new GhostdriveError('call takes a JSON body or raw bytes, not both');
     if (this.proving) {
       const proof = await proveNode(this.base, this.opts.token, this.fetchImpl, this.opts.local === true);
       if (proof === 'down') throw new GhostdriveError(`cannot reach the Ghostdrive node at ${this.base}; start it with \`ghostdrive daemon\``);
