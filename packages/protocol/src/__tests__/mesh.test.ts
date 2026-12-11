@@ -42,4 +42,13 @@ describe('revoking a device', () => {
     expect(meshState(undefined)).toMatchObject({ epoch: 0 });
     expect(meshState({ meshEpoch: -4 }).epoch).toBe(0);
   });
+
+  it('refuses to revoke past the last safe epoch instead of wrapping the vault back to epoch 0', () => {
+    const d: MeshIdentityDoc = { devices: { mac: { name: 'MacBook', peerId: 'peer-mac' } }, meshEpoch: Number.MAX_SAFE_INTEGER };
+    expect(() => revokeDevice(d, 'mac', 100)).toThrow(RangeError);
+    // Untouched: the device is still listed and no revocation was half-written.
+    expect(DEVICES.all(d)).toEqual({ mac: { name: 'MacBook', peerId: 'peer-mac' } });
+    expect(REVOKED.all(d)).toEqual({});
+    expect(meshState(d).epoch).toBe(Number.MAX_SAFE_INTEGER);
+  });
 });
