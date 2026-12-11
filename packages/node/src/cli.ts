@@ -1407,6 +1407,10 @@ aiCmd.command('set').description('configure the model host')
   .option('--model <name>', 'model name, e.g. qwen3.5:4b')
   .option('--key <apiKey>', 'API key for an openai endpoint (stored in config.json, mode 0600)')
   .action(async (o: { kind?: string; url?: string; model?: string; key?: string }) => {
+    // An empty `ai set` sets nothing: do not rewrite the config and report it saved (with a restart).
+    if (o.kind === undefined && o.url === undefined && o.model === undefined && o.key === undefined) {
+      throw new Error('nothing to set: pass --kind, --url, --model or --key');
+    }
     const repo = await openRepo(repoPath());
     const kind = o.kind === 'openai' ? 'openai' : o.kind === 'ollama' ? 'ollama' : repo.config.ai.kind;
     const ai = {
