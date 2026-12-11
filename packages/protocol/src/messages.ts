@@ -159,10 +159,17 @@ export async function signIdentityRecord(id: Identity, mailbox: Mailbox, extra: 
   return { ...body, sig: base32Encode(await id.sign(recordBytes(body))) };
 }
 
-/** True when the record is signed by the key the Ghost ID names. */
+/** True when the record is signed by the key the Ghost ID names, in the one shape signIdentityRecord writes. */
 export async function verifyIdentityRecord(r: IdentityRecord): Promise<boolean> {
   try {
     if (r.v !== 1 || typeof r.ghostId !== 'string' || typeof r.boxKey !== 'string' || typeof r.sig !== 'string') return false;
+    // recordBytes spells an absent alias and a null one the same, an absent reach and an empty one the same,
+    // and a reach string as its characters: a carrier could re-spell a signed record into variants that
+    // still verify. Only the shape the signer writes counts (alias/reach present only when non-empty).
+    if (!/^[a-z2-7]{52}$/.test(r.ghostId)) return false;
+    if (r.alias !== undefined && (typeof r.alias !== 'string' || !r.alias)) return false;
+    if (r.reach !== undefined && (!Array.isArray(r.reach) || r.reach.length === 0 || !r.reach.every((x) => typeof x === 'string'))) return false;
+    if (!/^[a-z2-7]+$/.test(r.boxKey) || !/^[a-z2-7]+$/.test(r.sig) || base32Decode(r.sig).length !== 64) return false;
     boxKeyVersion(r.boxKey);
     return await verifySignature(publicKeyOf(r.ghostId), recordBytes(r), base32Decode(r.sig));
   } catch { return false; }
