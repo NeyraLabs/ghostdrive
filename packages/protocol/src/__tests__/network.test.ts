@@ -6,6 +6,8 @@ describe('bootstrap list', () => {
     expect(bootstrapFrom(undefined)).toEqual([...PUBLIC_RELAYS]);
     expect(bootstrapFrom('  ')).toEqual([...PUBLIC_RELAYS]);
     expect(bootstrapFrom('off')).toEqual([]);
+    expect(bootstrapFrom('OFF')).toEqual([]);
+    expect(bootstrapFrom(' Off ')).toEqual([]);
     expect(bootstrapFrom('/dns4/a/tcp/443/tls/ws/p2p/x, /dns4/b/tcp/443/tls/ws/p2p/y')).toEqual(['/dns4/a/tcp/443/tls/ws/p2p/x', '/dns4/b/tcp/443/tls/ws/p2p/y']);
   });
   it('every public relay is a secure WebSocket address with a peer id, so browsers on https can dial it', () => {
