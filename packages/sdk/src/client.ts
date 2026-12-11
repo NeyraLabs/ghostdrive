@@ -202,8 +202,8 @@ export class Ghostdrive {
 
   /** Keep a text as an encrypted Markdown file under `memory/`; returns its read capability. */
   async remember(title: string, text: string, opts: { tags?: readonly string[] } = {}): Promise<Kept> {
-    if (!title.trim()) throw new GhostdriveError('a title is required');
-    if (!text.trim()) throw new GhostdriveError('nothing to remember: the text is empty');
+    if (typeof title !== 'string' || !title.trim()) throw new GhostdriveError('a title is required');
+    if (typeof text !== 'string' || !text.trim()) throw new GhostdriveError('nothing to remember: the text is empty');
     const name = `${MEMORY_DIR}${slugify(title)}-${Date.now().toString(36)}.md`;
     return this.files.add(name, memoryMarkdown(title.trim(), text, opts.tags), { mime: 'text/markdown' });
   }
@@ -214,7 +214,7 @@ export class Ghostdrive {
    * SDK (and the MCP server) wrote, so recall works on a fresh node too. `source` says which.
    */
   async recall(query: string, opts: { k?: number; minScore?: number } = {}): Promise<RecallResult> {
-    if (!query.trim()) throw new GhostdriveError('a query is required');
+    if (typeof query !== 'string' || !query.trim()) throw new GhostdriveError('a query is required');
     const k = Math.min(50, Math.max(1, opts.k ?? 8));
     try {
       const r = await this.json<{ hits: { score: number; kind: string; ref: string; title: string; text: string; updated?: number; group?: { id: string; name: string } }[] }>(
