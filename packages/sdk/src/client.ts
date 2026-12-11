@@ -204,7 +204,8 @@ export class Ghostdrive {
   async remember(title: string, text: string, opts: { tags?: readonly string[] } = {}): Promise<Kept> {
     if (!title.trim()) throw new GhostdriveError('a title is required');
     if (!text.trim()) throw new GhostdriveError('nothing to remember: the text is empty');
-    const name = `${MEMORY_DIR}${slugify(title)}-${Date.now().toString(36)}.md`;
+    // the random suffix: two remembers of one title in the same millisecond must not land on one name, newer-version-wins
+    const name = `${MEMORY_DIR}${slugify(title)}-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}.md`;
     return this.files.add(name, memoryMarkdown(title.trim(), text, opts.tags), { mime: 'text/markdown' });
   }
 
