@@ -55,6 +55,7 @@ export async function deploySuite(env: SuiteEnv, cfg: SuiteConfig, record: Deplo
   const log = env.log ?? (() => undefined);
   const me = getAddress(deployer.account.address);
   if (record.configHash !== cfg.hash) throw new Error('the deployment record was made under another config; start a new record or restore the config');
+  if (record.chainId !== cfg.chainId) throw new Error(`the record is for chain ${record.chainId}, the config is for ${cfg.chainId}`);
   if (getAddress(record.deployer) !== me) throw new Error(`the record belongs to deployer ${record.deployer}, not ${me}`);
   const chainId = await publicClient.getChainId();
   if (chainId !== record.chainId) throw new Error(`connected to chain ${chainId}, record is for ${record.chainId}`);
