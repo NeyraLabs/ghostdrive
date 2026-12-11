@@ -56,6 +56,17 @@ export interface ApiOptions {
   };
 }
 
+/**
+ * A manifest's mime is written by whoever made the file, and a shared capability can carry any string
+ * (the manifest schema bounds only its length). It goes into a response header on `POST /v1/cat`, where
+ * a value with CR/LF or other control characters makes Node throw instead of serving the file — so only
+ * a plain media type (with parameters) is echoed, and anything else is served as opaque bytes.
+ */
+const headerMime = (mime: string): string =>
+  /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+\/[!#$%&'*+\-.^_`|~0-9A-Za-z]+(?:\s*;\s*[!#$%&'*+\-.^_`|~0-9A-Za-z]+=(?:[!#$%&'*+\-.^_`|~0-9A-Za-z]+|"[^"\\\r\n]*"))*$/.test(mime.trim())
+    ? mime.trim()
+    : 'application/octet-stream';
+
 export class HttpError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
@@ -367,7 +378,7 @@ export function createApiServer(node: GhostNode, token: string, options: ApiOpti
           const stream = readFileStream(node.reader, cap);
           const first = await stream.next(); // a missing block fails here, before any header is sent
           res.writeHead(200, {
-            'Content-Type': manifest.mime,
+            'Content-Type': headerMime(manifest.mime),
             'Content-Length': String(manifest.size),
             'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(manifest.name)}`,
             'Cache-Control': 'no-store',
