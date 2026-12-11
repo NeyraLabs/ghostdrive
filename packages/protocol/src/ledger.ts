@@ -362,6 +362,8 @@ export class RewardLedger {
     epoch: number, budget: bigint, now: number, challengeMs: number, capBps = 0, accountOf?: (commitment: string) => string,
     pools?: Readonly<Record<UtilityPool, number>>,
   ): Promise<RewardBatch> {
+    if (!Number.isSafeInteger(epoch) || epoch < 0) throw new LedgerError('epoch must be a non-negative integer');
+    if (!Number.isFinite(now) || !Number.isFinite(challengeMs) || challengeMs < 0) throw new LedgerError('challenge window must be a real time span');
     if (this.batches.get(epoch)?.status === 'final') throw new LedgerError('epoch is already final');
     const eligible = this.eligible();
     // With pools, each pool's share of the budget goes only to its own entries; an empty pool's share is not spent
@@ -412,6 +414,7 @@ export class RewardLedger {
     const b = this.batches.get(epoch);
     if (!b) throw new LedgerError('no such batch');
     if (b.status === 'final') return b;
+    if (!Number.isFinite(now)) throw new LedgerError('challenge window must be a real time span');
     if (now < b.challengeEnd) throw new LedgerError('challenge window is still open');
     if (b.allocations.some((a) => this.quarantined(a.commitment))) throw new LedgerError('a disputed contribution is in this batch: recompute it');
     b.status = 'final';
