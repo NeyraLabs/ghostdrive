@@ -38,9 +38,21 @@ export function opensOf(d: AccessDoc | null | undefined): AccessOpen[] {
   return Object.values(OPENS.all(d)).filter(valid).map((o) => ({ deviceId: o.deviceId, name: o.name, method: o.method, at: o.at })).sort((a, b) => b.at - a.at);
 }
 
+/** A field cut to the length `valid` accepts, never leaving half a surrogate pair at the cut. */
+const cut = (s: string, n: number): string => {
+  const t = s.slice(0, n);
+  const c = t.charCodeAt(t.length - 1);
+  return c >= 0xd800 && c <= 0xdbff ? t.slice(0, -1) : t;
+};
+
 /** Writes one opening (idempotent per device and time) and drops the oldest past ACCESS_KEEP. Mutates. */
 export function recordOpen(d: AccessDoc, o: AccessOpen): void {
-  OPENS.put(d, `${o.deviceId}@${o.at}`, { deviceId: o.deviceId, name: o.name, method: o.method, at: o.at });
+  // Write only what opensOf will read back: an over-long device name (or id/method) stored whole
+  // would be dropped as malformed on every read, so the opening would never show or alert, yet
+  // would still take a slot in the journal. Cut the fields instead; an unusable time writes nothing.
+  if (!Number.isFinite(o.at)) return;
+  const entry = { deviceId: cut(o.deviceId, 128), name: cut(o.name, 200), method: cut(o.method, 32), at: o.at };
+  OPENS.put(d, `${entry.deviceId}@${entry.at}`, entry);
   const all = Object.entries(OPENS.all(d)).sort((a, b) => (Number(b[1]?.at) || 0) - (Number(a[1]?.at) || 0));
   for (const [id] of all.slice(ACCESS_KEEP)) OPENS.remove(d, id);
 }

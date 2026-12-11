@@ -29,6 +29,21 @@ describe('access journal', () => {
     expect(alertsFor(opensOf(d), 'me', 4500).map((o) => o.deviceId)).toEqual(['thief']);
     expect(alertsFor(opensOf(d), 'me', 7000)).toEqual([]);
   });
+  it('an opening with an over-long name is recorded cut to size, not written invisible', () => {
+    const d = doc();
+    recordOpen(d, { deviceId: 'd'.repeat(200), name: 'N'.repeat(201), method: 'm'.repeat(40), at: 1000 });
+    const [entry] = opensOf(d);
+    expect(entry).toMatchObject({ at: 1000 });
+    expect(entry!.deviceId).toHaveLength(128);
+    expect(entry!.name).toHaveLength(200);
+    expect(entry!.method).toHaveLength(32);
+    // a cut through an astral character leaves no lone surrogate behind
+    recordOpen(d, { deviceId: 'a', name: `${'x'.repeat(199)}\u{1F600}y`, method: 'passkey', at: 2000 });
+    expect(opensOf(d)[0]!.name).toHaveLength(199);
+    // an unusable time writes nothing rather than an entry no read will show
+    recordOpen(d, open('b', Number.NaN));
+    expect(opensOf(d).map((o) => o.deviceId)).not.toContain('b');
+  });
   it('drops malformed entries a damaged or hostile document could hold', () => {
     const d = doc() as Record<string, unknown>;
     d['open:x'] = { deviceId: 5, at: 'soon' };
