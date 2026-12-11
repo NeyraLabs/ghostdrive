@@ -85,6 +85,13 @@ describe('repair order and states', () => {
     expect(repairWaitMs(t, '0xz', 0)).toBe(Infinity);
   });
 
+  it('an unusable grace or shard index does not make the wait NaN', () => {
+    const t = { ...body({ graceMs: NaN }), delegates: ds, rootsHash: '' } as RepairTicketBody;
+    expect(repairWaitMs(t, '0xa', 0)).toBe(REPAIR_GRACE_MS);
+    expect(repairRank(ds, '0xa', NaN)).toBe(-1);
+    expect(repairWaitMs({ ...t, graceMs: 60_000 }, '0xa', NaN)).toBe(Infinity);
+  });
+
   it('keeps host failure, an away owner and a declared exit apart', () => {
     const later = Math.floor(Date.now() / 1000) + 3600;
     expect(custodyOf({ exited: false, expiresAt: later, anyShardFailed: false, ownerLate: false })).toBe('healthy');
