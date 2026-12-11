@@ -42,6 +42,18 @@ describe('chunkStream', () => {
       expect(chunkBoundaries(data).length).toBe(want.length);
     }
   });
+
+  it('snapshots its parameters, so mutating them mid-stream cannot wedge it', async () => {
+    const params = { min: 1024, avg: 4096, max: 8192 };
+    const data = bytes(50_000, 11);
+    const it = chunkStream(pieces(data, [data.length]), params)[Symbol.asyncIterator]();
+    const first = await it.next();
+    expect(first.done).toBe(false);
+    params.max = 0;
+    const chunks = [first.value as Uint8Array];
+    for (let n = await it.next(); !n.done; n = await it.next()) chunks.push(n.value);
+    expect(chunks.map((c) => c.length)).toEqual(chunk(data, { min: 1024, avg: 4096, max: 8192 }).map((c) => c.length));
+  });
 });
 
 describe('createSha256', () => {
