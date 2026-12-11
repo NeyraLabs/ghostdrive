@@ -286,7 +286,14 @@ export class NetworkBlockstore implements Blockstore {
       // (a request whose own last block just arrived is finishing anyway: nothing to cancel)
       if (!r.done && r.peer !== from && r.waiters.every((x) => x.settled)) { r.done = true; r.ctl.abort(); this.multipath.cancelled += 1; }
     }
-    if (block) {
+    // A copy may have landed locally while this waiter was asking the swarm (a put racing the
+    // get): settling undefined then would report a miss for a block we already hold.
+    let fromLocal = false;
+    if (!block) {
+      block = await this.local.get(w.cid).catch(() => undefined);
+      fromLocal = block !== undefined;
+    }
+    if (block && !fromLocal) {
       await this.local.put(w.cid, block).catch(() => undefined);
       this.announce(w.cid, false);
     }
