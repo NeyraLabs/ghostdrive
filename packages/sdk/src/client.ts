@@ -252,6 +252,9 @@ export class Files {
   /** Store a file (text or bytes); returns its read capability. Up to 1 GB in one call. */
   async add(name: string, content: string | Uint8Array, opts: { mime?: string; policy?: 'convergent' | 'random' } = {}): Promise<Kept> {
     const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
+    // The node's one-shot /v1/add caps the body at 1 GB and only says so once that much has arrived, so an
+    // over-limit file was sent in full before being refused. Refuse it here, before anything is sent.
+    if (bytes.length > 1024 * 1024 * 1024) throw new GhostdriveError(`a file is at most 1 GB (1073741824 bytes) in one files.add call (got ${bytes.length} bytes); larger files need the node's resumable upload`);
     const mime = opts.mime ?? (typeof content === 'string' ? 'text/plain' : 'application/octet-stream');
     const q = `name=${encodeURIComponent(name)}&mime=${encodeURIComponent(mime)}${opts.policy ? `&policy=${opts.policy}` : ''}`;
     const r = await (await this.gd.call('POST', `/v1/add?${q}`, undefined, bytes)).json() as { cap: string; cid: string; size: number };
