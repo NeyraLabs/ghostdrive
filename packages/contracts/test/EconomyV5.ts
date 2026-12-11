@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { loadSuiteConfig, SUPPLY, type TestnetFile } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
@@ -43,5 +44,23 @@ describe('suite v5 on the deploy script', () => {
     assert.equal(await s.token.read.balanceOf([addr(bob)]), parseEther('36.9'));
     await assert.rejects(s.faucet.write.drip(as(bob)), /TooSoon/);
     assert.equal(await s.token.read.balanceOf([s.faucet.address]), parseEther('3690000') - parseEther('36.9'));
+  });
+});
+
+describe('suite config mining challenge window', () => {
+  it('refuses a window MiningVault would reject, before anything is deployed', () => {
+    const net = JSON.parse(readFileSync(new URL('../config/testnet.json', import.meta.url), 'utf8')) as TestnetFile;
+    // MiningVault/MiningVaultV4 revert BadWindow outside 1 hour to 30 days, well into the suite deploy.
+    for (const miningChallengeWindow of [0, 3_599, 30 * 86_400 + 1]) {
+      const testnet = structuredClone(net);
+      testnet.timings[testnet.timing]!.miningChallengeWindow = miningChallengeWindow;
+      assert.throws(() => loadSuiteConfig({ testnet }), /miningChallengeWindow must be 3,600-2,592,000/);
+    }
+    for (const miningChallengeWindow of [3_600, 30 * 86_400]) {
+      const testnet = structuredClone(net);
+      testnet.timings[testnet.timing]!.miningChallengeWindow = miningChallengeWindow;
+      assert.equal(loadSuiteConfig({ testnet }).t.miningChallengeWindow, miningChallengeWindow);
+    }
+    assert.ok(loadSuiteConfig({ testnet: structuredClone(net) }).hash);
   });
 });
