@@ -275,8 +275,10 @@ export class Files {
   /** Files in the vault, newest first; `query` filters by name (case-insensitive substring). */
   async list(opts: { query?: string; limit?: number } = {}): Promise<FileInfo[]> {
     const all = await this.gd.json<VaultEntry[]>('GET', '/v1/ls');
-    const q = (opts.query ?? '').trim().toLowerCase();
-    return all.filter((e) => !q || e.name.toLowerCase().includes(q)).sort((a, b) => b.created - a.created).slice(0, opts.limit ?? 50)
+    // the same name can be composed (NFC) in the query and decomposed (NFD, as macOS writes it) in the vault:
+    // normalize both sides, or an exact-looking search finds nothing
+    const q = (opts.query ?? '').trim().normalize('NFC').toLowerCase();
+    return all.filter((e) => !q || e.name.normalize('NFC').toLowerCase().includes(q)).sort((a, b) => b.created - a.created).slice(0, opts.limit ?? 50)
       .map((e) => ({ name: e.name, cap: e.capString, cid: e.cid, mime: e.mime, size: e.size, created: e.created }));
   }
 }
