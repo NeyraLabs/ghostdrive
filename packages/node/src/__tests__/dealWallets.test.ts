@@ -76,6 +76,31 @@ describe('deal wallets', () => {
     expect(chain.sent.filter((s) => s.kind === 'token')).toHaveLength(3);
   });
 
+  it('do not send a due top-up twice when ticks overlap', async () => {
+    const chain = fakeChain(6);
+    const state: DealWalletState = { next: 0, wallets: [] };
+    const { p, advance } = pool(chain, state, { poolSize: 1 });
+    await p.tick(); advance(1000);
+    // hold the first round inside its ETH leg, as a slow receipt would, then let the timer tick again
+    const send = chain.main.sendTransaction;
+    let release!: () => void;
+    let entered!: () => void;
+    const atGate = new Promise<void>((r) => { entered = r; });
+    let gated = true;
+    chain.main.sendTransaction = async (q: { to: string; value: bigint }) => {
+      const r = await send(q);
+      if (gated) { gated = false; entered(); await new Promise<void>((res) => { release = res; }); }
+      return r;
+    };
+    const a = p.tick();
+    await atGate;
+    const b = p.tick();
+    release();
+    await Promise.all([a, b]);
+    expect(chain.sent.filter((x) => x.kind === 'eth')).toHaveLength(1);
+    expect(chain.sent.filter((x) => x.kind === 'token')).toHaveLength(1);
+  });
+
   it('never pay two deals of one file, and are free again once a deal has ended', async () => {
     const chain = fakeChain(6);
     const state: DealWalletState = { next: 0, wallets: [] };
