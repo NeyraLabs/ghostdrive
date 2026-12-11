@@ -264,16 +264,17 @@ export function createMcpServer(api: NodeApi, opts: McpOptions = {}): McpServer 
 
   server.registerTool('ghostdrive_inbox', {
     title: 'Read messages',
-    description: 'Messages received for this node\'s Ghost ID, opened with its keys. Pass "remove" ids to delete the ones you have handled.',
-    inputSchema: { remove: z.array(z.string().max(80)).max(100).optional() },
-  }, ({ remove }) => guard(async () => {
+    description: 'Messages received for this node\'s Ghost ID, opened with its keys, oldest first. Pass "remove" ids to delete the ones you have handled. Returns the oldest "limit" (default 50); "total" says how many are waiting in all.',
+    inputSchema: { remove: z.array(z.string().max(80)).max(100).optional(), limit: z.number().int().min(1).max(100).optional().describe('How many messages to return, oldest first (default 50)') },
+  }, ({ remove, limit }) => guard(async () => {
     if (opts.remote) return fail('the inbox is not read through a connector link: opened mail would cross it in clear. Read it in a local client.');
     if (!opts.keys) return fail('this MCP server has no vault keys (run it with `ghostdrive mcp` on the node)');
     for (const id of remove ?? []) await api.call('DELETE', `/v1/inbox/${encodeURIComponent(id)}`).catch(() => undefined);
     const [identity, mailbox] = await Promise.all([opts.keys.identity(), opts.keys.mailbox()]);
     const items = await api.json<{ id: string; envelope: Envelope; receivedAt?: number }[]>('GET', '/v1/inbox');
     const out = [];
-    for (const it of items) {
+    // open only the page returned: the inbox can hold 10,000 envelopes of up to 64 KB each, and one reply cannot carry them all
+    for (const it of items.slice(0, limit ?? 50)) {
       try {
         const opened = await openMessage(it.envelope, { ghostId: identity.ghostId, mailbox });
         out.push({ id: it.id, from: it.envelope.from, ...opened.body, receivedAt: it.receivedAt });
@@ -281,7 +282,7 @@ export function createMcpServer(api: NodeApi, opts: McpOptions = {}): McpServer 
         out.push({ id: it.id, from: it.envelope.from, error: 'could not open' });
       }
     }
-    return text({ count: out.length, messages: out });
+    return text({ count: out.length, total: items.length, messages: out });
   }));
 
   return server;
