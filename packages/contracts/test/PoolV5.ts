@@ -48,4 +48,13 @@ describe('v5 pool launch maths', () => {
     const price = Number(p.sqrtPriceX96) ** 2 / 2 ** 192;
     assert.ok(Math.abs(price / 1.25e13 - 1) < 1e-9, String(price));
   });
+
+  it('refuses a launch position outside Uniswap tick, fee and sqrt-price bounds', () => {
+    const base = { token: TDRIVE, weth: WETH, priceUsd: '0.08', ethUsd: '2116.53', fee: 10000, tickSpacing: 200, tickUpper: 887200, amount: 10n ** 18n };
+    assert.throws(() => launchPosition({ ...base, tickUpper: 887400 }), /tickUpper/);
+    assert.throws(() => launchPosition({ ...base, tickSpacing: -200 }), /tick spacing/);
+    assert.throws(() => launchPosition({ ...base, fee: 1_000_000 }), /pool fee/);
+    // 1e-40 USD: tick -921081 and sqrtPriceX96 below MIN_SQRT_RATIO; the pool could not initialise there
+    assert.throws(() => launchPosition({ ...base, priceUsd: '0.' + '0'.repeat(39) + '1', ethUsd: '1' }), /sqrt price|tick/);
+  });
 });
