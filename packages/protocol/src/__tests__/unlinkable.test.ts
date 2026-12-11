@@ -76,4 +76,13 @@ describe('unlinkable pins: wallets and spread', () => {
     }
     expect(() => delayIn({ minMs: 5, maxMs: 1 }, Math.random)).toThrow(RangeError);
   });
+
+  it('refuses a window or a draw that cannot land inside the spread', () => {
+    expect(() => delayIn({ minMs: Number.NaN, maxMs: 1000 }, () => 0.5)).toThrow(RangeError);
+    expect(() => delayIn({ minMs: 100, maxMs: Number.POSITIVE_INFINITY }, () => 0.5)).toThrow(RangeError);
+    expect(() => delayIn({ minMs: -1, maxMs: 100 }, () => 0)).toThrow(RangeError);
+    expect(() => delayIn(DEAL_SPREAD, () => Number.NaN)).toThrow(RangeError);
+    expect(() => delayIn(DEAL_SPREAD, () => -0.1)).toThrow(RangeError);
+    expect(() => delayIn(DEAL_SPREAD, () => 1.1)).toThrow(RangeError);
+  });
 });

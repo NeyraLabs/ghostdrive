@@ -108,6 +108,12 @@ export const DEV_WINDOW: Window = { minMs: 1_000, maxMs: 5_000 };
 
 /** A uniform delay in the window. */
 export function delayIn(w: Window, rand: () => number): number {
-  if (w.maxMs < w.minMs) throw new RangeError('window max below min');
-  return Math.round(w.minMs + rand() * (w.maxMs - w.minMs));
+  // A NaN window or draw would schedule at NaN (never due, or due at once under setTimeout), and a draw outside
+  // [0, 1] lands outside the window the spread promises; refuse both instead of silently breaking the spread.
+  if (!Number.isFinite(w.minMs) || !Number.isFinite(w.maxMs) || w.minMs < 0 || w.maxMs < w.minMs) {
+    throw new RangeError('window must be finite and non-negative, with max at least min');
+  }
+  const r = rand();
+  if (!Number.isFinite(r) || r < 0 || r > 1) throw new RangeError('rand must return a number in [0, 1]');
+  return Math.round(w.minMs + r * (w.maxMs - w.minMs));
 }
