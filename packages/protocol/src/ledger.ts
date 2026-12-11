@@ -116,6 +116,7 @@ export function splitBudget(budget: bigint, weights: readonly bigint[]): bigint[
  * per account and hands the excess to everyone else.
  */
 export function cappedBudget(budget: bigint, weights: readonly bigint[], capBps: number): bigint {
+  if (budget < 0n) throw new LedgerError('budget must not be negative');
   if (capBps <= 0 || weights.length === 0) return budget;
   if (capBps > 10_000 || !Number.isInteger(capBps)) throw new LedgerError('cap is in whole basis points, at most 10000');
   const total = weights.reduce((a, b) => a + b, 0n);
