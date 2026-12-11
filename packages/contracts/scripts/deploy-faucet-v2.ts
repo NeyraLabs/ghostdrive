@@ -38,6 +38,7 @@ if (!faucet) {
   const d = await viem.sendDeploymentTransaction('TestDriveFaucetV2', args as never);
   faucet = d.contract.address;
   const r = await publicClient.waitForTransactionReceipt({ hash: d.deploymentTransaction.hash });
+  if (r.status !== 'success') { console.error(`TestDriveFaucetV2 deployment reverted (${d.deploymentTransaction.hash}); nothing recorded`); process.exit(1); }
   console.log(`TestDriveFaucetV2 at ${faucet} (gas ${r.gasUsed})`);
   if (record) {
     (record.contracts as Record<string, unknown>).faucetV2 = { name: 'TestDriveFaucetV2', address: faucet, args, tx: d.deploymentTransaction.hash, block: r.blockNumber, gasUsed: r.gasUsed };
@@ -53,7 +54,8 @@ if (fund > 0n) {
   const have = await t.read.balanceOf([deployer.account.address]);
   if (have < fund) { console.error(`the deployer holds ${formatEther(have)} Test DRIVE, less than FAUCET_FUND ${formatEther(fund)}`); process.exit(1); }
   const hash = await t.write.transfer([faucet, fund]);
-  await publicClient.waitForTransactionReceipt({ hash });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash });
+  if (receipt.status !== 'success') { console.error(`funding transfer reverted (${hash}); the faucet was not funded`); process.exit(1); }
   console.log(`moved ${formatEther(fund)} Test DRIVE into the faucet (${hash})`);
 }
 const f = await viem.getContractAt('TestDriveFaucetV2', faucet);
