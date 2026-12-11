@@ -1200,6 +1200,13 @@ program.command('release <id>')
     const cfg = await readOwnerConfig(repo.path);
     const set = cfg?.sets.find((x) => x.id === id);
     if (!cfg || !set) throw new Error(`no stored file ${id} (see \`ghostdrive stores\`)`);
+    // Every shard must be accounted for before anything is deleted: an empty or duplicated deal list
+    // would otherwise pass the per-deal check below vacuously / for the wrong shards.
+    const shardCount = set.layout.k + set.layout.m;
+    const covered = new Set(set.deals.map((d) => d.index));
+    if (set.deals.length !== shardCount || covered.size !== shardCount || set.deals.some((d) => !Number.isInteger(d.index) || d.index < 0 || d.index >= shardCount)) {
+      throw new Error(`${set.name}: its ${set.deals.length} deal(s) do not cover all ${shardCount} shards exactly once; nothing deleted`);
+    }
     const { publicClient } = await chainClients(cfg.rpcUrl);
     const abi = [{
       type: 'function', name: 'deals', stateMutability: 'view', inputs: [{ type: 'uint256' }],
