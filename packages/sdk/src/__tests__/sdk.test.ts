@@ -198,6 +198,20 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('call refuses a non-string method or path, or a method that is not an HTTP token, without dialling', async () => {
+    let called = 0;
+    const counting = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => { called++; return new Response('{}'); }) as typeof fetch });
+    for (const bad of [null, undefined, 42, '', '   ', 'GE T']) {
+      await expect(counting.call(bad as never, '/v1/status')).rejects.toThrow(/HTTP method is required/);
+    }
+    for (const bad of [null, undefined, 42]) {
+      await expect(counting.call('GET', bad as never)).rejects.toThrow(/API path string is required/);
+    }
+    expect(called).toBe(0);
+    await expect(counting.call('GET', '/v1/status')).resolves.toBeInstanceOf(Response);
+    expect(called).toBe(1);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');
