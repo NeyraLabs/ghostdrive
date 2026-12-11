@@ -228,7 +228,10 @@ export class Ghostdrive {
     const minScore = opts.minScore ?? 0.34;
     const scored: Recalled[] = [];
     for (const f of recent) {
-      const text = await this.files.readText(f.cap);
+      // one memory whose blocks cannot be read right now (damaged, or only on an offline peer) must not
+      // hide every other memory: skip it, as the inbox skips a message it cannot open
+      let text: string;
+      try { text = await this.files.readText(f.cap); } catch { continue; }
       const score = keywordScore(query, text);
       if (score < minScore) continue;
       const title = /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? f.name;
