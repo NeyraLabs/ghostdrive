@@ -28,10 +28,10 @@ export const PPM = 1_000_000n;
  * weight is quality squared, novelty, utility, √(1 + corroboration)); the cap holds per
  * payout account (water-filled); operators come from a pinned allow list; receipts must climb E2→E5 in order.
  */
-export const REWARD_POLICY = {
+export const REWARD_POLICY = Object.freeze({
   version: 3, formula: 'B*c*q^2*n*u*sqrt(1+r)/sum', unit: 'integer', split: 'largest-remainder', utilityCapPpm: 10_000_000, corroborationCapPpm: 100_000_000,
   cap: 'per-account, water-filled', capScale: '2^40',
-};
+});
 
 export interface Score {
   /** LEAN score as a fraction of 100 (85 → 850,000). */
