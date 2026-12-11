@@ -174,4 +174,12 @@ describe('KernelBoard', () => {
     assert.equal(list[1]!.sphere, 4);
     assert.equal((await board.read.page([1000n, 10n])).length, 0);
   });
+
+  it('clamps a huge page limit instead of overflowing start + limit', async () => {
+    const board = await deploy();
+    const huge = 2n ** 256n - 1n;
+    assert.equal((await board.read.page([1n, huge])).length, Number(FOUNDING) - 1);
+    const [list] = await board.read.tallies([1n, huge]);
+    assert.equal(list.length, Number(FOUNDING) - 1);
+  });
 });

@@ -330,7 +330,7 @@ contract KernelBoard {
     function page(uint256 start, uint256 limit) external view returns (View[] memory list) {
         uint256 n = count();
         if (start >= n) return new View[](0);
-        uint256 end = start + limit > n ? n : start + limit;
+        uint256 end = limit > n - start ? n : start + limit;
         list = new View[](end - start);
         for (uint256 i = start; i < end; i++) list[i - start] = get(i);
     }
@@ -339,7 +339,7 @@ contract KernelBoard {
     function tallies(uint256 start, uint256 limit) external view returns (Tally[] memory list, bool[] memory hiddenList) {
         uint256 n = count();
         if (start >= n) return (new Tally[](0), new bool[](0));
-        uint256 end = start + limit > n ? n : start + limit;
+        uint256 end = limit > n - start ? n : start + limit;
         list = new Tally[](end - start);
         hiddenList = new bool[](end - start);
         for (uint256 i = start; i < end; i++) {
