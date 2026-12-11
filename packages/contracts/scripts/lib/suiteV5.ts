@@ -48,17 +48,28 @@ export async function deploySuiteV5(env: SuiteEnv & { artifacts: { readArtifact(
   const handles: Record<string, any> = {};
   const contract = async (key: string, name: string, args: () => unknown[]) => {
     const prev = record.contracts[key];
-    if (prev) {
-      const code = await publicClient.getCode({ address: prev.address });
-      if (!code || code === '0x') throw new Error(`${key} is recorded at ${prev.address} but has no code there`);
-      handles[key] = await viem.getContractAt(name, prev.address);
-      log(`  = ${key.padEnd(16)} ${prev.address} (recorded)`);
-      return handles[key];
-    }
     const a = args();
     const artifact = await env.artifacts.readArtifact(name);
     const initCode = encodeDeployData({ abi: artifact.abi, bytecode: artifact.bytecode as Hex, args: a });
     const initCodeHash = keccak256(initCode);
+    if (prev) {
+      const code = await publicClient.getCode({ address: prev.address });
+      if (!code || code === '0x') throw new Error(`${key} is recorded at ${prev.address} but has no code there`);
+      // The CREATE2 address binds the factory, the recorded salt and the init code (bytecode + constructor
+      // args), so a recorded address that does not reproduce from them is some other contract, however
+      // plausible the record entry looks: refuse it instead of wiring and funding it as this pool.
+      const salt = (prev as { salt?: unknown }).salt;
+      if (typeof salt !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(salt)) {
+        throw new Error(`${key} is recorded at ${prev.address} with no CREATE2 salt; refusing to adopt it`);
+      }
+      const expected = create2Address(factory.address, effectiveSalt(factory.mode, me, chainId, salt as Hex), initCodeHash);
+      if (expected.toLowerCase() !== prev.address.toLowerCase()) {
+        throw new Error(`${key} is recorded at ${prev.address} but that address does not reproduce from the factory, the recorded salt and the ${name} init code (${expected}); refusing to adopt it`);
+      }
+      handles[key] = await viem.getContractAt(name, prev.address);
+      log(`  = ${key.padEnd(16)} ${prev.address} (recorded)`);
+      return handles[key];
+    }
     const t0 = Date.now();
     const { salt, address } = await mineSalt({ mode: factory.mode, factory: factory.address, sender: me, chainId, initCodeHash, target: cfg.vanity });
     const code = await publicClient.getCode({ address });
