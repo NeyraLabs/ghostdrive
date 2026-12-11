@@ -198,6 +198,16 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+
+  it('files.list refuses a malformed success response instead of crashing or returning undefined caps', async () => {
+    const bodies = ['{}', 'null', '[{"name":"a.txt"}]', '[null]',
+      '[{"name":"a.txt","capString":"cap","cid":"cid","mime":"text/plain","size":-1,"created":1}]',
+      '[{"name":"a.txt","capString":"cap","cid":"cid","mime":"text/plain","size":2,"created":1}]'];
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, fetch: (async () => new Response(bodies.shift())) as typeof fetch });
+    for (let i = 0; i < 5; i++) await expect(remote.files.list()).rejects.toThrow(/malformed file listing/);
+    await expect(remote.files.list()).resolves.toEqual([{ name: 'a.txt', cap: 'cap', cid: 'cid', mime: 'text/plain', size: 2, created: 1 }]);
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

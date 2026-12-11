@@ -274,7 +274,15 @@ export class Files {
 
   /** Files in the vault, newest first; `query` filters by name (case-insensitive substring). */
   async list(opts: { query?: string; limit?: number } = {}): Promise<FileInfo[]> {
-    const all = await this.gd.json<VaultEntry[]>('GET', '/v1/ls');
+    const all = await this.gd.json<VaultEntry[] | null>('GET', '/v1/ls');
+    // A success body that is not a listing (an object, null, an entry without its capability) used to crash
+    // on .filter/.name as a bare TypeError, or resolve with undefined caps for callers to read by.
+    if (!Array.isArray(all) || all.some((e) => !e || typeof e !== 'object' || typeof e.name !== 'string'
+      || typeof e.capString !== 'string' || !e.capString.trim() || typeof e.cid !== 'string' || !e.cid.trim()
+      || typeof e.mime !== 'string' || typeof e.size !== 'number' || !Number.isFinite(e.size) || e.size < 0
+      || typeof e.created !== 'number' || !Number.isFinite(e.created))) {
+      throw new GhostdriveError('the Ghostdrive node answered GET /v1/ls with a malformed file listing (not an array of named entries with capabilities)');
+    }
     const q = (opts.query ?? '').trim().toLowerCase();
     return all.filter((e) => !q || e.name.toLowerCase().includes(q)).sort((a, b) => b.created - a.created).slice(0, opts.limit ?? 50)
       .map((e) => ({ name: e.name, cap: e.capString, cid: e.cid, mime: e.mime, size: e.size, created: e.created }));
