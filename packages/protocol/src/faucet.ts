@@ -42,7 +42,8 @@ export async function faucetRequestProblem(x: unknown, wallet: string, now = Dat
   if (r.body.v !== 1 || !ID.test(r.signer)) return 'not a faucet request';
   if (typeof r.body.wallet !== 'string' || !WALLET.test(r.body.wallet) || r.body.wallet !== wallet.toLowerCase()) return 'the request names another wallet';
   if (r.body.chainId !== chainId) return 'the request is for another chain';
-  if (!Number.isInteger(r.body.at) || Math.abs(now - r.body.at) > FAUCET_REQUEST_TTL * 1000) return 'the request is too old; try again';
+  // a NaN `now` compares false against every age, so it must fail closed here, not wave an old request through
+  if (!Number.isFinite(now) || !Number.isInteger(r.body.at) || Math.abs(now - r.body.at) > FAUCET_REQUEST_TTL * 1000) return 'the request is too old; try again';
   if (!(await verifyObject(r))) return 'the Ghost ID signature does not hold';
   return null;
 }
