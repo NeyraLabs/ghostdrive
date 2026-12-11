@@ -174,6 +174,13 @@ export class Ghostdrive {
 
   /** Low level: one API call. Throws GhostdriveError with the node's message. */
   async call(method: string, path: string, body?: unknown, raw?: Uint8Array): Promise<Response> {
+    // fetch forbids a body on GET/HEAD: it threw before dialling, and the catch below reported the node
+    // as unreachable ("start it with ghostdrive daemon") although nothing was ever sent. Refuse it here,
+    // before the proof, by name. (fetch normalises a lowercase 'get' to GET, so compare uppercased.)
+    const verb = typeof method === 'string' ? method.toUpperCase() : '';
+    if ((verb === 'GET' || verb === 'HEAD') && (body !== undefined || raw !== undefined)) {
+      throw new GhostdriveError(`${verb} requests cannot have a body; pass the parameters in the path, or use POST`);
+    }
     if (this.proving) {
       const proof = await proveNode(this.base, this.opts.token, this.fetchImpl, this.opts.local === true);
       if (proof === 'down') throw new GhostdriveError(`cannot reach the Ghostdrive node at ${this.base}; start it with \`ghostdrive daemon\``);
