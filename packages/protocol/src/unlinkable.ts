@@ -79,7 +79,7 @@ export function paddingBytes(segments: number): number {
  * docs/PINNING.md › Proof frequency shows it. No contract change: challenges are a per-deal parameter.
  */
 export function challengesForShard(base: number, realSegments: number, paddedSegments: number): number {
-  if (realSegments <= 0 || paddedSegments <= realSegments) return base;
+  if (realSegments <= 0 || paddedSegments <= realSegments) return Math.min(64, base);
   return Math.min(64, Math.max(base, Math.ceil((base * paddedSegments) / realSegments)));
 }
 
