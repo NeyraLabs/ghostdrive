@@ -159,6 +159,35 @@ describe('storage broker', () => {
     await s.b.stop();
   });
 
+  it('releases the hot copy of a packed block once nobody keeps it hot, and keeps it while someone does', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'broker-'));
+    dirs.push(dir);
+    const cold = memoryCold();
+    const reads: string[] = [];
+    const counted: ColdStore = { put: (s) => cold.put(s), read: (u, a, b) => { reads.push(u); return cold.read(u, a, b); } };
+    const me = await Identity.fromSeed(new Uint8Array(32).fill(11));
+    const other = await Identity.fromSeed(new Uint8Array(32).fill(12));
+    const s = await start(dir, counted);
+    const [x] = await blocks(8, 1, 1000);
+    expect((await s.put(me, [x!], undefined, 'hot')).status).toBe(200);
+    await s.b.flushCold(true);
+    expect((await s.get(x!.cid)).status).toBe(200);
+    expect(reads).toHaveLength(0); // served hot
+    // the sole holder moves it to cold after packing: the hot copy is released
+    expect((await s.put(me, [x!], undefined, 'cold')).status).toBe(200);
+    expect((await s.get(x!.cid)).status).toBe(200);
+    expect(reads).toHaveLength(1); // read back from Filecoin, not the hot cache
+    // another holder keeping it hot restores (and keeps) the hot copy
+    expect((await s.put(other, [x!], undefined, 'hot')).status).toBe(200);
+    expect((await s.get(x!.cid)).status).toBe(200);
+    expect(reads).toHaveLength(1);
+    // that holder drops it while the first still keeps it cold: hot copy released again
+    expect((await s.drop(other, [x!.cid])).status).toBe(200);
+    expect((await s.get(x!.cid)).status).toBe(200);
+    expect(reads).toHaveLength(2);
+    await s.b.stop();
+  });
+
   it('refuses a drop sent twice, so a replayed request cannot delete blocks kept again since', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'broker-'));
     dirs.push(dir);
