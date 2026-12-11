@@ -76,6 +76,9 @@ export function meshState(d: Partial<MeshIdentityDoc> | null | undefined): MeshS
  * register itself again) and the vault moves to the next mesh epoch. Mutates (inside DocStore.change).
  */
 export function revokeDevice(d: MeshIdentityDoc, deviceId: string, now: number): void {
+  // The next epoch must stay a safe integer: past that meshState reads the epoch back as 0, and every device
+  // would fall back to the epoch-0 mesh key a revoked device may already hold. Refuse before touching the doc.
+  if (meshState(d).epoch >= Number.MAX_SAFE_INTEGER) throw new RangeError('mesh epoch cannot move past the safe integer range');
   const rec = DEVICES.get(d, deviceId);
   REVOKED.put(d, deviceId, { at: now, ...(rec?.name ? { name: rec.name } : {}), ...(rec?.peerId ? { peerId: rec.peerId } : {}) });
   DEVICES.remove(d, deviceId);
