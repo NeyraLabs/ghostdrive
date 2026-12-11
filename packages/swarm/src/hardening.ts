@@ -71,7 +71,9 @@ export const DEFAULT_MAX_PER_SUBNET = 8;
 export const INBOUND_PER_SECOND = 5;
 
 const IP4 = /^\/ip4\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/|$)/;
-const IP6 = /^\/ip6\/([0-9a-f:]+)(?:\/|$)/i;
+// A zoned address names its interface first (/ip6zone/eth0/ip6/fe80::1): the zone is not part of the address,
+// so it is skipped here or a link-local peer would count as public and a zoned public one would escape the caps.
+const IP6 = /^\/(?:ip6zone\/[^/]+\/)?ip6\/([0-9a-f:]+)(?:\/|$)/i;
 
 function expandIp6(addr: string): number[] | null {
   const halves = addr.toLowerCase().split('::');
