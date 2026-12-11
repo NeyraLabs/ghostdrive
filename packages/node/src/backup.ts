@@ -46,6 +46,9 @@ export class BackupMirror {
   readonly sync: DocSync;
   readonly stats: BackupStats = { files: 0, blocks: 0, missing: 0, lastMirror: 0 };
   private mirroring: Promise<void> = Promise.resolve();
+  private off: (() => void) | null = null;
+  private stopped = false;
+  private lifecycle = 0;
   /** Peer ids of devices the person revoked (identity:v1): this node no longer syncs the vault with them. */
   private revokedPeers: ReadonlySet<string> = new Set();
 
@@ -63,10 +66,7 @@ export class BackupMirror {
       ...(options.discoverEveryMs ? { discoverEveryMs: options.discoverEveryMs } : {}),
       refuse: (peer) => this.revokedPeers.has(peer.toString()),
     });
-    this.docs.onChange((docId) => {
-      if (docId === FILES_DOC) void this.mirror();
-      if (docId === 'identity:v1') void this.readRevoked();
-    });
+    this.off = this.docs.onChange(this.onDocChange);
   }
 
   static forRepo(node: GhostNode, repoPath: string): BackupMirror {
@@ -80,16 +80,35 @@ export class BackupMirror {
     this.node.exchange.refuse = (peer) => this.revokedPeers.has(peer);
   }
 
+  private onDocChange = (docId: string): void => {
+    if (docId === FILES_DOC) void this.mirror();
+    if (docId === 'identity:v1') void this.readRevoked();
+  };
+
   async start(): Promise<void> {
+    const gen = ++this.lifecycle;
+    this.stopped = false;
+    this.off ??= this.docs.onChange(this.onDocChange);
     await this.readRevoked();
+    if (gen !== this.lifecycle) return; // stopped while starting: do not come up after stop()
     await this.sync.start();
+    if (gen !== this.lifecycle) { await this.sync.stop().catch(() => undefined); return; }
     void this.mirror();
   }
 
-  async stop(): Promise<void> { await this.sync.stop(); }
+  async stop(): Promise<void> {
+    this.lifecycle += 1;
+    this.stopped = true;
+    // Unsubscribe first: a document change after stop must not queue another mirror pass (or a
+    // revoked-peer re-read) on a mirror that is supposed to be down, and a later start re-subscribes.
+    this.off?.(); this.off = null;
+    await this.sync.stop();
+    await this.mirroring.catch(() => undefined); // a pass in flight finishes (or fails) before stop returns
+  }
 
   /** Fetches every block of every live file in the list that this node does not hold yet. Serialised. */
   mirror(): Promise<void> {
+    if (this.stopped) return this.mirroring;
     this.mirroring = this.mirroring.then(async () => {
       const { live } = readFilesDoc(await this.docs.get<FilesDoc>(FILES_DOC));
       let blocks = 0; let missing = 0;
