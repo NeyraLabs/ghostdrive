@@ -115,6 +115,8 @@ export class DocSync {
   private timer: ReturnType<typeof setInterval> | undefined;
   private presenceTimer: ReturnType<typeof setInterval> | undefined;
   private presenceBusy = false;
+  /** Fresh heads were announced while a presence round was running: one more round follows it. */
+  private presenceDirty = false;
   private running = false;
   /** One announce per ring in flight; a change during it marks the ring dirty and one more round follows. */
   private readonly announcing = new Map<string, Promise<void>>();
@@ -356,7 +358,7 @@ export class DocSync {
     await Promise.all(rings.map((ring) => this.announceRing(ring)));
     // The fresh heads also go into the nodes' tables, for a device that cannot be dialled right now. That round
     // talks to up to three nodes and must not hold up the direct push above, so it runs on its own.
-    if ((this.opts.presenceEveryMs ?? 5_000) > 0) void this.presence();
+    if ((this.opts.presenceEveryMs ?? 5_000) > 0) { this.presenceDirty = true; void this.presence(); }
   }
 
   /** Pushes one ring's heads to its known devices; calls during a push coalesce into one more push after it. */
@@ -387,6 +389,7 @@ export class DocSync {
   async presence(): Promise<number> {
     if (!this.running || this.presenceBusy) return 0;
     this.presenceBusy = true;
+    this.presenceDirty = false;
     let met = 0;
     try {
       const addrs = this.node.getMultiaddrs().map((m) => m.toString()).slice(0, 8);
@@ -419,6 +422,9 @@ export class DocSync {
       }
     } catch { /* a node that stopped answering is tried again next round */ } finally {
       this.presenceBusy = false;
+      // Heads announced during this round were not in its blob (it was sealed before the change): register
+      // them now instead of leaving the nodes' tables stale until the next timer round.
+      if (this.presenceDirty && this.running) void this.presence();
     }
     return met;
   }
