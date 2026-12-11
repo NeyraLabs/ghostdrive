@@ -42,8 +42,11 @@ contract DriveGovernor is
         GovernorVotesQuorumFraction(quorumBps_)
         GovernorTimelockControl(timelock_)
     {
+        if (guardian_ == address(0)) revert ZeroGuardian();
         _setProposalGuardian(guardian_);
     }
+
+    error ZeroGuardian();
 
     /// @notice Quorum is expressed in basis points of the total supply (100 = 1%).
     function quorumDenominator() public pure override returns (uint256) {
