@@ -276,7 +276,10 @@ export function createMcpServer(api: NodeApi, opts: McpOptions = {}): McpServer 
     for (const it of items) {
       try {
         const opened = await openMessage(it.envelope, { ghostId: identity.ghostId, mailbox });
-        out.push({ id: it.id, from: it.envelope.from, ...opened.body, receivedAt: it.receivedAt });
+        // the body is the sender's JSON: spread whole, its own id/from/error fields would override the envelope's
+        // authenticated sender and the id "remove" deletes by, so name the fields a message carries
+        const b = opened.body;
+        out.push({ id: it.id, from: it.envelope.from, text: b.text, at: b.at, boxKey: b.boxKey, ...(b.alias !== undefined ? { alias: b.alias } : {}), ...(b.cap !== undefined ? { cap: b.cap } : {}), ...(b.group !== undefined ? { group: b.group } : {}), ...(b.city !== undefined ? { city: b.city } : {}), ...(b.pass !== undefined ? { pass: b.pass } : {}), receivedAt: it.receivedAt });
       } catch {
         out.push({ id: it.id, from: it.envelope.from, error: 'could not open' });
       }
