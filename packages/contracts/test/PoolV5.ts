@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { launchPosition, sqrtPriceX96Of, tickOfPrice } from '../scripts/lib/poolV5.ts';
+import { assertFactoryTickSpacing, launchPosition, sqrtPriceX96Of, tickOfPrice } from '../scripts/lib/poolV5.ts';
 
 const TDRIVE = '0x369dF5A47F35404bf56806cECb1596AF0F11ACCB';
 const WETH = '0x4200000000000000000000000000000000000006';
 
 describe('v5 pool launch maths', () => {
+  it('a config tickSpacing the factory does not pair with the fee is refused before signatures are collected', () => {
+    // Fee 10000 pairs with spacing 200 on the factory; spacing 60 would put tickLower at -101820 for the
+    // $0.08 start, not a multiple of 200, and the mint would revert inside the Safe transaction.
+    assert.throws(() => assertFactoryTickSpacing(10000, 60, 200), /tickSpacing 60 does not match the factory tick spacing 200/);
+    assert.throws(() => assertFactoryTickSpacing(1234, 60, 0), /does not enable fee 1234/);
+    assertFactoryTickSpacing(10000, 200, 200);
+  });
+
   it('prices $0.08 at ETH $2,116.53 as tick -101838 (Uniswap: 1.0001^tick = WETH per tDRIVE)', () => {
     assert.equal(tickOfPrice('0.08', '2116.53'), -101838);
     const sqrt = sqrtPriceX96Of('0.08', '2116.53');

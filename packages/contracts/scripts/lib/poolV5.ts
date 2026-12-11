@@ -47,6 +47,14 @@ export function tickOfPrice(priceUsd: string, ethUsd: string, inverted = false, 
   return Math.floor(Math.log(p) / Math.log(1.0001));
 }
 
+/** The factory, not the config, decides a fee tier's tick spacing: refuse a config spacing the factory does
+ *  not pair with this fee (0: the fee is not enabled there), instead of collecting Safe signatures for a
+ *  mint whose ticks are not multiples of the pool's real spacing and reverts. */
+export function assertFactoryTickSpacing(fee: number, tickSpacing: number, factoryTickSpacing: number): void {
+  if (factoryTickSpacing === 0) throw new Error(`the pool factory does not enable fee ${fee}`);
+  if (factoryTickSpacing !== tickSpacing) throw new Error(`config tickSpacing ${tickSpacing} does not match the factory tick spacing ${factoryTickSpacing} for fee ${fee}`);
+}
+
 export interface LaunchInput { token: string; weth: string; priceUsd: string; ethUsd: string; fee: number; tickSpacing: number; tickUpper: number; amount: bigint; quoteDecimals?: number }
 export interface LaunchPosition {
   token0: Address; token1: Address; fee: number; sqrtPriceX96: bigint; tick: number; tickLower: number; tickUpper: number;
