@@ -41,7 +41,10 @@ export function reliability(r: Reputation | undefined): number {
 }
 
 export function peerIdOf(endpoint: string): string | null {
-  const m = /\/p2p\/([^/]+)$/.exec(endpoint);
+  // A peer id is one alphanumeric token (base58btc or base32). Anything else in the last segment — spaces, dots,
+  // punctuation from a hand-written or hostile registry endpoint — is not a peer this node can dial, so the
+  // listing is unaddressable rather than a provider selectProviders may pick for a shard.
+  const m = /\/p2p\/([A-Za-z0-9]+)$/.exec(endpoint);
   return m ? m[1]! : null;
 }
 
