@@ -10,7 +10,7 @@
 import { z } from 'zod';
 import { isCID, parseCID } from './cid.js';
 import { base64urlDecode, base64urlEncode, KEY_LENGTH, type KeyPolicy } from './crypto.js';
-import { CHUNKING_ALGO, IPFS_LEAF_MAX, MAX_PLAINTEXT_CHUNK } from './chunker.js';
+import { CHUNKING_ALGO, IPFS_LEAF_MAX, MAX_PLAINTEXT_CHUNK, validateChunking } from './chunker.js';
 
 export const MANIFEST_VERSION = 3 as const;
 
@@ -54,7 +54,9 @@ export const fileManifestSchema = z.object({
     min: z.number().int().positive(),
     avg: z.number().int().positive(),
     max: z.number().int().positive().max(MAX_PLAINTEXT_CHUNK),
-  }),
+  }).refine((c) => {
+    try { validateChunking(c); return true; } catch { return false; }
+  }, { message: 'chunking parameters are not usable by gear-cdc-v1' }),
   enc: z.object({
     algo: z.literal('AES-256-GCM'),
     policy: z.union([z.literal('convergent'), z.literal('random')]),
