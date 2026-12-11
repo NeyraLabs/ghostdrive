@@ -27,6 +27,16 @@ describe('mesh keys and proofs', () => {
     ]) expect(sameMac(base, p)).toBe(false);
     await expect(meshProof(k, 'init', 'A', 'B', 0, new Uint8Array(8), n(2))).rejects.toThrow(/32 bytes/);
   });
+
+  it('refuses a peer id carrying a newline, which could spell another prover/verifier pair', async () => {
+    const k = await (await KeyRing.fromRootMaterial(n(4))).meshKey(0);
+    // the proof message is newline-joined: ('A\nB', 'C') and ('A', 'B\nC') used to sign the same bytes
+    await expect(meshProof(k, 'init', 'A\nB', 'C', 0, n(1), n(2))).rejects.toThrow(/newline/);
+    await expect(meshProof(k, 'init', 'A', 'B\nC', 0, n(1), n(2))).rejects.toThrow(/newline/);
+    await expect(meshProof(k, 'init', '', 'B', 0, n(1), n(2))).rejects.toThrow(/peer ids/);
+    await expect(meshProof(k, 'init', 'A', 'B', Number.NaN, n(1), n(2))).rejects.toThrow(/epoch/);
+    await expect(meshProof(k, 'init', 'A', 'B', -1, n(1), n(2))).rejects.toThrow(/epoch/);
+  });
 });
 
 describe('revoking a device', () => {
