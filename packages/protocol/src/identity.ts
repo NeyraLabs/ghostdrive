@@ -115,6 +115,8 @@ export interface DeviceRecord {
 }
 
 function canonical(d: Omit<DeviceRecord, 'sig'>): Uint8Array {
+  // JSON spells NaN and Infinity as null, so without this a record signed with one verifies with the other.
+  if (!Number.isSafeInteger(d.added) || d.added < 0) throw new IdentityError('device record added must be a non-negative integer timestamp');
   return te.encode(JSON.stringify({ v: 1, deviceId: d.deviceId, name: d.name, peerId: d.peerId ?? null, added: d.added }));
 }
 

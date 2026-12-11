@@ -44,6 +44,10 @@ describe('ghost id', () => {
     const rec = await signDeviceRecord(id, { deviceId: 'd1', name: 'Chrome on macOS', added: 1 });
     expect(await verifyDeviceRecord(id.publicKey, rec)).toBe(true);
     expect(await verifyDeviceRecord(id.publicKey, { ...rec, name: 'Edge on Windows' })).toBe(false);
+    // JSON spells NaN and Infinity as null: neither may be signed, nor swapped in afterwards.
+    await expect(signDeviceRecord(id, { deviceId: 'd1', name: 'Chrome on macOS', added: NaN })).rejects.toThrow(/added/);
+    await expect(signDeviceRecord(id, { deviceId: 'd1', name: 'Chrome on macOS', added: Infinity })).rejects.toThrow(/added/);
+    expect(await verifyDeviceRecord(id.publicKey, { ...rec, added: NaN })).toBe(false);
   });
 
   it('aliases follow the rules and hash canonically', async () => {
