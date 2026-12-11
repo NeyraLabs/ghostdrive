@@ -728,6 +728,8 @@ providerCmd.command('register')
     if (!key) throw new Error('set GHOSTDRIVE_PROVIDER_KEY');
     if (!/^[A-Z]{2}$/.test(o.region)) throw new Error('--region must be two capital letters');
     if (!/\/p2p\/[^/]+$/.test(o.endpoint)) throw new Error('--endpoint must end in /p2p/<peer id>');
+    const { registerTerms } = await import('./providerStake.js');
+    const terms = registerTerms(o.price, o.capacity, o.stake); // before any transaction: a typo must not leave an allowance
     const { stringToHex } = await import('viem');
     const { publicClient, walletClient } = await chainClients(cfg.rpcUrl, key);
     const registry = cfg.registry as `0x${string}`;
@@ -737,12 +739,12 @@ providerCmd.command('register')
       { type: 'function', name: 'approve', stateMutability: 'nonpayable', inputs: [{ type: 'address' }, { type: 'uint256' }], outputs: [{ type: 'bool' }] },
     ] as const;
     const token = await publicClient.readContract({ address: registry, abi, functionName: 'TOKEN' });
-    const stake = BigInt(o.stake);
+    const stake = terms.stake;
     const wc = walletClient!;
     await publicClient.waitForTransactionReceipt({ hash: await wc.writeContract({ address: token, abi, functionName: 'approve', args: [registry, stake], chain: wc.chain }) });
     const hash = await wc.writeContract({
       address: registry, abi, functionName: 'register', chain: wc.chain,
-      args: [o.endpoint, BigInt(o.price), Number(o.capacity), stringToHex(o.region, { size: 2 }), stake],
+      args: [o.endpoint, terms.price, terms.capacity, stringToHex(o.region, { size: 2 }), stake],
     });
     const receipt = await publicClient.waitForTransactionReceipt({ hash });
     print(receipt.status === 'success' ? `registered ${wc.account.address} (${hash})` : `register reverted (${hash})`);
