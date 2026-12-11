@@ -8,7 +8,7 @@ import * as Automerge from '@automerge/automerge';
 import { DEVICES, DocStore, KeyRing, MESH_AUTH_PROTOCOL, REVOKED, MemoryBlockstore, MemorySnapshotStore, TUNNEL_PROTOCOL, revokeDevice, type MeshIdentityDoc } from '@ghostdrive/protocol';
 import { GhostNode } from '../host.js';
 import { BackupMirror } from '../backup.js';
-import { Mesh, MeshError, keepNodeDevice, registerNodeDevice } from '../mesh.js';
+import { Mesh, MeshError, keepNodeDevice, registerNodeDevice, withTunnel } from '../mesh.js';
 
 const nodes: GhostNode[] = [];
 const servers: Server[] = [];
@@ -249,4 +249,15 @@ describe('the node in the vault\u2019s device list', () => {
     expect(logs.filter((l) => /revoked/.test(l))).toHaveLength(1);
     off();
   }, 30_000);
+});
+
+describe('withTunnel', () => {
+  const ollama = { name: 'ollama', remote: 'peer-a', local: 21434 };
+  it('refuses a local port another tunnel already listens on', () => {
+    expect(() => withTunnel([ollama], { name: 'notes', remote: 'peer-b', local: 21434 })).toThrow(/already the local end of tunnel ollama/);
+  });
+  it('replacing a tunnel may keep its own port, and a free port is added', () => {
+    expect(withTunnel([ollama], { name: 'ollama', remote: 'peer-b', local: 21434 })).toEqual([{ name: 'ollama', remote: 'peer-b', local: 21434 }]);
+    expect(withTunnel([ollama], { name: 'notes', remote: 'peer-b', local: 21435 })).toHaveLength(2);
+  });
 });
