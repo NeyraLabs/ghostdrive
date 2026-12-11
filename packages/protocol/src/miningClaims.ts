@@ -124,14 +124,22 @@ export function buildClaimsTree(entitlements: ReadonlyMap<string, bigint>, notes
   };
 }
 
-/** MerkleProof.verify, for checking a proof before sending it. */
+/** A root or proof element as buildClaimsTree writes it: `0x` and 64 lower-case hex digits, one spelling per value. */
+const HEX32 = /^0x[0-9a-f]{64}$/;
+const isHex32 = (v: unknown): v is Hex32 => typeof v === 'string' && HEX32.test(v);
+
+/** MerkleProof.verify, for checking a proof before sending it. A malformed root, proof or amount is false, not a throw. */
 export function verifyClaim(root: Hex32, account: string, cumulative: bigint, proof: readonly Hex32[]): boolean {
-  return proof.reduce((h, p) => pair(h, p), claimLeaf(account, cumulative)) === root;
+  // pair() reads a short element as zero-padded and a long one as truncated, so a respelled proof would
+  // verify as a second spelling of the same proof; only the canonical spelling counts.
+  if (!isHex32(root) || !proof.every(isHex32)) return false;
+  try { return proof.reduce((h, p) => pair(h, p), claimLeaf(account, cumulative)) === root; } catch { return false; }
 }
 
 /** MerkleProof.verify for a note. */
 export function verifyNoteClaim(root: Hex32, note: Note, proof: readonly Hex32[]): boolean {
-  return proof.reduce((h, p) => pair(h, p), noteLeaf(note.noteAddress, note.epoch, note.amount)) === root;
+  if (!isHex32(root) || !proof.every(isHex32)) return false;
+  try { return proof.reduce((h, p) => pair(h, p), noteLeaf(note.noteAddress, note.epoch, note.amount)) === root; } catch { return false; }
 }
 
 /** Adds one epoch's allocations to the running totals (a new map; the old one is left as it was). */
