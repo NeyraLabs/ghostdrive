@@ -51,6 +51,12 @@ export interface SuiteConfigV5 {
   hash: `0x${string}`;
 }
 
+/** A typo'd or invented key is refused by name instead of silently ignored: the hash would not reflect it either. */
+const refuseUnknownKeys = (where: string, obj: unknown, known: readonly string[]): void => {
+  if (!obj || typeof obj !== 'object') return;
+  for (const k of Object.keys(obj)) if (k !== '$comment' && !known.includes(k)) throw new Error(`${where}: unknown config key "${k}"`);
+};
+
 const pcmToWei = (pcm: number | bigint): bigint => {
   const p = BigInt(pcm);
   if ((SUPPLY * p) % PCM !== 0n) throw new Error(`${p} pcm leaves dust`);
@@ -60,6 +66,16 @@ const pcmToWei = (pcm: number | bigint): bigint => {
 export function loadSuiteConfigV5(overrides: Parameters<typeof loadSuiteConfig>[0] & { v5?: V5File } = {}): SuiteConfigV5 {
   const loaded = loadSuiteConfig(overrides);
   const v5 = overrides.v5 ?? (JSON.parse(readFileSync(new URL('../../config/v5.json', import.meta.url), 'utf8')) as V5File);
+  refuseUnknownKeys('v5 faucet', v5.faucet, ['dripDrive', 'intervalSeconds']);
+  refuseUnknownKeys('v5 pool', v5.pool, ['factory', 'positionManager', 'weth', 'fee', 'tickSpacing', 'priceUsd', 'ethUsd', 'tickUpper', 'quoteDecimals', 'quoteSymbol']);
+  if (v5.governance) refuseUnknownKeys('v5 governance', v5.governance, ['proposalThresholdDrive']);
+  refuseUnknownKeys('v5 vanity', v5.vanity, ['prefix', 'suffix']);
+  refuseUnknownKeys('v5 safe', v5.safe, ['singletonL2', 'proxyFactory', 'fallbackHandler', 'multiSendCallOnly', 'threshold']);
+  refuseUnknownKeys('v5 staking', v5.staking, ['nodeBondDrive', 'evaluatorBondDrive', 'unstakeDelay', 'bounds']);
+  refuseUnknownKeys('v5 staking bounds', v5.staking?.bounds, ['minDelay', 'maxDelay', 'minBondDrive', 'maxBondDrive']);
+  refuseUnknownKeys('v5 growthGate', v5.growthGate, ['baselineBytes']);
+  refuseUnknownKeys('v5 feeSplitBps', v5.feeSplitBps, ['treasury', 'stakers', 'liquidity']);
+  refuseUnknownKeys('v5 utilitySplitBps', v5.utilitySplitBps, ['storage', 'compute', 'retrieval', 'learning']);
   const proposalThreshold = v5.governance ? parseEther(v5.governance.proposalThresholdDrive) : loaded.proposalThreshold;
   if (proposalThreshold <= 0n) throw new Error('v5: the proposal threshold must be positive');
   const base = { ...loaded, proposalThreshold };
