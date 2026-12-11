@@ -176,6 +176,20 @@ describe('@ghostdrive/sdk', () => {
     const noKeys = await connectLocal({ repo, withoutKeys: true });
     await expect(noKeys.messages.inbox()).rejects.toThrow(/vault keys/);
     await expect(connectLocal({ repo: join(dir, 'nowhere') })).rejects.toThrow(/ghostdrive init/);
+    // a blank repo / GHOSTDRIVE_REPO is no repo given, not the working directory
+    const home = join(dir, 'home');
+    await mkdir(home, { recursive: true });
+    const beforeHome = process.env.HOME;
+    const beforeRepo = process.env.GHOSTDRIVE_REPO;
+    process.env.HOME = home;
+    process.env.GHOSTDRIVE_REPO = '';
+    try {
+      await expect(connectLocal({ withoutKeys: true })).rejects.toThrow(join(home, '.ghostdrive'));
+      await expect(connectLocal({ repo: '  ', withoutKeys: true })).rejects.toThrow(join(home, '.ghostdrive'));
+    } finally {
+      if (beforeHome === undefined) delete process.env.HOME; else process.env.HOME = beforeHome;
+      if (beforeRepo === undefined) delete process.env.GHOSTDRIVE_REPO; else process.env.GHOSTDRIVE_REPO = beforeRepo;
+    }
   });
 
   it('connectLocal opens a node whose key is sealed', async () => {
