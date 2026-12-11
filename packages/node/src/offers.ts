@@ -287,7 +287,12 @@ export class DealIntake {
    */
   allowPreflight(peer: string, now = Date.now()): boolean {
     const mine = (this.preflightAt.get(peer) ?? []).filter((t) => now - t < 60_000);
-    if (mine.length >= (this.opts.preflightsPerPeerPerMinute ?? 6)) return false;
+    // A non-finite limit (NaN from a parsed config value, Infinity) compares false against every
+    // count, so the per-peer cap would let every preflight through; it falls back to the default.
+    // A finite limit is kept as named, including 0: that refuses every preflight, failing closed.
+    const named = this.opts.preflightsPerPeerPerMinute;
+    const limit = named !== undefined && Number.isFinite(named) ? named : 6;
+    if (mine.length >= limit) return false;
     mine.push(now);
     this.preflightAt.set(peer, mine);
     if (this.preflightAt.size > 4_096) for (const [k, ts] of this.preflightAt) if (ts.every((t) => now - t >= 60_000)) this.preflightAt.delete(k);
