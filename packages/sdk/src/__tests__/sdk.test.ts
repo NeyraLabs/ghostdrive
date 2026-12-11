@@ -73,6 +73,14 @@ describe('@ghostdrive/sdk', () => {
     expect((await gd.files.list({ limit: 2 })).length).toBe(2);
   });
 
+  it('lists a file whose name is decomposed when the query is composed, and the other way round', async () => {
+    const entry = { name: 'cafe\u0301-notes.txt', capString: 'cap', cid: 'cid', mime: 'text/plain', size: 1, created: 1 };
+    const fake = (async () => new Response(JSON.stringify([entry]), { headers: { 'content-type': 'application/json' } })) as typeof fetch;
+    const remote = new Ghostdrive({ url: 'http://node.example', token: TOKEN, fetch: fake });
+    expect((await remote.files.list({ query: 'caf\u00e9' })).map((f) => f.name)).toEqual([entry.name]);
+    expect((await remote.files.list({ query: 'CAFE\u0301' })).length).toBe(1);
+  });
+
   it('reports status and identity', async () => {
     const status = await gd.status();
     expect(status.peerId).toBe(node.peerId);
