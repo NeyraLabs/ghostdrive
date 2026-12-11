@@ -79,6 +79,7 @@ export function loadSuiteConfigV5(overrides: Parameters<typeof loadSuiteConfig>[
   if (!(v5.faucet.intervalSeconds > 0)) throw new Error('v5: faucet interval must be positive');
   const vanity = { prefix: v5.vanity.prefix, suffix: v5.vanity.suffix };
   for (const [k, v] of Object.entries(vanity)) if (typeof v !== 'string' || !/^[0-9a-f]{0,8}$/.test(v)) throw new Error(`v5: vanity ${k} must be lower-case hex`);
+  if (!vanity.prefix && !vanity.suffix) throw new Error('v5: vanity prefix and suffix cannot both be empty');
   // the Safe's owners are named when it is created (scripts/create-safe-v5.ts), which checks the threshold against them
   if (!Number.isInteger(v5.safe.threshold) || v5.safe.threshold < 2) throw new Error('v5: Safe threshold must be at least 2');
   const timing = base.timingProfile;

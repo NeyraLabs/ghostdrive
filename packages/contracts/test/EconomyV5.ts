@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
@@ -43,5 +44,19 @@ describe('suite v5 on the deploy script', () => {
     assert.equal(await s.token.read.balanceOf([addr(bob)]), parseEther('36.9'));
     await assert.rejects(s.faucet.write.drip(as(bob)), /TooSoon/);
     assert.equal(await s.token.read.balanceOf([s.faucet.address]), parseEther('3690000') - parseEther('36.9'));
+  });
+});
+
+describe('v5 vanity target', () => {
+  const v5File = () => JSON.parse(readFileSync(new URL('../config/v5.json', import.meta.url), 'utf8'));
+  it('refuses an empty prefix and suffix, which every address matches', () => {
+    const v5 = v5File();
+    v5.vanity = { prefix: '', suffix: '' };
+    assert.throws(() => loadSuiteConfigV5({ v5 }), /vanity prefix and suffix cannot both be empty/);
+  });
+  it('still loads a one-sided vanity target', () => {
+    const v5 = v5File();
+    v5.vanity = { prefix: '369', suffix: '' };
+    assert.deepEqual(loadSuiteConfigV5({ v5 }).vanity, { prefix: '369', suffix: '' });
   });
 });
