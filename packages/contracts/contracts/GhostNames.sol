@@ -264,7 +264,9 @@ contract GhostNames {
         bytes32 h = keccak256(bytes(name));
         if (records[h].owner != msg.sender) revert NotOwner();
         if (frozen[h]) revert NameFrozen();
-        if (to == address(0)) revert NotOwner();
+        // The contract itself can never act as owner (it never calls itself), and executing the
+        // transfer would also clear the guardian: the name would be locked here for good.
+        if (to == address(0) || to == address(this)) revert NotOwner();
         Pending storage p = _open(h);
         p.kind = Kind.Transfer;
         p.by = msg.sender;
@@ -303,7 +305,7 @@ contract GhostNames {
     function proposeRecovery(string calldata name, address newOwner) external {
         bytes32 h = keccak256(bytes(name));
         if (guardianOf[h] == address(0) || guardianOf[h] != msg.sender) revert NotGuardian();
-        if (newOwner == address(0)) revert NotOwner();
+        if (newOwner == address(0) || newOwner == address(this)) revert NotOwner();
         Pending storage p = _open(h);
         p.kind = Kind.Recovery;
         p.by = msg.sender;
