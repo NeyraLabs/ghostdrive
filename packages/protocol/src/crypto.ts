@@ -49,6 +49,7 @@ export class CryptoError extends Error {
 // ───────────────────────────── primitives ─────────────────────────────
 
 export function randomBytes(length: number): Uint8Array {
+  if (!Number.isSafeInteger(length) || length < 0) throw new RangeError(`random byte length must be a non-negative integer, got ${length}`);
   const out = new Uint8Array(length);
   // getRandomValues caps a single call at 65 536 bytes.
   for (let o = 0; o < length; o += 65_536) crypto.getRandomValues(out.subarray(o, Math.min(o + 65_536, length)));
