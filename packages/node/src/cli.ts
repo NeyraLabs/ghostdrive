@@ -1407,6 +1407,9 @@ aiCmd.command('set').description('configure the model host')
   .option('--model <name>', 'model name, e.g. qwen3.5:4b')
   .option('--key <apiKey>', 'API key for an openai endpoint (stored in config.json, mode 0600)')
   .action(async (o: { kind?: string; url?: string; model?: string; key?: string }) => {
+    // a key pasted in two pieces (a space or line break inside it) can never authenticate: refuse it here,
+    // by name, instead of saving it and leaving status to report a mystery auth failure later
+    if (o.key !== undefined && /\s/.test(o.key.trim())) throw new Error('--key contains a space or line break inside it: paste the whole key as one piece (it was not saved)');
     const repo = await openRepo(repoPath());
     const kind = o.kind === 'openai' ? 'openai' : o.kind === 'ollama' ? 'ollama' : repo.config.ai.kind;
     const ai = {
