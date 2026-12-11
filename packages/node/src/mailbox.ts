@@ -83,9 +83,13 @@ export class Inbox {
 
   constructor(private readonly dir: string, limits: InboxLimits | number = {}) {
     const l = typeof limits === 'number' ? { maxItems: limits } : limits;
-    this.maxItems = l.maxItems ?? INBOX_MAX_ITEMS;
-    this.maxPerSender = l.maxPerSender ?? INBOX_MAX_PER_SENDER;
-    this.maxBytes = l.maxBytes ?? INBOX_MAX_BYTES;
+    // A limit that is not a finite number (NaN from a mistyped config value, Infinity) compares false
+    // against every count, so it silently lifted the limit altogether — one stranger with fresh Ghost IDs
+    // could fill the disk. Fall back to the default instead; a finite limit, 0 included, is honoured as given.
+    const usable = (v: number | undefined, fallback: number): number => (v !== undefined && Number.isFinite(v) ? v : fallback);
+    this.maxItems = usable(l.maxItems, INBOX_MAX_ITEMS);
+    this.maxPerSender = usable(l.maxPerSender, INBOX_MAX_PER_SENDER);
+    this.maxBytes = usable(l.maxBytes, INBOX_MAX_BYTES);
   }
 
   private async load(): Promise<Map<string, { from: string; bytes: number }>> {

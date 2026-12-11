@@ -52,6 +52,16 @@ describe('Inbox limits', () => {
   });
 });
 
+describe('unusable inbox limits', () => {
+  it('a NaN per-sender limit falls back to the default share instead of lifting it', async () => {
+    const box = new Inbox(await tmp(), { maxPerSender: Number.NaN });
+    // Every comparison against NaN is false, so this used to accept without any per-sender cap at all.
+    for (let i = 0; i < 200; i++) expect(await box.put(env('stranger'))).toBe(true);
+    expect(await box.put(env('stranger'))).toBe('full'); // the default share of 200
+    expect(await box.put(env('friend'))).toBe(true);
+  });
+});
+
 describe('a full inbox between nodes', () => {
   it('keeps the message in the sender\'s outbox and delivers it once there is room', async () => {
     const mk = async (alias: string, inboxLimits?: { maxPerSender: number }): Promise<GhostNode> => {
