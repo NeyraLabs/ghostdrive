@@ -83,3 +83,13 @@ describe('sharing', () => {
     }
   });
 });
+
+describe('randomBytes', () => {
+  it('refuses a length that is not a non-negative integer instead of returning fewer bytes', () => {
+    for (const n of [Number.NaN, 1.5, -1, Number.POSITIVE_INFINITY]) {
+      expect(() => randomBytes(n)).toThrow(RangeError);
+    }
+    expect(randomBytes(0)).toHaveLength(0);
+    expect(randomBytes(32)).toHaveLength(32);
+  });
+});
