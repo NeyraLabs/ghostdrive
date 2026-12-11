@@ -324,6 +324,10 @@ export class DealIntake {
       return { ok: false, reason: 'malformed preflight' };
     }
     if (q.escrow.toLowerCase() !== this.opts.escrow.toLowerCase()) return { ok: false, reason: 'this node does not serve that escrow' };
+    // Refresh before the cache lookup, not only on a miss: the stamp below is the last-read wallet, so a top-up
+    // since then is invisible until refreshGas runs, and a cached gas refusal would keep answering (with its long
+    // retry hint) for the whole cache window. The gas reading itself is shared and cached by its owner.
+    await this.opts.refreshGas?.().catch(() => undefined);
     // per asking peer (one peer's answers are never another's), and only while this node's deals and wallet are as
     // they were (a new deal or a top-up changes the answer)
     const stamp = `${this.opts.service.dealIds?.length ?? 0}|${this.opts.gasStamp?.() ?? ''}`;
@@ -332,7 +336,6 @@ export class DealIntake {
     const hit = this.preflightAnswers.get(key);
     const ttl = this.opts.preflightCacheMs ?? 15_000;
     if (hit && now - hit.at < ttl) return hit.reply;
-    await this.opts.refreshGas?.().catch(() => undefined);
     const problem = await this.termsProblem({
       token: q.token as Address, epochs: BigInt(q.epochs), epochBlocks: BigInt(q.epochBlocks), challenges: q.challenges,
       stake: BigInt(q.stake), pricePerEpoch: BigInt(q.pricePerEpoch), minBytes: q.segmentCount * SEGMENT_SIZE,
