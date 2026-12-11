@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { loadSuiteConfig, SUPPLY, type TestnetFile } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
@@ -43,5 +44,22 @@ describe('suite v5 on the deploy script', () => {
     assert.equal(await s.token.read.balanceOf([addr(bob)]), parseEther('36.9'));
     await assert.rejects(s.faucet.write.drip(as(bob)), /TooSoon/);
     assert.equal(await s.token.read.balanceOf([s.faucet.address]), parseEther('3690000') - parseEther('36.9'));
+  });
+});
+
+describe('suite config timings', () => {
+  it('refuses a negative, fractional or missing timing instead of failing mid-deploy', () => {
+    const net = JSON.parse(readFileSync(new URL('../config/testnet.json', import.meta.url), 'utf8')) as TestnetFile;
+    // Each of these is a duration in seconds for a uint constructor argument; the loader used to accept them all.
+    for (const mutate of [
+      (t: Record<string, unknown>) => { t.votingPeriod = -3600; },
+      (t: Record<string, unknown>) => { t.timelockDelay = 1.5; },
+      (t: Record<string, unknown>) => { delete t.unbondingSeconds; },
+    ]) {
+      const testnet = structuredClone(net);
+      mutate(testnet.timings[testnet.timing] as unknown as Record<string, unknown>);
+      assert.throws(() => loadSuiteConfig({ testnet }), /must be a non-negative integer number of seconds/);
+    }
+    assert.ok(loadSuiteConfig({ testnet: structuredClone(net) }).t.votingPeriod > 0);
   });
 });

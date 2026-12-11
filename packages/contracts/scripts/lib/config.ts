@@ -115,6 +115,14 @@ export function loadSuiteConfig(overrides: {
   const timingProfile = overrides.timing ?? process.env.TIMING_PROFILE ?? net.timing;
   const t = net.timings[timingProfile];
   if (!t) throw new Error(`no timing profile "${timingProfile}"`);
+  // Every timing is a duration in seconds handed to a uint constructor argument (the governor, the timelocks,
+  // the vaults, the registry); a negative or fractional one only fails mid-deploy, and a missing one there as
+  // a bare BigInt error. Refuse them here, where the config is checked.
+  for (const k of ['miningChallengeWindow', 'waveLength', 'waveChallengeWindow', 'devCliff', 'devDuration',
+    'treasuryPeriod', 'ecCliff', 'ecDuration', 'votingDelay', 'votingPeriod', 'timelockDelay',
+    'highRiskExtraDelay', 'unbondingSeconds'] as const) {
+    if (!Number.isSafeInteger(t[k]) || t[k] < 0) throw new Error(`timing ${timingProfile}: ${k} must be a non-negative integer number of seconds`);
+  }
   const amounts = vaultAmounts(economy, profile);
   const split = economy.utilitySplitBps;
   if (split.storage + split.compute + split.retrieval !== 10_000) throw new Error('utility split must sum to 10,000 bps');
