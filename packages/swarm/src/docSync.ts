@@ -336,7 +336,11 @@ export class DocSync {
       }
       this.stats.sent += 1;
       const theirs = this.from(await this.open(answer), peer.toString());
-      if (!theirs) {
+      // The answer must be sealed for the ring we asked about: serve() replies in the ring that opened our
+      // frame, so an answer that opens only under another ring proves that ring, not this one. Counting it
+      // here would report the peer as holding this ring (discover/announce rely on that) and keep it in
+      // this ring's siblings, so this ring's heads keep being sent to a peer that never proved it.
+      if (!theirs || theirs.ring.keys.keyId !== ring.keys.keyId) {
         this.dropLink(peer.toString());
         this.siblingsByRing.get(ring.keys.keyId)?.delete(peer.toString());
         if (![...this.siblingsByRing.values()].some((s) => s.has(peer.toString()))) this.siblings.delete(peer.toString());
