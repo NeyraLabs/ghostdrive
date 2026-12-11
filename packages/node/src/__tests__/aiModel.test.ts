@@ -23,6 +23,19 @@ describe('the model named in the node\'s AI config', () => {
   });
 });
 
+describe('an openai endpoint with no model named', () => {
+  it('is not ready on the Ollama "auto" default, and chat refuses before calling upstream', async () => {
+    let called = 0;
+    const fake = (async () => { called += 1; return new Response('{}', { status: 200 }); }) as unknown as typeof fetch;
+    const ai = new AiUpstream(aiConfigSchema.parse({ kind: 'openai', apiKey: 'k', baseUrl: 'https://x.example' }), fake);
+    expect(await ai.status()).toMatchObject({ ok: false, kind: 'openai', model: 'auto' });
+    await expect(ai.chat([{ role: 'user', content: 'x' }])).rejects.toThrow(/no model configured/);
+    expect(called).toBe(0);
+    const named = new AiUpstream(aiConfigSchema.parse({ kind: 'openai', model: 'paid-model', apiKey: 'k', baseUrl: 'https://x.example' }), fake);
+    expect(await named.status()).toMatchObject({ ok: true, kind: 'openai', model: 'paid-model' });
+  });
+});
+
 describe('the node model fitted to this machine', () => {
   const tags = (names: string[]) => (async (url: string, init?: { body?: string }) => {
     if (String(url).endsWith('/api/tags')) return new Response(JSON.stringify({ models: names.map((name) => ({ name })) }), { status: 200 });
