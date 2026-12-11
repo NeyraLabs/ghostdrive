@@ -70,6 +70,9 @@ contract MiningVaultV4 is EIP712 {
 
     address[] private _committee;
     mapping(address => bool) public isEvaluator;
+    /// @notice Everyone who has ever sat on the committee: rotating an evaluator out must not erase a
+    ///         proved equivocation it signed while on it (its bond is still staked or unbonding).
+    mapping(address => bool) public everEvaluator;
     uint256 public threshold;
 
     struct Proposal {
@@ -392,7 +395,7 @@ contract MiningVaultV4 is EIP712 {
         if (da == db) revert NotEquivocation();
         (address sa, ECDSA.RecoverError ea,) = ECDSA.tryRecover(da, sigA);
         (address sb, ECDSA.RecoverError eb,) = ECDSA.tryRecover(db, sigB);
-        if (ea != ECDSA.RecoverError.NoError || eb != ECDSA.RecoverError.NoError || sa != sb || !isEvaluator[sa]) revert NotEquivocation();
+        if (ea != ECDSA.RecoverError.NoError || eb != ECDSA.RecoverError.NoError || sa != sb || !everEvaluator[sa]) revert NotEquivocation();
         bytes32 key = keccak256(abi.encode(sa, a.epoch));
         if (equivocationPunished[key]) revert AlreadyPunished();
         equivocationPunished[key] = true;
@@ -456,6 +459,7 @@ contract MiningVaultV4 is EIP712 {
         for (uint256 i = 0; i < evaluators_.length; i++) {
             if (evaluators_[i] == address(0) || isEvaluator[evaluators_[i]]) revert BadCommittee();
             isEvaluator[evaluators_[i]] = true;
+            everEvaluator[evaluators_[i]] = true;
         }
         _committee = evaluators_;
         threshold = threshold_;
