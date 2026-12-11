@@ -140,6 +140,31 @@ describe('readReputation on a public RPC', () => {
     for (let i = 1; i < ranges.length; i++) expect(ranges[i]![0]).toBe(ranges[i - 1]![1] + 1n);
   });
 
+  it('counts proven epochs and failures of a deal created before the window, naming its provider from the escrow', async () => {
+    const provider = '0x00000000000000000000000000000000000000ab';
+    const lookups: bigint[] = [];
+    const client = {
+      getBlockNumber: async () => 1_000_000n,
+      getContractEvents: async (a: { fromBlock: bigint }) => a.fromBlock === 800_000n ? [
+        // deal 7 predates the window: no DealCreated in the scan, but it proved twice and failed inside it
+        { eventName: 'EpochProven', args: { id: 7n } },
+        { eventName: 'EpochProven', args: { id: 7n } },
+        { eventName: 'DealFailed', args: { id: 7n } },
+        { eventName: 'DealCreated', args: { id: 8n, provider: '0xCD' } },
+        { eventName: 'EpochProven', args: { id: 8n } },
+      ] : [],
+      readContract: async (a: { functionName: string; args: [bigint] }) => {
+        lookups.push(a.args[0]);
+        return ['0x0000000000000000000000000000000000000001', provider, '0x0000000000000000000000000000000000000002',
+          `0x${'0'.repeat(64)}`, 1n, 2n, 3n, 4n, 5n, 6n, 0n, 0n, 0, 1, 0];
+      },
+    };
+    const rep = await readReputation(client as never, '0x0000000000000000000000000000000000000001');
+    expect(rep.get(provider)).toEqual({ proven: 2, failed: 1 });
+    expect(rep.get('0xcd')).toEqual({ proven: 1, failed: 0 });
+    expect(lookups).toEqual([7n]); // only the deal the scan could not name
+  });
+
   it('gives up below 100 blocks per chunk', async () => {
     const client = { getBlockNumber: async () => 1_000n, getContractEvents: async () => { throw new Error('no'); } };
     await expect(readReputation(client as never, '0x0000000000000000000000000000000000000001', 0n)).rejects.toThrow('no');
