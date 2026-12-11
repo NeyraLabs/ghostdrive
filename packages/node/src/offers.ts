@@ -206,6 +206,15 @@ const ERC20_ABI = [
 const STATUS_OPEN = 0;
 const STATUS_ACTIVE = 1;
 
+/** The settlement tokens a `provider offers` command names: every one must be an address. A mistyped token used to be
+ * silently dropped, so the command reported success while offers in that token were refused. */
+export function offerTokens(values: readonly string[] | undefined): string[] {
+  if (!values?.length) throw new Error('name at least one settlement token with --token <address>');
+  const bad = values.find((t) => !/^0x[0-9a-fA-F]{40}$/.test(t));
+  if (bad !== undefined) throw new Error(`--token is not an address: ${bad}`);
+  return [...values];
+}
+
 export interface DealIntakeOptions {
   readonly node: Libp2p;
   readonly service: ProviderService;

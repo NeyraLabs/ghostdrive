@@ -668,8 +668,8 @@ providerCmd.command('offers')
     if (!cfg) throw new Error('run `ghostdrive provider setup` first');
     if (o.off) delete cfg.offers;
     else {
-      const tokens = (o.token ?? []).filter((t) => /^0x[0-9a-fA-F]{40}$/.test(t));
-      if (tokens.length === 0) throw new Error('name at least one settlement token with --token <address>');
+      const { offerTokens } = await import('./offers.js');
+      const tokens = offerTokens(o.token);
       cfg.offers = { minPricePerGiBEpoch: String(BigInt(o.minPrice)), maxStake: String(BigInt(o.maxStake)), tokens };
     }
     await writeProviderConfig(repo, cfg);
