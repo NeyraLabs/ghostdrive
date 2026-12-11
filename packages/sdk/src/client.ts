@@ -291,15 +291,26 @@ export class Messages {
 
   /** Seal a text (and optionally a file capability) to a Ghost ID and hand it to the node for delivery. */
   async send(to: string, text: string, opts: { boxKey?: string; cap?: string } = {}): Promise<{ id: string; state: string; detail?: string }> {
+    // A boxKey or cap that is given must be the string it claims to be: a truthy non-string boxKey (123, {},
+    // true) skipped the lookup and went straight to the sealer, a falsy one (0, false) silently fell back to
+    // the lookup, and a non-string cap was sealed into the message for the recipient to trip over (or, when
+    // falsy, silently dropped, so the file the sender meant to share never travelled). Null still means
+    // "not given", as a JavaScript caller forwarding an unset value would expect; padding is trimmed.
+    if (opts.boxKey != null && (typeof opts.boxKey !== 'string' || !opts.boxKey.trim())) {
+      throw new GhostdriveError("messages.send boxKey must be the recipient's mailbox key as a string, e.g. { boxKey: (await gd.identity()).boxKey }");
+    }
+    if (opts.cap != null && (typeof opts.cap !== 'string' || !opts.cap.trim())) {
+      throw new GhostdriveError('messages.send cap must be a file capability as a string, e.g. { cap: kept.cap }');
+    }
     const keys = this.need();
     const [identity, mailbox] = await Promise.all([keys.identity(), keys.mailbox()]);
-    let boxKey = opts.boxKey;
+    let boxKey = opts.boxKey?.trim();
     if (!boxKey) {
       const found = await this.gd.json<{ record?: { boxKey: string } }>('POST', '/v1/lookup', { ghostId: to }).catch(() => null);
       boxKey = found?.record?.boxKey;
       if (!boxKey) throw new GhostdriveError('nobody is receiving for that Ghost ID right now; pass their mailbox key as boxKey');
     }
-    const body: Omit<MessageBody, 'boxKey'> = { text, at: Date.now(), ...(opts.cap ? { cap: opts.cap } : {}) };
+    const body: Omit<MessageBody, 'boxKey'> = { text, at: Date.now(), ...(opts.cap ? { cap: opts.cap.trim() } : {}) };
     const envelope = await sealMessage(identity, mailbox, { ghostId: to, boxKey }, body);
     const r = await this.gd.json<{ ok: true; id: string; state: string; detail?: string }>('POST', '/v1/send', { envelope, at: Date.now() });
     return { id: r.id, state: r.state, ...(r.detail ? { detail: r.detail } : {}) };
