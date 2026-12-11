@@ -287,8 +287,10 @@ export class NetworkBlockstore implements Blockstore {
       if (!r.done && r.peer !== from && r.waiters.every((x) => x.settled)) { r.done = true; r.ctl.abort(); this.multipath.cancelled += 1; }
     }
     if (block) {
-      await this.local.put(w.cid, block).catch(() => undefined);
-      this.announce(w.cid, false);
+      // Announce only what we actually stored: a failed write (a full IndexedDB quota, say)
+      // must not leave a provider record pointing at a peer that answers "not found" for it.
+      const stored = await this.local.put(w.cid, block).then(() => true, () => false);
+      if (stored) this.announce(w.cid, false);
     }
     w.resolve(block);
   }
