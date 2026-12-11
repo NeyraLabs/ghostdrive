@@ -115,6 +115,19 @@ export async function runDaemonHooks(at: DaemonPoint, ctx: DaemonContext): Promi
   return stops;
 }
 
+/**
+ * The daemon's shutdown, callable from every signal at once: the first call runs `stop`, and every later call
+ * (a second Ctrl-C, SIGTERM landing during a SIGINT shutdown, the exit-with-parent check firing again while the
+ * stops are still running) waits on that same run instead of stopping everything a second time, concurrently.
+ */
+export function daemonShutdownOnce(stop: DaemonStop): () => Promise<void> {
+  let running: Promise<void> | null = null;
+  return () => {
+    running ??= Promise.resolve().then(stop);
+    return running;
+  };
+}
+
 // ── Local API ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface ApiContext {
