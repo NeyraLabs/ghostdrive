@@ -39,7 +39,7 @@ if (!local && cfg.base.expectedDeployer && me !== cfg.base.expectedDeployer && p
 }
 
 const recordName = process.env.DEPLOYMENT_NAME ?? `${chainId}-v4`;
-if (!/^\d+-v4[\w-]*$/.test(recordName)) { console.error(`refusing record name "${recordName}": v4 writes only <chainId>-v4… records`); process.exit(2); }
+if (!new RegExp(`^${chainId}-v4[\\w-]*$`).test(recordName)) { console.error(`refusing record name "${recordName}": v4 writes only ${chainId}-v4… records on this chain`); process.exit(2); }
 const file = new URL(`../deployments/${recordName}.json`, import.meta.url);
 const write = !local || process.env.DEPLOY_WRITE === '1';
 let record: DeploymentRecord = write && existsSync(file) ? parse<DeploymentRecord>(readFileSync(file, 'utf8')) : newRecordV4(cfg, me);
