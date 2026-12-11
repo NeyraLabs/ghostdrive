@@ -3,7 +3,8 @@ import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
 import { getAddress, parseEther, type Address } from 'viem';
 import { SUPPLY } from '../scripts/lib/config.ts';
-import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
+import { readFileSync } from 'node:fs';
+import { loadSuiteConfigV5, type V5File } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -16,6 +17,22 @@ const addr = (w: any): Address => getAddress(w.account.address);
 const as = (w: any) => ({ account: w.account });
 
 describe('suite v5 on the deploy script', () => {
+  it('the v5 suite config refuses a repeated CreateX, Safe or pool address', () => {
+    const v5 = JSON.parse(readFileSync(new URL('../config/v5.json', import.meta.url), 'utf8')) as V5File;
+    // Eight different contracts: a repeat sends one contract's calls to another. Case variants repeat too.
+    for (const mutate of [
+      (v: V5File) => { v.pool.positionManager = v.pool.factory.toLowerCase(); },
+      (v: V5File) => { v.safe.singletonL2 = v.safe.proxyFactory; },
+      (v: V5File) => { v.createX = v.safe.multiSendCallOnly; },
+      (v: V5File) => { v.pool.weth = v.pool.factory; },
+    ]) {
+      const bad = structuredClone(v5);
+      mutate(bad);
+      assert.throws(() => loadSuiteConfigV5({ v5: bad }), /duplicates/);
+    }
+    assert.ok(loadSuiteConfigV5({ v5 }).pool.factory);
+  });
+
   it('every contract lands at a vanity address, the table holds, the float sits with the Safe, the faucet drips 36.9', async () => {
     const cfg = loadSuiteConfigV5({
       chainId,

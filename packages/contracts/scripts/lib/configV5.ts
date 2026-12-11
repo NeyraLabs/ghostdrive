@@ -89,6 +89,21 @@ export function loadSuiteConfigV5(overrides: Parameters<typeof loadSuiteConfig>[
   const us = v5.utilitySplitBps;
   if (us.storage + us.compute + us.retrieval + us.learning !== 10_000) throw new Error('v5: utility split must sum to 10,000 bps');
   if (v5.pool.tickUpper % v5.pool.tickSpacing !== 0) throw new Error('v5: tickUpper must be a multiple of the tick spacing');
+  // CreateX, the Safe contracts and the pool contracts are eight different contracts; a repeated address is a
+  // copy-paste row that would send one contract's calls to another (a mint to the factory, a Safe proxy
+  // pointing at its own proxy factory) and only fail once signatures or gas are spent.
+  const infra: Record<string, string> = {
+    createX: v5.createX, 'safe.singletonL2': v5.safe.singletonL2, 'safe.proxyFactory': v5.safe.proxyFactory,
+    'safe.fallbackHandler': v5.safe.fallbackHandler, 'safe.multiSendCallOnly': v5.safe.multiSendCallOnly,
+    'pool.factory': v5.pool.factory, 'pool.positionManager': v5.pool.positionManager, 'pool.weth': v5.pool.weth,
+  };
+  const seen = new Map<string, string>();
+  for (const [name, a] of Object.entries(infra)) {
+    const address = getAddress(a);
+    const other = seen.get(address);
+    if (other) throw new Error(`v5: ${name} duplicates ${other} (${address})`);
+    seen.set(address, name);
+  }
   const b = v5.staking.bounds;
   const ecAmounts = splitByParts(amounts.earlyContributors, base.earlyContributors.map((r) => r.amount));
   const earlyContributors = base.earlyContributors.map((r, i) => ({ beneficiary: r.beneficiary, amount: ecAmounts[i]! }));
