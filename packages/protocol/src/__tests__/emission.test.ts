@@ -146,6 +146,21 @@ describe('knowledge vault: mined out in the first year after it opens', () => {
   });
 });
 
+describe('malformed tables', () => {
+  it('refuses a truncated, decreasing, negative-start or zero-reserve table instead of unlocking from it', () => {
+    const dip = Array.from({ length: EMISSION_YEARS + 1 }, (_, y) => (y === 0 ? 0n : 1_000n));
+    dip[2] = 0n; // unlocks 1,000 by year 1, then drops back to 0
+    dip[3] = 2_000n; // and later exceeds the 1,000 reserve the table ends at
+    const negStart = Array.from({ length: EMISSION_YEARS + 1 }, (_, y) => BigInt(y));
+    negStart[0] = -5n;
+    for (const bad of [[0n, 100n], dip, negStart, Array.from({ length: EMISSION_YEARS + 1 }, () => 0n)]) {
+      expect(() => unlockedByDay(bad, 400)).toThrow(RangeError);
+      expect(() => dailyBudget(bad, 0, 0n)).toThrow(RangeError);
+    }
+    expect(isFirstYearTable(dip)).toBe(false); // a first-year table is flat after year 1, not merely equal at both ends
+  });
+});
+
 describe('18 decimals', () => {
   it('formats the smallest unit and whole amounts', () => {
     expect(formatDrive(1n)).toBe('0.000000000000000001');
