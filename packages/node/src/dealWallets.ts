@@ -39,6 +39,11 @@ export interface DealWalletRecord {
   pending?: string;
   /** The deal it pays now (bound on acceptance): only that deal's end frees it. */
   deal?: string;
+  /**
+   * A top-up in flight: the legs still owed (the ETH leg, then each token denomination), recorded as each leg
+   * lands, so a round that fails part-way resumes instead of sending the legs that already succeeded again.
+   */
+  funding?: { eth: boolean; tokens: string[] };
   /** Not before this time (ms) does it pay its first deal: a random age after its funding, so a top-up and a deal are
    *  not in neighbouring blocks. Absent on wallets funded by older builds (ready). */
   readyAt?: number;
@@ -169,9 +174,20 @@ export class DealWalletPool {
       const chain = this.o.main.chain;
       // the main wallet also pays the keeper's own sends: one at a time per account (accountQueue.ts)
       const main = this.o.main.account.address;
-      await serialized(main, () => this.send(() => this.o.main.sendTransaction({ to: w.address, value: this.o.ethTopUp ?? ETH_TOPUP_WEI, chain, account: this.o.main.account })));
-      for (const a of amounts) await serialized(main, () => this.send(() => this.o.main.writeContract({ address: this.o.token, abi: ERC20, functionName: 'transfer', args: [w.address, a], chain })));
-      w.funded = String(BigInt(w.funded) + amounts.reduce((n, a) => n + a, 0n));
+      w.funding ??= { eth: false, tokens: amounts.map(String) };
+      if (!w.funding.eth) {
+        await serialized(main, () => this.send(() => this.o.main.sendTransaction({ to: w.address, value: this.o.ethTopUp ?? ETH_TOPUP_WEI, chain, account: this.o.main.account })));
+        w.funding.eth = true;
+        await this.o.save(this.o.state);
+      }
+      while (w.funding.tokens.length > 0) {
+        const a = BigInt(w.funding.tokens[0]!);
+        await serialized(main, () => this.send(() => this.o.main.writeContract({ address: this.o.token, abi: ERC20, functionName: 'transfer', args: [w.address, a], chain })));
+        w.funding.tokens.shift();
+        w.funded = String(BigInt(w.funded) + a);
+        await this.o.save(this.o.state);
+      }
+      delete w.funding;
       w.fundAt = null;
       w.readyAt = this.now() + delayIn(this.o.firstDealDelay ?? FIRST_DEAL_DELAY, this.o.rand ?? Math.random);
       await this.o.save(this.o.state);
