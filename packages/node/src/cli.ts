@@ -1573,6 +1573,15 @@ program.command('connector').argument('[action]', 'on, off, rotate (revoke every
   .option('--public <url>', 'the https address your tunnel gives this node, e.g. https://abc.trycloudflare.com')
   .description('a link that connects ChatGPT or Claude on the web to this node\u2019s memory over MCP (the same tools, more restricted, and the same approvals as `ghostdrive mcp`)')
   .action(async (action: string, o: { public?: string }) => {
+    if (o.public !== undefined) {
+      // The link is this address plus /mcp/<secret>: a bare host, an http address, or one with a path,
+      // query, fragment or credentials prints a link ChatGPT and Claude cannot use (or should not be given).
+      let pub: URL | null = null;
+      try { pub = new URL(o.public.trim()); } catch { /* refused below */ }
+      if (!pub || pub.protocol !== 'https:' || pub.username || pub.password || pub.pathname !== '/' || pub.search || pub.hash) {
+        throw new Error('--public is the https origin of your tunnel, e.g. https://abc.trycloudflare.com (no path)');
+      }
+    }
     const { connectorSecret } = await import('./api.js');
     let repo = await openRepo(repoPath());
     if (action === 'on') await setConfig(repo.path, { connector: true });
