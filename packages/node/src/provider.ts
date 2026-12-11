@@ -169,7 +169,10 @@ export class ProviderService {
 
   start(intervalMs = 4000): void {
     if (this.timer) return;
-    this.timer = setInterval(() => { void this.tick(); }, intervalMs);
+    // An unusable interval (NaN, negative, infinite) would make setInterval fire every millisecond and
+    // hammer the chain with a pass per tick.
+    const interval = Number.isFinite(intervalMs) && intervalMs > 0 ? Math.min(intervalMs, 2_147_483_647) : 4000;
+    this.timer = setInterval(() => { void this.tick(); }, interval);
   }
 
   stop(): void {
