@@ -435,7 +435,9 @@ export class RewardLedger {
 /** The weights a batch was split by, for `verifyBatch` and the reward proof. */
 /** Splits a budget over the pools by basis points (the rounding remainder to the first pool listed); sum must be 10,000. */
 export function poolBudgets(budget: bigint, pools: Readonly<Record<UtilityPool, number>>): [UtilityPool, bigint][] {
-  const entries = (Object.entries(pools) as [UtilityPool, number][]).filter(([, bps]) => bps > 0);
+  const shares = Object.entries(pools) as [UtilityPool, number][];
+  if (shares.some(([, bps]) => !Number.isInteger(bps) || bps < 0)) throw new LedgerError('pool shares must be whole basis points, at least 0');
+  const entries = shares.filter(([, bps]) => bps > 0);
   const total = entries.reduce((s, [, bps]) => s + bps, 0);
   if (total !== 10_000) throw new LedgerError('pool shares must sum to 10,000 bps');
   const out = entries.map(([p, bps]) => [p, (budget * BigInt(bps)) / 10_000n] as [UtilityPool, bigint]);
