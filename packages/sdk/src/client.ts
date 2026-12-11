@@ -215,10 +215,16 @@ export class Ghostdrive {
    */
   async recall(query: string, opts: { k?: number; minScore?: number } = {}): Promise<RecallResult> {
     if (!query.trim()) throw new GhostdriveError('a query is required');
+    // A k or minScore that is not a number (a config string, a boolean) used to be coerced or sent as-is:
+    // k: 'abc' reached the node as null (JSON of NaN), minScore: 'abc' matched every memory in the keyword
+    // fallback (`score < NaN` is false), and minScore: null was sent to the node while the fallback used
+    // the default. Refuse a non-number by name before any call; null means not given, as elsewhere.
+    if (opts.k !== undefined && opts.k !== null && typeof opts.k !== 'number') throw new GhostdriveError('recall k must be a number, e.g. recall(query, { k: 8 })');
+    if (opts.minScore !== undefined && opts.minScore !== null && typeof opts.minScore !== 'number') throw new GhostdriveError('recall minScore must be a number, e.g. recall(query, { minScore: 0.5 })');
     const k = Math.min(50, Math.max(1, opts.k ?? 8));
     try {
       const r = await this.json<{ hits: { score: number; kind: string; ref: string; title: string; text: string; updated?: number; group?: { id: string; name: string } }[] }>(
-        'POST', '/v1/search', { query, k, ...(opts.minScore !== undefined ? { minScore: opts.minScore } : {}) },
+        'POST', '/v1/search', { query, k, ...(opts.minScore !== undefined && opts.minScore !== null ? { minScore: opts.minScore } : {}) },
       );
       return { query, source: 'semantic', hits: r.hits.map((h) => ({ score: h.score, kind: h.kind, ref: h.ref, title: h.title, text: h.text, ...(h.updated !== undefined ? { updated: h.updated } : {}), ...(h.group ? { group: h.group } : {}) })) };
     } catch (err) {
