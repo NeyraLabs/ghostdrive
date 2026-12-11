@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
-import { getAddress, parseEther, type Address } from 'viem';
-import { SUPPLY } from '../scripts/lib/config.ts';
+import { getAddress, parseEther, zeroAddress, type Address } from 'viem';
+import { SUPPLY, type TestnetFile } from '../scripts/lib/config.ts';
 import { loadSuiteConfigV5 } from '../scripts/lib/configV5.ts';
 import { checkSuiteV5, deploySuiteV5, newRecordV5 } from '../scripts/lib/suiteV5.ts';
 
@@ -16,6 +17,19 @@ const addr = (w: any): Address => getAddress(w.account.address);
 const as = (w: any) => ({ account: w.account });
 
 describe('suite v5 on the deploy script', () => {
+  it('the suite config refuses a zero guardian, publisher, evaluator or registry publisher, none of which could ever act', () => {
+    assert.throws(() => loadSuiteConfigV5({ roles: { guardian: zeroAddress } }), /guardian must not be the zero address/);
+    assert.throws(() => loadSuiteConfigV5({ roles: { communityPublisher: zeroAddress } }), /communityPublisher must not be the zero address/);
+    const net = JSON.parse(readFileSync(new URL('../config/testnet.json', import.meta.url), 'utf8')) as TestnetFile;
+    const evaluators = [zeroAddress, ...net.roles.evaluators.slice(1)] as Address[];
+    assert.throws(() => loadSuiteConfigV5({ roles: { evaluators } }), /evaluator must not be the zero address/);
+    const registry = { ...net.registry!, publishers: [zeroAddress, ...net.registry!.publishers.slice(1)] };
+    assert.throws(() => loadSuiteConfigV5({ testnet: { ...net, registry } }), /registry publisher must not be the zero address/);
+    const roles = { ...net.roles, expectedDeployer: zeroAddress };
+    assert.throws(() => loadSuiteConfigV5({ testnet: { ...net, roles } }), /expectedDeployer must not be the zero address/);
+    assert.ok(loadSuiteConfigV5({ testnet: structuredClone(net) }).hash);
+  });
+
   it('every contract lands at a vanity address, the table holds, the float sits with the Safe, the faucet drips 36.9', async () => {
     const cfg = loadSuiteConfigV5({
       chainId,

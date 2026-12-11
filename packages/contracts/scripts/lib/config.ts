@@ -6,7 +6,7 @@
  * anywhere; early-contributor parts split their vault exactly (largest remainder, so no dust either).
  */
 import { readFileSync } from 'node:fs';
-import { getAddress, keccak256, stringToHex, type Address } from 'viem';
+import { getAddress, keccak256, stringToHex, zeroAddress, type Address } from 'viem';
 
 export const WEI = 10n ** 18n;
 export const SUPPLY = 369_000_000n * WEI;
@@ -124,6 +124,14 @@ export function loadSuiteConfig(overrides: {
   const roles = { ...net.roles, ...localEvaluators, ...overrides.roles };
   const evaluators = (roles.evaluators as string[]).map((a) => getAddress(a));
   if (new Set(evaluators).size !== evaluators.length) throw new Error('duplicate evaluator');
+  const guardian = getAddress(roles.guardian as string);
+  const communityPublisher = getAddress(roles.communityPublisher as string);
+  const expectedDeployer = roles.expectedDeployer ? getAddress(roles.expectedDeployer) : undefined;
+  // The zero address can never sign, publish or veto: a guardian named zero can never cancel a proposal,
+  // a publisher named zero can never publish a wave, and a zero evaluator may put the threshold out of reach.
+  for (const [role, address] of [['guardian', guardian], ['communityPublisher', communityPublisher], ['expectedDeployer', expectedDeployer]] as const)
+    if (address === zeroAddress) throw new Error(`${role} must not be the zero address`);
+  if (evaluators.includes(zeroAddress)) throw new Error('evaluator must not be the zero address');
   const threshold = BigInt(roles.threshold);
   if (threshold < 1n || threshold > BigInt(evaluators.length)) throw new Error('bad evaluator threshold');
 
@@ -141,6 +149,8 @@ export function loadSuiteConfig(overrides: {
     fixture: net.registry.fixture,
   } : undefined;
   if (registry && (registry.publisherThreshold < 1n || registry.publisherThreshold > BigInt(registry.publishers.length))) throw new Error('bad publisher threshold');
+  // A zero registry publisher can never publish a checkpoint, so a threshold counting it may never anchor.
+  if (registry?.publishers.includes(zeroAddress)) throw new Error('registry publisher must not be the zero address');
   const cfg: Omit<SuiteConfig, 'hash'> = {
     ...(registry ? { registry } : {}),
     chainId: overrides.chainId ?? net.chainId,
@@ -148,11 +158,11 @@ export function loadSuiteConfig(overrides: {
     timingProfile,
     amounts,
     utilitySplitBps: { storage: BigInt(split.storage), compute: BigInt(split.compute), retrieval: BigInt(split.retrieval) },
-    guardian: getAddress(roles.guardian as string),
-    communityPublisher: getAddress(roles.communityPublisher as string),
+    guardian,
+    communityPublisher,
     evaluators,
     threshold,
-    ...(roles.expectedDeployer ? { expectedDeployer: getAddress(roles.expectedDeployer) } : {}),
+    ...(expectedDeployer ? { expectedDeployer } : {}),
     earlyContributors,
     t,
     proposalThreshold: BigInt(net.governance.proposalThresholdDrive) * WEI,
