@@ -81,7 +81,7 @@ contract ProviderRegistry is ReentrancyGuard {
     error DealsOpen(uint256 open);
 
     constructor(IERC20 token, uint128 minStake, uint64 unbondingSeconds, IStorageEscrowDeals escrow, uint16 slashBps) {
-        if (address(token) == address(0) || minStake == 0 || address(escrow) == address(0)) revert BadParams();
+        if (address(token) == address(0) || minStake == 0 || unbondingSeconds == 0 || address(escrow) == address(0)) revert BadParams();
         if (slashBps == 0 || slashBps > 10_000) revert BadParams();
         TOKEN = token;
         MIN_STAKE = minStake;
