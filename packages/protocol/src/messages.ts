@@ -93,13 +93,17 @@ async function aesFromShared(shared: Uint8Array, info: Uint8Array): Promise<Cryp
  */
 export class Mailbox {
   private constructor(
-    /** X25519 public key (v1). */
-    readonly publicKey: Uint8Array,
+    private readonly publicKeyBytes: Uint8Array,
     private readonly priv: CryptoKey,
-    /** X-Wing public key (v2). */
-    readonly pqPublicKey: Uint8Array,
+    private readonly pqPublicKeyBytes: Uint8Array,
     private readonly pqSecret: Uint8Array,
   ) {}
+
+  /** X25519 public key (v1), a copy: mutating it cannot change the key this mailbox advertises. */
+  get publicKey(): Uint8Array { return this.publicKeyBytes.slice(); }
+
+  /** X-Wing public key (v2), a copy: mutating it cannot change the key this mailbox advertises. */
+  get pqPublicKey(): Uint8Array { return this.pqPublicKeyBytes.slice(); }
 
   static async fromSeed(seed: Uint8Array): Promise<Mailbox> {
     if (seed.length !== 32) throw new IdentityError('seed must be 32 bytes');
@@ -111,10 +115,10 @@ export class Mailbox {
   }
 
   /** base32 of the X-Wing public key, as carried in identity records, message bodies and contact cards. */
-  get boxKey(): string { return base32Encode(this.pqPublicKey); }
+  get boxKey(): string { return base32Encode(this.pqPublicKeyBytes); }
 
   /** base32 of the v1 X25519 key: for peers that cannot read v2 yet. */
-  get legacyBoxKey(): string { return base32Encode(this.publicKey); }
+  get legacyBoxKey(): string { return base32Encode(this.publicKeyBytes); }
 
   /** @internal */
   key(ephemeralPublic: Uint8Array): Promise<CryptoKey> { return messageKey(this.priv, ephemeralPublic); }
