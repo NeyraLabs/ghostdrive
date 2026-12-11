@@ -71,6 +71,19 @@ describe('probe budget', () => {
     expect(b.refuse(1, t + 86_400_000)).toBeNull();
   });
 
+  it('a clock set back does not refill the daily budget', () => {
+    const b = new ProbeBudget(1024 * 1024, 3);
+    const t = Date.UTC(2026, 10, 8, 12);
+    for (let i = 0; i < 3; i++) b.spend(1, t);
+    expect(b.refuse(1, t)).toBe('daily probe count reached');
+    // yesterday again, then today again, then an unusable reading: still spent
+    expect(b.refuse(1, t - 86_400_000)).toBe('daily probe count reached');
+    expect(b.refuse(1, t)).toBe('daily probe count reached');
+    expect(b.refuse(1, Number.NaN)).toBe('daily probe count reached');
+    // the next real day still resets
+    expect(b.refuse(1, t + 86_400_000)).toBeNull();
+  });
+
   it('refuses a probe that would pass the byte cap', () => {
     const b = new ProbeBudget(1024 * 1024, PROBE_DAILY_COUNT);
     expect(b.refuse(4, 0)).toBeNull();
