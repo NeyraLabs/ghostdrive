@@ -152,7 +152,8 @@ export interface McpProvider extends Named {
 const mcpProviders: McpProvider[] = [];
 export function registerMcpProvider(p: McpProvider): void { addOnce(mcpProviders, p); }
 export function mcpOptionsFor(node: GhostNode, request: { readonly remote: boolean }): McpExtra {
-  return Object.assign({}, ...mcpProviders.map((p) => p.options(node, request))) as McpExtra;
+  // Per request: one provider throwing must not fail every MCP call or hide the other providers' options.
+  return Object.assign({}, ...mcpProviders.map((p) => { try { return p.options(node, request); } catch { return {}; } })) as McpExtra;
 }
 
 /** Extra fields on `GET /v1/memory` (a product source reports its own counters). */
@@ -162,7 +163,8 @@ export interface MemoryStatsProvider extends Named {
 const memoryStatsProviders: MemoryStatsProvider[] = [];
 export function registerMemoryStats(p: MemoryStatsProvider): void { addOnce(memoryStatsProviders, p); }
 export function memoryStatsFor(node: GhostNode): Record<string, unknown> {
-  return Object.assign({}, ...memoryStatsProviders.map((p) => p.stats(node))) as Record<string, unknown>;
+  // Per request (GET /v1/memory): one provider throwing must not 500 the route or hide the others' counters.
+  return Object.assign({}, ...memoryStatsProviders.map((p) => { try { return p.stats(node); } catch { return {}; } })) as Record<string, unknown>;
 }
 
 // ── Memory sources ──────────────────────────────────────────────────────────────────────────────────────────────
