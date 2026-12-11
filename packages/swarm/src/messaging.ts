@@ -114,7 +114,7 @@ export class Messenger {
     try {
       const signal = AbortSignal.timeout(15_000);
       const env = JSON.parse(td.decode((await lp.read({ signal })).subarray())) as Envelope;
-      if (env.to?.toLowerCase() !== this.opts.ghostId.toLowerCase()) { this.stats.refused += 1; await reply({ ok: false, error: 'not for this peer' }, signal); await stream.close(); return; }
+      if (typeof env?.to !== 'string' || env.to.toLowerCase() !== this.opts.ghostId.toLowerCase()) { this.stats.refused += 1; await reply({ ok: false, error: 'not for this peer' }, signal); await stream.close(); return; }
       if (!(await verifyEnvelope(env))) { this.stats.refused += 1; await reply({ ok: false, error: 'bad signature' }, signal); await stream.close(); return; }
       const accepted = await this.opts.onMessage(env, from).catch(() => false);
       // A full inbox is not a verdict on the sender: say so, or the sender's outbox drops the message for good.
