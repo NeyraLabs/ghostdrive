@@ -63,37 +63,61 @@ export class Pulse {
   private last: number | null = null;
   private warnedFor: number | null = null;
   private quietTimer: ReturnType<typeof setInterval> | null = null;
+  private loaded = false;
+  private listening = false;
+  private starting: Promise<void> | null = null;
 
   constructor(private readonly o: PulseOptions) {
     this.now = o.now ?? Date.now;
   }
 
+  /** Starting twice, or again after a stop, must not recount the saved members or leak a server and timer. */
   async start(): Promise<void> {
+    if (this.server) return;
+    this.starting ??= this.doStart().finally(() => { this.starting = null; });
+    return this.starting;
+  }
+
+  private async doStart(): Promise<void> {
     await mkdir(this.o.dir, { recursive: true, mode: 0o700 });
+    if (!this.loaded) {
+      this.loaded = true;
+      try {
+        const saved = JSON.parse(await readFile(join(this.o.dir, 'joins.json'), 'utf8')) as Saved;
+        if (saved.v === 1 && saved.tickets && typeof saved.tickets === 'object') for (const [k, [m, d]] of Object.entries(saved.tickets)) if (!this.tickets.has(k)) this.count(k, m, d);
+        if (saved.hours && typeof saved.hours === 'object') this.hours = saved.hours;
+        if (typeof saved.last === 'number') this.last = saved.last;
+      } catch { /* first start */ }
+      try {
+        for (const line of (await readFile(join(this.o.dir, 'joins.log'), 'utf8')).split('\n')) {
+          const [ticket, method, at] = line.split(' ');
+          const ms = Number(at);
+          if (!ticket || !method || !Number.isFinite(ms) || this.tickets.has(ticket)) continue;
+          this.count(ticket, method, day(ms));
+          this.hour(ms);
+        }
+      } catch { /* no member since */ }
+    }
+    if (!this.listening) {
+      this.listening = true;
+      this.o.libp2p.addEventListener('connection:close', (e) => { this.seen.set(e.detail.remotePeer.toString(), this.now()); });
+    }
+    const server = createServer((req, res) => { void this.handle(req, res); });
+    this.server = server;
     try {
-      const saved = JSON.parse(await readFile(join(this.o.dir, 'joins.json'), 'utf8')) as Saved;
-      if (saved.v === 1 && saved.tickets && typeof saved.tickets === 'object') for (const [k, [m, d]] of Object.entries(saved.tickets)) this.count(k, m, d);
-      if (saved.hours && typeof saved.hours === 'object') this.hours = saved.hours;
-      if (typeof saved.last === 'number') this.last = saved.last;
-    } catch { /* first start */ }
-    try {
-      for (const line of (await readFile(join(this.o.dir, 'joins.log'), 'utf8')).split('\n')) {
-        const [ticket, method, at] = line.split(' ');
-        const ms = Number(at);
-        if (!ticket || !method || !Number.isFinite(ms) || this.tickets.has(ticket)) continue;
-        this.count(ticket, method, day(ms));
-        this.hour(ms);
-      }
-    } catch { /* no member since */ }
-    this.o.libp2p.addEventListener('connection:close', (e) => { this.seen.set(e.detail.remotePeer.toString(), this.now()); });
-    this.server = createServer((req, res) => { void this.handle(req, res); });
-    await new Promise<void>((resolve, reject) => {
-      this.server!.once('error', reject);
-      this.server!.listen(this.o.port, '127.0.0.1', () => resolve());
-    });
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(this.o.port, '127.0.0.1', () => resolve());
+      });
+    } catch (err) {
+      if (this.server === server) this.server = null;
+      throw err;
+    }
     this.o.log?.(`pulse: http://127.0.0.1:${this.o.port}/pulse/stats (${this.tickets.size} members known)`);
-    this.quietTimer = setInterval(() => this.checkQuiet(), 15 * 60_000);
-    this.quietTimer.unref?.();
+    if (!this.quietTimer) {
+      this.quietTimer = setInterval(() => this.checkQuiet(), 15 * 60_000);
+      this.quietTimer.unref?.();
+    }
   }
 
   /** Logs once per quiet spell when nobody new has joined for QUIET_WARN_MS (the relay's journal shows when). */
@@ -104,8 +128,10 @@ export class Pulse {
   }
 
   async stop(): Promise<void> {
-    if (this.quietTimer) clearInterval(this.quietTimer);
-    await new Promise<void>((r) => { if (this.server) this.server.close(() => r()); else r(); });
+    if (this.quietTimer) { clearInterval(this.quietTimer); this.quietTimer = null; }
+    const server = this.server;
+    this.server = null;
+    await new Promise<void>((r) => { if (server) server.close(() => r()); else r(); });
     this.flushLog();
     await this.saving;
   }
