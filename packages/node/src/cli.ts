@@ -597,6 +597,9 @@ program.command('prove <cap>').description('answer a StorageEscrow epoch: segmen
   .option('--challenges <n>', 'challenges per epoch set in the deal (StorageEscrow.deals(id).challenges)', '32')
   .option('--drand-round <n>', 'drand round when the escrow uses drand (StorageEscrow.beaconRound(id, epoch))')
   .action(async (cap: string, o: { deal: string; epoch: string; beacon: string; challenges: string; drandRound?: string }) => {
+    // Decimal text only: BigInt() read `0x10` as round 16 and `0b101` as round 5, fetched a negative
+    // round, and an empty --drand-round was falsy, so it was silently ignored and the block beacon used.
+    if (o.drandRound !== undefined && !/^\d+$/.test(o.drandRound)) throw new Error('--drand-round is a whole decimal round number');
     const { answerEpoch, fetchDrandSignature, fromHex, mixBeacon, toHex } = await import('@ghostdrive/protocol');
     const tree = await storageTreeFor(cap);
     const drandSig = o.drandRound ? await fetchDrandSignature(BigInt(o.drandRound)) : new Uint8Array(0);
