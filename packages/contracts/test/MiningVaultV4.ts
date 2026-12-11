@@ -194,6 +194,27 @@ describe('MiningVaultV4: growth gate, bonds, per-account cap, equivocation', () 
     await assert.rejects(v.write.proveEquivocation([a, b, 0n, zeroHash, sa, sb], as(stranger)), /AlreadyPunished/);
   });
 
+  it('rotating an evaluator out of the committee does not erase its equivocation', async () => {
+    const { v, staking, drive } = await miningUnit(1n);
+    await networkHelpers.time.increase(DAY);
+    const t = await now();
+    const a: Proposal = { epoch: 1n, root: leaf(addr(alice), 1n), cumulativeTotal: 1n, proofHash: zeroHash, registryHead: zeroHash, provedPower: 0n, validUntil: t + DAY };
+    const b = { ...a, root: leaf(addr(bob), 1n) };
+    const sa = await signProposal(v, ev3, a, 0n, zeroHash);
+    const sb = await signProposal(v, ev3, b, 0n, zeroHash);
+    // ev3 leaves the committee before anyone proves the fault; the bond is still staked.
+    await v.write.setCommittee([[addr(ev1), addr(ev2), addr(carol)], 2n], as(controller));
+    assert.equal(await v.read.isEvaluator([addr(ev3)]), false);
+    const before = (await drive.read.balanceOf([addr(treasury)])) as bigint;
+    await v.write.proveEquivocation([a, b, 0n, zeroHash, sa, sb], as(stranger));
+    assert.equal(((await drive.read.balanceOf([addr(treasury)])) as bigint) - before, (EVAL * 369n) / 10_000n);
+    assert.equal(await staking.read.isBonded([addr(ev3), true]), false);
+    // an account that was never an evaluator is still not slashable for signing two roots
+    const s1 = await signProposal(v, stranger, a, 0n, zeroHash);
+    const s2 = await signProposal(v, stranger, b, 0n, zeroHash);
+    await assert.rejects(v.write.proveEquivocation([a, b, 0n, zeroHash, s1, s2], as(stranger)), /NotEquivocation/);
+  });
+
   // propose forces the committee to sign
   // the same epoch again after validUntil passes or the anchor moves; that used to count as equivocation.
   it('re-signing the same claim with a later expiry or a new registry head is not equivocation', async () => {
