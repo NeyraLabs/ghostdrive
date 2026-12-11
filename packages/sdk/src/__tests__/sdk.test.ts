@@ -129,6 +129,33 @@ describe('@ghostdrive/sdk', () => {
     await expect(gd.recall('   ')).rejects.toThrow(/query/);
   });
 
+  it('refuses a non-boolean prove or local instead of letting "" or "false" decide whether the node is proved', async () => {
+    const seen: { path: string; auth: string | undefined }[] = [];
+    const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push({ path: new URL(String(input)).pathname, auth: (init?.headers as Record<string, string> | undefined)?.Authorization });
+      return new Response('{"peerId":"p","addresses":[],"peers":0,"keyId":"k","exchange":{},"proof":"nope"}');
+    }) as typeof fetch;
+    for (const bad of ['', 0, 'false', null, {}, 1]) {
+      expect(() => new Ghostdrive({ url: 'http://127.0.0.1:5369', token: TOKEN, prove: bad as unknown as boolean, fetch: fakeFetch })).toThrow(/prove must be true or false/);
+    }
+    for (const bad of ['false', 0, null, {}, 1]) {
+      expect(() => new Ghostdrive({ url: 'http://192.168.1.5:5369', token: TOKEN, local: bad as unknown as boolean, fetch: fakeFetch })).toThrow(/local must be true or false/);
+    }
+    const { proveNode } = await import('../client.js');
+    await expect(proveNode('http://192.168.1.5:5369', TOKEN, fakeFetch, 'false' as unknown as boolean)).rejects.toThrow(/local must be true or false/);
+    expect(seen).toEqual([]);
+    // the real booleans keep their meaning: prove: false dials directly with the token, the default
+    // for a loopback node proves first and sends the token nowhere when the proof does not check out
+    const direct = new Ghostdrive({ url: 'http://127.0.0.1:5369', token: TOKEN, prove: false, fetch: fakeFetch });
+    expect((await direct.status()).peerId).toBe('p');
+    expect(seen).toEqual([{ path: '/v1/status', auth: `Bearer ${TOKEN}` }]);
+    seen.length = 0;
+    const proving = new Ghostdrive({ url: 'http://127.0.0.1:5369', token: TOKEN, fetch: fakeFetch });
+    await expect(proving.status()).rejects.toThrow(/did not prove/);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.auth).toBeUndefined();
+  });
+
   // the SDK sent the token to whatever held the node's port on this computer
   it('sends nothing to a program on the port that cannot prove it holds the token', async () => {
     const { createServer } = await import('node:http');
