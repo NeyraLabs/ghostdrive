@@ -79,7 +79,10 @@ const signingBytes = (kind: SignedKind, body: Json): Uint8Array => te.encode(`${
 export async function signObject<K extends SignedKind, B extends { readonly [k: string]: Json }>(
   id: Signer, kind: K, body: B,
 ): Promise<Signed<K, B>> {
-  return { kind, body, signer: id.ghostId, sig: base64urlEncode(await id.sign(signingBytes(kind, body))) };
+  // Snapshot the body: the signature commits to these bytes, so a caller mutating its object afterwards
+  // must not rewrite the signed object into one that no longer verifies.
+  const snapshot = JSON.parse(canonicalJson(body)) as B;
+  return { kind, body: snapshot, signer: id.ghostId, sig: base64urlEncode(await id.sign(signingBytes(kind, snapshot))) };
 }
 
 /**
