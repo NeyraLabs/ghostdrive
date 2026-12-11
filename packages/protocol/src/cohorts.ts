@@ -30,13 +30,23 @@ export function cohortLabel(raw: unknown): string | null {
   return LABEL.test(s) ? s : null;
 }
 
+type Layout = { readonly k: number; readonly m: number };
+
+/** A layout is whole shards: k data shards (at least one) and m parity shards. Anything else cannot be assessed. */
+function checkLayout(layout: Layout): void {
+  if (!Number.isSafeInteger(layout.k) || layout.k < 1 || !Number.isSafeInteger(layout.m) || layout.m < 0) {
+    throw new RangeError(`cohort layout k=${layout.k} m=${layout.m} is not whole shards`);
+  }
+}
+
 /** The most shards of a file one cohort may hold: m, so losing any one cohort leaves at least k. */
-export function maxPerCohort(layout: { readonly k: number; readonly m: number }): number {
+export function maxPerCohort(layout: Layout): number {
+  checkLayout(layout);
   return Math.max(1, layout.m);
 }
 
 /** The fewest cohorts a k + m file needs to meet the rule. */
-export function cohortsNeeded(layout: { readonly k: number; readonly m: number }): number {
+export function cohortsNeeded(layout: Layout): number {
   return Math.ceil((layout.k + layout.m) / maxPerCohort(layout));
 }
 
@@ -84,7 +94,7 @@ export interface CohortRisk {
 }
 
 /** How a file's placed shards spread over cohorts, and which shards to move to fix it. */
-export function assessCohorts(shards: readonly PlacedShard[], layout: { readonly k: number; readonly m: number }): CohortRisk {
+export function assessCohorts(shards: readonly PlacedShard[], layout: Layout): CohortRisk {
   const cap = maxPerCohort(layout);
   const byCohort = new Map<string, number[]>();
   for (const s of shards) {
@@ -107,7 +117,7 @@ export function assessCohorts(shards: readonly PlacedShard[], layout: { readonly
 }
 
 /** One line for people: what the spread means for this file. */
-export function cohortNote(risk: CohortRisk, layout: { readonly k: number; readonly m: number }): string {
+export function cohortNote(risk: CohortRisk, layout: Layout): string {
   if (risk.cohorts === 0) return 'Not placed yet.';
   if (risk.compliant) return `Spread over ${risk.cohorts} operator${risk.cohorts === 1 ? '' : 's'}: losing any one of them leaves enough to rebuild it.`;
   return `Single-operator risk: ${risk.worst!.count} of ${layout.k + layout.m} shards are run by one operator, so losing that operator would lose the file. `

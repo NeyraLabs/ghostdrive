@@ -19,6 +19,16 @@ describe('operator cohorts', () => {
     expect(cohortsNeeded({ k: 1, m: 2 })).toBe(2);
   });
 
+  it('refuses a layout that is not whole shards instead of calling one operator compliant', () => {
+    // a NaN cap compares false against every count, and a fractional cap slices the excess away:
+    // both used to report a single-operator placement as compliant with nothing to move
+    for (const layout of [{ k: 1, m: Number.NaN }, { k: 1, m: 1.5 }, { k: 1, m: -1 }, { k: 0, m: 2 }, { k: 1.5, m: 2 }]) {
+      expect(() => maxPerCohort(layout)).toThrow(RangeError);
+      expect(() => cohortsNeeded(layout)).toThrow(RangeError);
+      expect(() => assessCohorts([{ index: 0, cohort: 'a' }, { index: 1, cohort: 'a' }], layout)).toThrow(RangeError);
+    }
+  });
+
   it('reads a cohort from the owner’s map, then the declaration, then the hot list, then the wallet', () => {
     const src = { pinned: { [A.toUpperCase().replace('0X', '0x')]: 'Acme' }, hotList: [A, B] };
     expect(cohortOf({ address: A, operator: 'other' }, src)).toBe('acme');
