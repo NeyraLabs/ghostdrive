@@ -171,7 +171,11 @@ export class NetworkBlockstore implements Blockstore {
     private readonly exchange: BlockSource,
     options: NetworkBlockstoreOptions = {},
   ) {
-    this.fanout = options.fanout ?? 32;
+    // A fanout below one sends every miss straight to the DHT, skipping connected peers that hold the
+    // block; NaN never reaches the cap, so every DHT provider is collected and asked in turn. An
+    // unusable fanout falls back to the default.
+    const fanout = options.fanout ?? 32;
+    this.fanout = Number.isFinite(fanout) && fanout >= 1 ? Math.floor(fanout) : 32;
     this.timeoutMs = options.timeoutMs ?? 20_000;
     this.provideBlocks = options.provide ?? true;
     this.streamsPerPeer = options.streamsPerPeer ?? 2;
