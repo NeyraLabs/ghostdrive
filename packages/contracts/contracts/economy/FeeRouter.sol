@@ -37,7 +37,9 @@ contract FeeRouter is ReentrancyGuard {
     error BadTransfer();
 
     constructor(address feeVault_) {
-        if (feeVault_ == address(0)) revert ZeroAddress();
+        // Itself as the fee vault would trap every fee here: `_split` pays the fee to `feeVault`,
+        // and nothing in this contract can move tokens back out ("nothing stays here" would break).
+        if (feeVault_ == address(0) || feeVault_ == address(this)) revert ZeroAddress();
         feeVault = feeVault_;
     }
 
