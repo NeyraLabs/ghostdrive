@@ -8,6 +8,11 @@
 import { getAddress, type Address } from 'viem';
 
 const Q192 = 1n << 192n;
+// Uniswap v3 TickMath bounds: a pool cannot be initialised or minted outside them.
+const MIN_TICK = -887_272;
+const MAX_TICK = 887_272;
+const MIN_SQRT_RATIO = 4_295_128_739n;
+const MAX_SQRT_RATIO = 1461446703485210103287273052203988822378723970342n;
 
 /** A decimal string as an exact fraction. */
 function fraction(s: string): [bigint, bigint] {
@@ -56,10 +61,17 @@ export interface LaunchPosition {
 export function launchPosition(i: LaunchInput): LaunchPosition {
   const token = getAddress(i.token); const weth = getAddress(i.weth);
   const tokenIs0 = BigInt(token) < BigInt(weth);
-  const sqrtPriceX96 = sqrtPriceX96Of(i.priceUsd, i.ethUsd, !tokenIs0, i.quoteDecimals);
-  const tick = tickOfPrice(i.priceUsd, i.ethUsd, !tokenIs0, i.quoteDecimals);
   const sp = i.tickSpacing;
+  // Refuse a position Uniswap cannot initialise or mint here, instead of building a Safe transaction
+  // whose create/mint calls revert on-chain (a negative spacing even puts the range across the price).
+  if (!Number.isInteger(i.fee) || i.fee <= 0 || i.fee >= 1_000_000) throw new Error('the pool fee must be an integer under 1,000,000 (100%)');
+  if (!Number.isInteger(sp) || sp <= 0) throw new Error('the tick spacing must be a positive integer');
+  if (!Number.isInteger(i.tickUpper) || i.tickUpper <= 0 || i.tickUpper > MAX_TICK) throw new Error(`tickUpper must be within 1..${MAX_TICK}`);
   if (i.tickUpper % sp !== 0) throw new Error('tickUpper must be a multiple of the tick spacing');
+  const sqrtPriceX96 = sqrtPriceX96Of(i.priceUsd, i.ethUsd, !tokenIs0, i.quoteDecimals);
+  if (sqrtPriceX96 < MIN_SQRT_RATIO || sqrtPriceX96 > MAX_SQRT_RATIO) throw new Error('the start price is outside the sqrt price range a Uniswap pool can hold');
+  const tick = tickOfPrice(i.priceUsd, i.ethUsd, !tokenIs0, i.quoteDecimals);
+  if (!Number.isInteger(tick) || tick < MIN_TICK || tick > MAX_TICK) throw new Error('the start price tick is outside the range a Uniswap pool can hold');
   const min = (i.amount * 9_999n) / 10_000n; // the pool may take a few wei less than asked; anything more is a wrong price
   if (tokenIs0) {
     const tickLower = Math.floor(tick / sp) * sp + sp; // strictly above the price: tDRIVE only
@@ -67,5 +79,6 @@ export function launchPosition(i: LaunchInput): LaunchPosition {
     return { token0: token, token1: weth, fee: i.fee, sqrtPriceX96, tick, tickLower, tickUpper: i.tickUpper, amount0Desired: i.amount, amount1Desired: 0n, amount0Min: min, amount1Min: 0n };
   }
   const tickUpper = Math.floor(tick / sp) * sp; // at or below the price: tDRIVE (token1) only
+  if (tickUpper < MIN_TICK) throw new Error('the start price tick is outside the range a Uniswap pool can hold');
   return { token0: weth, token1: token, fee: i.fee, sqrtPriceX96, tick, tickLower: -i.tickUpper, tickUpper, amount0Desired: 0n, amount1Desired: i.amount, amount0Min: 0n, amount1Min: min };
 }
