@@ -40,6 +40,14 @@ describe('a provider that keeps failing', () => {
     const all = [p(1, 'https://a.one.io'), p(2, 'https://b.two.io'), p(3, 'https://c.three.io')];
     expect(choosePair(all, [1n, 2n], 1 << 20, 2, h.excluded(t + 1000))).toEqual([2n, 3n]);
   });
+  it('counts failures across a restart, so the third in a row still leaves it out', () => {
+    const h = new ProviderHealth();
+    expect(h.failed(7n, 5_000)).toBe(false);
+    expect(h.failed(7n, 5_000)).toBe(false);
+    const again = ProviderHealth.from(JSON.parse(JSON.stringify(h.toJSON())));
+    expect(again.failed(7n, 6_000)).toBe(true);
+    expect([...again.excluded(7_000)]).toEqual([7n]);
+  });
   it('is remembered across a restart through the state', () => {
     const h = new ProviderHealth();
     for (let i = 0; i < 3; i++) h.failed(7n, 5_000);
