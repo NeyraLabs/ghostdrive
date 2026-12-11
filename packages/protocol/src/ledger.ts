@@ -320,7 +320,8 @@ export class RewardLedger {
     if (this.operators && s.utilityPpm > 0n && !this.evaluated.has(commitment)) {
       throw new LedgerError(`utility for ${commitment.slice(0, 12)} has no E5 evaluation receipt behind it`);
     }
-    this.scores.set(commitment, s);
+    // Snapshot: the caps and the E5 gate above checked this object, so the ledger keeps its own copy.
+    this.scores.set(commitment, { ...s });
   }
 
   private quarantined(commitment: string): boolean {
