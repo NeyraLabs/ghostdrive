@@ -45,6 +45,32 @@ describe('storage service receipts', () => {
 // prove with one), so a self-deal of 4 PiB at price 0 took nearly the whole storage pool. Until a replication proof
 // exists, what counts is bounded: an eligible deal (owner is not provider, paid, staked), its size capped, and a
 // provider's deals capped per ledger.
+describe('one proven epoch cannot be paid twice, and can be disputed', () => {
+  it('rejects a non-canonical deal id alias of the same epoch', async () => {
+    const op = await Identity.fromSeed(new Uint8Array(32).fill(1));
+    const l = new RewardLedger({ operators: [op.ghostId], escrows: [`84532:${ESCROW}`] });
+    expect(await l.ingestStorage([await signStorageReceipt(op, body({ deal_id: '7' }))])).toBe(1);
+    // "007" is the same deal on chain; it must not mint a second commitment for the epoch.
+    await expect(signStorageReceipt(op, body({ deal_id: '007' }))).rejects.toThrow(/canonical/);
+    await expect(signStorageReceipt(op, body({ deal_id: '07' }))).rejects.toThrow(/canonical/);
+    expect(l.eligible()).toHaveLength(1);
+    // deal id zero itself stays valid.
+    expect(await l.ingestStorage([await signStorageReceipt(op, body({ deal_id: '0' }))])).toBe(1);
+  });
+
+  it('a storage commitment can be disputed and is quarantined from eligibility', async () => {
+    const op = await Identity.fromSeed(new Uint8Array(32).fill(1));
+    const l = new RewardLedger({ operators: [op.ghostId], escrows: [`84532:${ESCROW}`] });
+    await l.ingestStorage([await signStorageReceipt(op, body())]);
+    const c = await storageCommitment(body());
+    expect(l.eligible()).toEqual([c]);
+    const d = l.dispute(c, 'proof does not match the chain', 1_000);
+    expect(d.resolved).toBe('open');
+    expect(l.eligible()).toEqual([]);
+    expect(() => l.dispute('f'.repeat(64), 'nope', 1_000)).toThrow(/unknown contribution/);
+  });
+});
+
 describe('storage weight cannot be inflated by declaring size', () => {
   const deal = (over: Record<string, unknown> = {}) => ({ owner: P3, provider: P1, pricePerEpoch: 1000n, stake: 10n, segmentCount: 1024n, ...over });
   it('a self-deal, a free deal or an unstaked deal does not count', () => {

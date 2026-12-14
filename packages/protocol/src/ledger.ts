@@ -396,7 +396,9 @@ export class RewardLedger {
   }
 
   dispute(commitment: string, reason: string, now: number): Dispute {
-    if (!this.used.has(commitment)) throw new LedgerError('unknown contribution');
+    // Storage commitments live in `services`, knowledge commitments in `used`; both must be
+    // disputable or a challenged storage epoch can never be quarantined before finalize.
+    if (!this.used.has(commitment) && !this.services.has(commitment)) throw new LedgerError('unknown contribution');
     const d: Dispute = { commitment, reason, at: now, resolved: 'open' };
     this.disputes.push(d);
     return d;
