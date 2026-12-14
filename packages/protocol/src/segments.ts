@@ -192,7 +192,7 @@ export async function readSegmentBlock(e: SegmentEntry, bytes: Uint8Array, range
 export function compactionPlan(segments: readonly { id: string; payloadBytes: number; liveBytes: number }[], threshold = 0.5): string[] {
   if (!(threshold > 0 && threshold <= 1)) throw new SegmentError('threshold is a share between 0 and 1');
   return segments
-    .filter((s) => s.payloadBytes > 0 && 1 - s.liveBytes / s.payloadBytes >= threshold)
+    .filter((s) => s.payloadBytes > 0 && (s.payloadBytes - s.liveBytes) / s.payloadBytes >= threshold)
     .sort((a, b) => (a.liveBytes / a.payloadBytes) - (b.liveBytes / b.payloadBytes))
     .map((s) => s.id);
 }
