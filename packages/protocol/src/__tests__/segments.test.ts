@@ -94,4 +94,11 @@ describe('segments', () => {
     ])).toEqual(['b', 'c']);
     expect(() => compactionPlan([], 0)).toThrow(SegmentError);
   });
+
+  it('includes a segment with exactly 10% dead bytes at a 10% compaction threshold', () => {
+    expect(compactionPlan([
+      { id: 'at', payloadBytes: 100, liveBytes: 90 },
+      { id: 'below', payloadBytes: 100, liveBytes: 91 },
+    ], 0.1)).toEqual(['at']);
+  });
 });
