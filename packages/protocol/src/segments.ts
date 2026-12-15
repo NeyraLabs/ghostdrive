@@ -72,6 +72,31 @@ export function sectionBytes(cid: string, length: number): number {
 }
 
 /**
+ * Filler block sizes whose CAR sections add up to exactly `need` bytes. One filler usually does it, but at the
+ * varint boundaries (need 129 or 16,386) no single section length lands on the target, so the padding is split
+ * across two filler blocks instead of falling short of the providers' minimum.
+ */
+function fillerSizes(need: number): number[] {
+  const exact = (section: number): number | null => {
+    for (let v = 1; v <= 3; v++) {
+      const fill = section - 36 - v;
+      if (fill >= 1 && encodeVarint(36 + fill).length === v) return fill;
+    }
+    return null;
+  };
+  const one = exact(need);
+  if (one !== null) return [one];
+  for (let delta = 0; delta < 10; delta++) {
+    for (const first of [Math.floor(need / 2) + delta, Math.floor(need / 2) - delta]) {
+      const a = exact(first);
+      const b = exact(need - first);
+      if (a !== null && b !== null) return [a, b];
+    }
+  }
+  throw new SegmentError(`cannot pad a segment by ${need} bytes`);
+}
+
+/**
  * Collects blocks for one segment. `add` returns false when the block would push the segment past `maxBytes`: the
  * caller builds this segment and starts the next one with that block. A block already added is accepted again
  * without growing the segment (dedup across people is impossible by design, within one person's blocks it is common).
@@ -131,15 +156,11 @@ export class SegmentBuilder {
     if (offset < SEGMENT_MIN_BYTES) {
       // one filler block of zeros brings the segment to the providers' minimum, its own framing counted: a raw
       // CIDv1 is always 36 bytes, the length varint 1 to 3
-      const need = SEGMENT_MIN_BYTES - offset;
-      let fill = 1;
-      for (let v = 1; v <= 3; v++) {
-        const f = need - 36 - v;
-        if (f >= 1 && encodeVarint(36 + f).length === v) { fill = f; break; }
+      for (const fill of fillerSizes(SEGMENT_MIN_BYTES - offset)) {
+        const filler = new Uint8Array(fill);
+        const cidBytes = parseCID(await cidOf(filler)).bytes;
+        parts.push(encodeVarint(cidBytes.length + filler.length), cidBytes, filler);
       }
-      const filler = new Uint8Array(fill);
-      const cidBytes = parseCID(await cidOf(filler)).bytes;
-      parts.push(encodeVarint(cidBytes.length + filler.length), cidBytes, filler);
     }
     return { bytes: concat(parts), entries, payloadBytes: this.payload };
   }
