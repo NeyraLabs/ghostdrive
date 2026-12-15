@@ -63,6 +63,18 @@ describe('segments', () => {
     expect(seg.entries).toHaveLength(1);
   });
 
+  it.each([
+    [262144, 262144, 262144, 261800],
+    [262144, 262144, 262144, 245543],
+  ])('pads exactly to the 1 MiB minimum at a filler varint boundary', async (sizes) => {
+    const blocks = await Promise.all(sizes.map((size, i) => block(i + 1, size)));
+    const b = new SegmentBuilder(SEGMENT_MIN_BYTES);
+    for (const x of blocks) expect(b.add(x.cid, x.bytes)).toBe(true);
+    const seg = await b.build();
+    expect(seg.bytes.length).toBe(SEGMENT_MIN_BYTES);
+    expect(parseSegment(seg.bytes).slice(0, blocks.length).map((e) => e.cid)).toEqual(blocks.map((x) => x.cid));
+  });
+
   it('stops before the size limit and keeps a block already added once', async () => {
     const b = new SegmentBuilder(SEGMENT_MIN_BYTES);
     const x = await block(10, 256 * 1024);
