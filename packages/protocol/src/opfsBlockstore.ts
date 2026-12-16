@@ -156,10 +156,14 @@ export async function migrateBlocks(
   const corrupt: string[] = [];
   for await (const cid of from.keys()) {
     done += 1;
-    if (await to.has(cid)) { present += 1; continue; }
+    const existing = await to.get(cid);
+    if (existing && (await cidOf(existing)) === cid) { present += 1; continue; }
     const bytes = await from.get(cid);
     if (!bytes) continue;
     if ((await cidOf(bytes)) !== cid) { corrupt.push(cid); continue; }
+    // A corrupt destination entry is not present: remove it so
+    // put() does not early-return on has(cid).
+    if (existing) await to.delete(cid);
     await to.put(cid, bytes);
     copied += 1;
     if (done % 64 === 0) onProgress?.(done);

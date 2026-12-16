@@ -64,4 +64,26 @@ describe('migrateBlocks', () => {
     expect(await store.get(a.cid)).toEqual(a.b); // served from the fallback, copied up on read
     expect(await (await opfs).has(a.cid)).toBe(true);
   });
+
+  it('repairs a corrupt destination block instead of counting it as present', async () => {
+    const from = new MemoryBlockstore();
+    const a = await block(8);
+    await from.put(a.cid, a.b);
+    const to = await OpfsBlockstore.open(new MemDir());
+    await to.put(a.cid, new Uint8Array(300).fill(9)); // stored bytes do not match the CID
+    const report = await migrateBlocks(from, to);
+    expect(report).toEqual({ copied: 1, present: 0, corrupt: [] });
+    expect(await to.get(a.cid)).toEqual(a.b);
+  });
+
+  it('reports corrupt and leaves the destination untouched when both copies are corrupt', async () => {
+    const from = new MemoryBlockstore();
+    const a = await block(10);
+    await from.put(a.cid, new Uint8Array(300).fill(11)); // source bytes do not match the CID
+    const to = await OpfsBlockstore.open(new MemDir());
+    await to.put(a.cid, new Uint8Array(300).fill(12)); // destination bytes do not match either
+    const report = await migrateBlocks(from, to);
+    expect(report).toEqual({ copied: 0, present: 0, corrupt: [a.cid] });
+    expect(await to.get(a.cid)).toEqual(new Uint8Array(300).fill(12));
+  });
 });
