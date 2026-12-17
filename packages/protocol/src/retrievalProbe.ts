@@ -152,14 +152,21 @@ export interface ProbeOutcome {
 }
 
 /**
- * Whether a shard should move to another provider: the last REPAIR_FAILS probes all failed, the failures span at
- * least REPAIR_SPAN_MS (one bad hour is not enough), and nothing succeeded since.
+ * Whether a shard should move to another provider: at least REPAIR_FAILS probes have failed since the last one
+ * that passed, and that streak spans at least REPAIR_SPAN_MS (one bad hour is not enough).
+ *
+ * The span is the whole streak's, not the last REPAIR_FAILS probes'. Probes come five minutes plus an exponential
+ * apart, so a shard probed often fails in windows of three that each cover well under REPAIR_SPAN_MS: measuring
+ * only those three left a shard with a provider that never handed a block over, however long it kept failing, and
+ * one more failure could turn a streak that qualified into one that did not.
  */
 export function shouldRepair(history: readonly ProbeOutcome[]): boolean {
-  if (history.length < REPAIR_FAILS) return false;
-  const last = [...history].sort((a, b) => a.at - b.at).slice(-REPAIR_FAILS);
-  if (!last.every((o) => !o.ok)) return false;
-  return last[last.length - 1]!.at - last[0]!.at >= REPAIR_SPAN_MS;
+  const ordered = [...history].sort((a, b) => a.at - b.at);
+  let first = ordered.length;
+  while (first > 0 && !ordered[first - 1]!.ok) first -= 1;
+  const streak = ordered.slice(first);
+  if (streak.length < REPAIR_FAILS) return false;
+  return streak[streak.length - 1]!.at - streak[0]!.at >= REPAIR_SPAN_MS;
 }
 
 // ── reports ──────────────────────────────────────────────────────────────────────────────────────────────────────

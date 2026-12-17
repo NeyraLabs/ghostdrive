@@ -94,6 +94,29 @@ describe('repair trigger', () => {
     expect(shouldRepair(h([[0, false], [3_600_000, true], [REPAIR_SPAN_MS, false]]))).toBe(false);
     expect(shouldRepair(h([[0, false], [REPAIR_SPAN_MS, false]]))).toBe(false);
   });
+  it('moves a shard probed often, where no three failures in a row span two hours', () => {
+    const every = (gapMs: number, n: number) => h(Array.from({ length: n }, (_, i) => [i * gapMs, false] as [number, boolean]));
+    expect(shouldRepair(every(50 * 60_000, 12))).toBe(true);
+    expect(shouldRepair(every(50 * 60_000, 3))).toBe(false);
+    expect(shouldRepair(every(50 * 60_000, 4))).toBe(true);
+    expect(shouldRepair(every(59 * 60_000, 12))).toBe(true);
+    expect(shouldRepair(every(30 * 60_000, 12))).toBe(true);
+  });
+  it('does not unqualify a streak when another probe fails', () => {
+    const three: [number, boolean][] = [[0, false], [3_600_000, false], [REPAIR_SPAN_MS, false]];
+    expect(shouldRepair(h(three))).toBe(true);
+    expect(shouldRepair(h([...three, [REPAIR_SPAN_MS + 360_000, false]]))).toBe(true);
+  });
+  it('counts only the failures since the last pass', () => {
+    const long: [number, boolean][] = Array.from({ length: 12 }, (_, i) => [i * 50 * 60_000, false]);
+    expect(shouldRepair(h([...long, [10 * 3_600_000, true], [11 * 3_600_000, false]]))).toBe(false);
+    expect(shouldRepair(h([...long, [10 * 3_600_000, true], [10 * 3_600_000 + 600_000, false],
+      [10 * 3_600_000 + 1_200_000, false], [10 * 3_600_000 + 1_800_000, false]]))).toBe(false);
+    expect(shouldRepair(h([...long, [10 * 3_600_000, true], [11 * 3_600_000, false],
+      [12 * 3_600_000, false], [13 * 3_600_000, false]]))).toBe(true);
+    expect(shouldRepair(h([[13 * 3_600_000, false], [11 * 3_600_000, false], [12 * 3_600_000, false]]))).toBe(true);
+    expect(shouldRepair([])).toBe(false);
+  });
 });
 
 describe('reports', () => {
