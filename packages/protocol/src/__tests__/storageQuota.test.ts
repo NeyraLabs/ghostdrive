@@ -119,6 +119,13 @@ describe('buying space', () => {
     now += 31 * DAY;
     expect(l.usage(A)).toMatchObject({ quotaBytes: 3000, purchasedBytes: 2000, usedBytes: 6800, blocks: 3 });
     expect(l.admit(A, [ref(5, 10)], 'cold')).toMatchObject({ ok: false });
+    // a put that adds no bytes is not refused for the quota the ended term left the owner past:
+    // re-putting a kept block, and moving a kept hot block to cold, make nothing worse
+    expect(l.admit(A, [ref(2, 4500)], 'cold')).toMatchObject({ ok: true, addedBytes: 0 });
+    expect(l.admit(A, [ref(1, 800)], 'cold')).toMatchObject({ ok: true, addedBytes: 0 });
+    expect(l.usage(A)).toMatchObject({ usedBytes: 6800, hotBytes: 1500, coldOnlyBytes: 5300 });
+    // but moving it back to hot past the hot space left is still refused
+    expect(l.admit(A, [ref(2, 4500)], 'hot')).toMatchObject({ ok: false, reason: 'quota' });
     const again = StorageLedger.replay(l.events(), { freeBytes: 1000, now: () => now });
     expect(again.usage(A)).toEqual(l.usage(A));
   });
