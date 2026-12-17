@@ -258,11 +258,15 @@ export class StorageLedger {
     return { usedBytes: o?.used ?? 0, hotBytes: (o?.used ?? 0) - (o?.coldUsed ?? 0), coldOnlyBytes: o?.coldUsed ?? 0, quotaBytes: free + purchased, freeBytes: free, purchasedBytes: purchased, blocks: o?.blocks.size ?? 0 };
   }
 
-  /** Hot blocks may use the free space and bought hot space; cold blocks anything left. */
-  private fits(id: string, hot: number, total: number): boolean {
+  /**
+   * Hot blocks may use the free space and bought hot space; cold blocks anything left. A put that adds no
+   * bytes (a re-put, or moving kept blocks to cold) is never refused for a quota the owner is already past
+   * because a grant ended: it makes nothing worse, so each side may stay at what it already was.
+   */
+  private fits(id: string, hot: number, total: number, hotBefore: number, totalBefore: number): boolean {
     const b = this.bought(id);
     const free = this.freeOf(id);
-    return hot <= free + b.hot && total <= free + b.hot + b.cold;
+    return hot <= Math.max(hotBefore, free + b.hot) && total <= Math.max(totalBefore, free + b.hot + b.cold);
   }
 
   holders(cid: string): number { return this.refs.get(cid) ?? 0; }
@@ -297,7 +301,7 @@ export class StorageLedger {
     const { usedBytes, quotaBytes, hotBytes } = this.usage(id);
     const movedBytes = moved.reduce((n, b) => n + o.blocks.get(b.cid)!, 0);
     const hotAfter = tier === 'hot' ? hotBytes + addedBytes + movedBytes : hotBytes - movedBytes;
-    if (!this.fits(id, hotAfter, usedBytes + addedBytes)) return { ok: false, reason: 'quota', usedBytes, quotaBytes, needBytes: addedBytes };
+    if (!this.fits(id, hotAfter, usedBytes + addedBytes, hotBytes, usedBytes)) return { ok: false, reason: 'quota', usedBytes, quotaBytes, needBytes: addedBytes };
     const changed = [...added, ...moved.map((b) => ({ cid: b.cid, size: o.blocks.get(b.cid)! }))];
     if (changed.length) this.apply({ t: 'put', owner: id, tier, blocks: changed.map((b) => ({ cid: b.cid, size: b.size })) });
     return { ok: true, added, addedBytes };
