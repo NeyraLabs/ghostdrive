@@ -54,6 +54,16 @@ describe('CIDv1 raw', () => {
     expect(isCID('bafy')).toBe(false);
     expect(isCID(EMPTY_RAW_CID)).toBe(true);
   });
+  it('rejects a CID with trailing bytes after the digest', () => {
+    // the same block must have one identifier: extra bytes after the multihash
+    // would otherwise mint unlimited aliases that still verify
+    const bytes = base32Decode(EMPTY_RAW_CID.slice(1));
+    for (const extra of [[0x00], [0xff], [0x01, 0x02, 0x03]]) {
+      const alias = 'b' + base32Encode(new Uint8Array([...bytes, ...extra]));
+      expect(isCID(alias)).toBe(false);
+      expect(() => parseCID(alias)).toThrow('trailing bytes');
+    }
+  });
   it('hex helpers round-trip', () => {
     const b = crypto.getRandomValues(new Uint8Array(33));
     expect([...fromHex(toHex(b))]).toEqual([...b]);
