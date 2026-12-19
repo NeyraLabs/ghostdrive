@@ -194,7 +194,9 @@ export function parseCID(cid: string): ParsedCID {
   }
   const digest = bytes.slice(o, o + hashLen.value);
   if (digest.length !== hashLen.value) throw new CIDError('truncated multihash');
-  return { version: 1, codec: codec.value, hashCode: hashCode.value, digest, bytes: bytes.slice(0, o + hashLen.value) };
+  // one spelling per block: bytes after the digest would mint aliases that still verify
+  if (bytes.length !== o + hashLen.value) throw new CIDError('trailing bytes after multihash');
+  return { version: 1, codec: codec.value, hashCode: hashCode.value, digest, bytes };
 }
 
 export function isCID(value: unknown): value is string {
