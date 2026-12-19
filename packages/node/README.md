@@ -10,7 +10,12 @@ node dist/cli.js daemon               # P2P on tcp/4369, API on 127.0.0.1:5369
 node dist/cli.js add ./movie.mp4      # prints a read capability: drive369:v3:<cid>:<key>
 node dist/cli.js get <capability>     # fetches locally or from the swarm, verifies, decrypts
 node dist/cli.js connect /ip4/1.2.3.4/tcp/4369/p2p/12D3Koo…
-node dist/cli.js status | peers | ls | verify <cap> | import <cap> | audit
+node dist/cli.js status
+node dist/cli.js peers
+node dist/cli.js ls
+node dist/cli.js verify <capability>
+node dist/cli.js import <capability>
+node dist/cli.js audit
 ```
 
 - Peers on the same LAN find each other with mDNS; others via `connect` or `bootstrap` in `config.json`.
