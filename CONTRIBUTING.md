@@ -12,7 +12,7 @@ anyone but the user read the user's data, and every claim we make must be reprod
 
 ## Set up
 
-Node.js 22.12 or newer.
+Node.js 22.12 or newer on an even-numbered release (22, 24, 26).
 
 ```sh
 cd packages && npm install       # protocol, swarm, node, sdk
