@@ -90,6 +90,32 @@ export function choosePair(providers: readonly ProviderView[], preferred: readon
   return out.map((p) => p.id);
 }
 
+/** Whether a remembered pair still fits a segment of `size`: every provider
+ * is still active, still takes a piece that large, and the pair still spans
+ * `copies` distinct operators outside the health exclusions. A null list
+ * means the active providers could not be read: keep the pair rather than
+ * fail the write on the lookup. */
+export function pairFits(
+  providers: readonly ProviderView[] | null,
+  pair: readonly bigint[],
+  size: number,
+  copies = 2,
+  excluded: ReadonlySet<bigint> = new Set(),
+): boolean {
+  if (!providers) return true;
+  if (pair.length !== copies || new Set(pair).size !== pair.length) return false;
+  const byId = new Map(providers.map((p) => [p.id, p]));
+  const operators = new Set<string>();
+  for (const id of pair) {
+    const provider = byId.get(id);
+    if (!provider || excluded.has(id) || provider.maxPieceSize < BigInt(size)) return false;
+    const operator = operatorOf(provider.serviceURL);
+    if (operators.has(operator)) return false;
+    operators.add(operator);
+  }
+  return true;
+}
+
 export async function filecoinCold(o: FilecoinColdOptions): Promise<ColdStore> {
   const [{ Synapse }, chains, { privateKeyToAccount }] = await Promise.all([
     import('@filoz/synapse-sdk'), import('@filoz/synapse-core/chains'), import('viem/accounts'),
@@ -110,6 +136,15 @@ export async function filecoinCold(o: FilecoinColdOptions): Promise<ColdStore> {
   async function contextsFor(size: number) {
     // a provider left out since the pair was chosen: choose again
     if (pair && pair.some((id) => health.excluded(Date.now()).has(id))) pair = null;
+    if (pair) {
+      // The pair was chosen for an earlier segment: this one may be larger
+      // than a provider takes, or a provider may have left the active list
+      // since. Revalidate before reusing it; pairFits keeps it when the
+      // active list cannot be read.
+      const active = await synapse.providers.getAllActiveProviders().catch(() => null);
+      const views = active?.map((p) => ({ id: p.id, name: p.name, serviceURL: p.pdp.serviceURL, maxPieceSize: p.pdp.maxPieceSizeInBytes })) ?? null;
+      if (!pairFits(views, pair, size, copies, health.excluded(Date.now()))) pair = null;
+    }
     if (!pair) {
       const preferred = (await synapse.storage.createContexts({ copies })).map((c) => c.provider.id);
       const all = await synapse.providers.getAllActiveProviders();

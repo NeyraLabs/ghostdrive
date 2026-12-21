@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cidOf } from '@ghostdrive/protocol';
-import { ProviderHealth, choosePair, filecoinCold, operatorOf } from '../filecoinCold.js';
+import { ProviderHealth, choosePair, filecoinCold, operatorOf, pairFits } from '../filecoinCold.js';
 import { StorageBroker } from '../storageBroker.js';
 
 const dirs: string[] = [];
@@ -22,6 +22,37 @@ describe('choosing Filecoin providers', () => {
     const all = [p(1, 'https://a.one.io', 1n << 20n), p(2, 'https://b.two.io'), p(3, 'https://c.three.io')];
     expect(choosePair(all, [1n], 16 << 20)).toEqual([2n, 3n]);
     expect(() => choosePair([p(2, 'https://b.two.io'), p(5, 'https://x.two.io')], [], 1 << 20)).toThrow(/distinct operators/);
+  });
+});
+
+describe('revalidating the remembered pair', () => {
+  const size = 16 << 20;
+  const active = [p(1, 'https://a.one.io'), p(2, 'https://b.two.io'), p(3, 'https://c.three.io')];
+
+  it('keeps a pair whose providers are still active and take a piece that large', () => {
+    expect(pairFits(active, [1n, 2n], size)).toBe(true);
+  });
+
+  it('drops a pair a provider has left the active list', () => {
+    expect(pairFits(active.slice(1), [1n, 2n], size)).toBe(false);
+  });
+
+  it('drops a pair too small for the next segment', () => {
+    const small = [p(1, 'https://a.one.io', 1n << 20n), p(2, 'https://b.two.io')];
+    expect(pairFits(small, [1n, 2n], size)).toBe(false);
+    expect(pairFits(small, [1n, 2n], 1 << 20)).toBe(true);
+  });
+
+  it('drops a pair collapsed onto one operator, excluded, or short a copy', () => {
+    const oneOperator = [p(1, 'https://a.one.io'), p(2, 'https://x.one.io')];
+    expect(pairFits(oneOperator, [1n, 2n], size)).toBe(false);
+    expect(pairFits(active, [1n, 2n], size, 2, new Set([2n]))).toBe(false);
+    expect(pairFits(active, [1n], size)).toBe(false);
+    expect(pairFits(active, [1n, 1n], size)).toBe(false);
+  });
+
+  it('keeps the pair when the active list cannot be read', () => {
+    expect(pairFits(null, [1n, 2n], size)).toBe(true);
   });
 });
 
