@@ -90,8 +90,8 @@ contract ProviderRegistry is ReentrancyGuard {
         SLASH_BPS = slashBps;
     }
 
-    function _checkListing(string calldata endpoint, uint32 capacityGiB) private pure {
-        uint256 n = bytes(endpoint).length;
+    function _endsWithPeerId(bytes memory e) internal pure returns (bool) { uint256 i = e.length; while (i > 0 && e[i - 1] != bytes1("/")) i--; return i >= 5 && i < e.length && e[i - 5] == bytes1("/") && e[i - 4] == bytes1("p") && e[i - 3] == bytes1("2") && e[i - 2] == bytes1("p"); } function _checkListing(string calldata endpoint, uint32 capacityGiB) private pure {
+        uint256 n = bytes(endpoint).length; if (!_endsWithPeerId(bytes(endpoint))) revert BadParams();
         if (n == 0 || n > MAX_ENDPOINT_BYTES || capacityGiB == 0) revert BadParams();
     }
 
