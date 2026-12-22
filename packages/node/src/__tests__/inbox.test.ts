@@ -41,6 +41,14 @@ describe('Inbox limits', () => {
     expect(await again.put(env('c'))).toBe('full'); // the whole inbox (5)
   });
 
+  it('holds the per-sender share under concurrent puts', async () => {
+    const box = new Inbox(await tmp(), { maxPerSender: 2, maxItems: 100 });
+    const results = await Promise.all(Array.from({ length: 10 }, () => box.put(env('stranger'))));
+    expect(results.filter((r) => r === true)).toHaveLength(2);
+    expect(results.filter((r) => r === 'full')).toHaveLength(8);
+    expect(await box.list()).toHaveLength(2);
+  });
+
   it('keeps a byte budget, and storing the same envelope twice is not counted twice', async () => {
     const box = new Inbox(await tmp(), { maxBytes: 4_000 });
     const e = env('one', 1_500);
