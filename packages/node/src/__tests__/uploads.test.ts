@@ -106,6 +106,19 @@ describe('resumable uploads', () => {
   });
 });
 
+describe('upload session limits under concurrency', () => {
+  it('concurrent creates cannot pass the open-session limit together', async () => {
+    const sessions = new UploadSessions(join(dir, 'concurrent'));
+    const results = await Promise.allSettled(Array.from({ length: 40 }, () => sessions.create({ size: 1 })));
+    const fulfilled = results.filter((r) => r.status === 'fulfilled');
+    const rejected = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+    expect(fulfilled).toHaveLength(32);
+    expect(rejected).toHaveLength(8);
+    expect(rejected.every((r) => (r.reason as { status?: number }).status === 429)).toBe(true);
+    expect((await readdir(join(dir, 'concurrent'))).filter((f) => f.endsWith('.part'))).toHaveLength(32);
+  });
+});
+
 describe('upload disk quota', () => {
   it('open sessions together cannot promise more than the quota or the free disk', async () => {
     const sessions = new UploadSessions(join(dir, 'quota'));

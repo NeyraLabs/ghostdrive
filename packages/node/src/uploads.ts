@@ -72,7 +72,13 @@ export class UploadSessions {
     try { return await run; } finally { if (this.locks.get(id) === run) this.locks.delete(id); }
   }
 
-  async create(input: Record<string, unknown>): Promise<UploadMeta & { offset: number }> {
+  create(input: Record<string, unknown>): Promise<UploadMeta & { offset: number }> {
+    // Serialised as a whole: the open-session and disk-quota checks below are check-then-act over the
+    // directory, so concurrent creates must not all pass them before any of them writes its files.
+    return this.serial('create', () => this.createLocked(input));
+  }
+
+  private async createLocked(input: Record<string, unknown>): Promise<UploadMeta & { offset: number }> {
     const size = Number(input.size);
     if (!Number.isSafeInteger(size) || size < 0 || size > MAX_SESSION_BYTES) throw new UploadError(400, `"size" must be 0..${MAX_SESSION_BYTES}`);
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
