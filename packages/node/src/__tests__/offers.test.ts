@@ -95,5 +95,45 @@ describe('DealIntake: token and size bounds', () => {
   it('with drand on, epochs are seconds: 10 s is too short to fetch a round, 300 s is fine', async () => {
     expect((await make(base(ESCROW, 4n, 10n, 8), 2n).consider(offer)).reason).toMatch(/epoch length 10 seconds/);
     expect((await make(base(ESCROW, 4n, 300n, 8), 2n).consider(offer)).reason).not.toMatch(/epoch length/);
+    });
   });
-});
+
+  describe('DealIntake: pending accept', () => {
+    it('answers temporarily while a sent accept settles off-queue, and never accepts twice', async () => {
+      const provider = '0x00000000000000000000000000000000000000aa';
+      const root = '11'.repeat(32);
+      let active = false;
+      let accepts = 0;
+      let acceptedCalls = 0;
+      const added: unknown[] = [];
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      const deal = () => [ESCROW, provider, ESCROW, '0x' + root, 1n, 4n, 10n, 0n, 10n ** 24n, 0n, 0n, 0n, 0, active ? 1 : 0, 8] as const;
+      const intake = new DealIntake({
+        node: {} as never,
+        service: { dealIds: [], local: { has: async () => false, delete: async () => undefined }, prepare: async () => ({ root, segmentCount: 1, bytes: 100 }), addDeal: (d: unknown) => { added.push(d); } } as never,
+        publicClient: {
+          readContract: async ({ functionName }: { functionName: string }) => (functionName === 'BLOCK_SECONDS' ? 0n : deal()),
+          getTransactionCount: async () => 0,
+          waitForTransactionReceipt: async () => { throw new Error('receipt unreadable'); },
+          getTransactionReceipt: async () => { await gate; return { status: 'success' }; },
+          getTransaction: async () => ({ nonce: 0 }),
+        } as never,
+        walletClient: { account: { address: provider }, writeContract: async () => { accepts += 1; return '0x' + 'ab'.repeat(32); } } as never,
+        escrow: ESCROW, acceptedTokens: [ESCROW], acceptRecheckMs: 5, temporaryRetryMs: 1234,
+        onAccepted: async () => { acceptedCalls += 1; },
+      });
+      const offer = JSON.stringify({ v: 1, escrow: ESCROW, dealId: '7', cap: 'drive3:x' });
+      const first = await Promise.race([intake.consider(offer), new Promise<null>((resolve) => setTimeout(() => resolve(null), 500))]);
+      expect(first).toMatchObject({ accepted: false, code: 'accept', retryAfterMs: 1234 });
+      const repeat = await intake.consider(offer);
+      expect(repeat).toMatchObject({ accepted: false, code: 'accept' });
+      expect(accepts).toBe(1);
+      active = true;
+      release();
+      for (let i = 0; i < 100 && added.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(added).toHaveLength(1);
+      expect(acceptedCalls).toBe(1);
+      expect(accepts).toBe(1);
+    });
+  });

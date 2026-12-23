@@ -249,6 +249,7 @@ export interface DealIntakeOptions {
 
 export class DealIntake {
   private queue: Promise<unknown> = Promise.resolve();
+  private readonly pendingAccepts = new Map<string, Promise<void>>();
   readonly stats = { offers: 0, accepted: 0, rejected: 0 };
 
   constructor(private readonly opts: DealIntakeOptions) {}
@@ -438,7 +439,10 @@ export class DealIntake {
     }
     if (offer.escrow.toLowerCase() !== escrow.toLowerCase()) return { accepted: false, reason: 'this node does not serve that escrow' };
     const dealId = BigInt(offer.dealId);
-    if (service.dealIds.includes(dealId)) return { accepted: false, reason: 'deal already served here' };
+      // An accept for this deal was already sent and is being followed off-queue:
+      // answer temporarily instead of preparing or accepting a second time.
+      if (this.pendingAccepts.has(offer.dealId)) return { accepted: false, reason: 'acceptDeal already sent; awaiting settlement', retryAfterMs: this.retryMs(), code: 'accept' };
+      if (service.dealIds.includes(dealId)) return { accepted: false, reason: 'deal already served here' };
 
     const d = await publicClient.readContract({ address: escrow, abi: ESCROW_ABI, functionName: 'deals', args: [dealId] });
     const [, provider, token, root, segmentCount, epochs, epochBlocks, , pricePerEpoch, stake, , , , status, challenges] = d;
@@ -492,14 +496,22 @@ export class DealIntake {
       // and the blocks are kept meanwhile. Only an accept that was dropped or reverted, with the deal not Active, is
       // refused; an Active deal is served.
       if (tx) {
-        const outcome = await this.acceptOutcome(dealId, tx, sentNonce);
-        if (outcome === 'active') {
-          service.addDeal(deal);
-          await this.opts.onAccepted?.(deal, offer);
-          return { accepted: true, tx };
+          // The accept is already sent and its nonce used: following it to
+          // settlement (up to the accept patience) needs no queue slot, so
+          // release the queue and answer temporarily. Blocks stay stored
+          // while pending; a repeat offer for this deal is answered above
+          // without a second accept.
+          const follow = (async () => {
+            try {
+              const outcome = await this.acceptOutcome(dealId, tx, sentNonce);
+              if (outcome === 'active') { service.addDeal(deal); await this.opts.onAccepted?.(deal, offer); }
+              else await refuse('acceptDeal ' + outcome, this.retryMs(), 'accept');
+            } catch { /* settlement follow-up must not surface as an unhandled rejection */ }
+            finally { this.pendingAccepts.delete(offer.dealId); }
+          })();
+          this.pendingAccepts.set(offer.dealId, follow);
+          return { accepted: false, reason: 'acceptDeal sent; awaiting settlement', retryAfterMs: this.retryMs(), code: 'accept', tx };
         }
-        return refuse(`acceptDeal ${outcome}`, this.retryMs(), 'accept');
-      }
       return refuse(`acceptDeal failed: ${(err instanceof Error ? err.message : String(err)).split('\n')[0]}`, this.retryMs(), 'accept');
     }
     service.addDeal(deal);
