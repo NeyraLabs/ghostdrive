@@ -884,7 +884,7 @@ export class ShardKeeper {
   /** Tells a change in the set's operator spread, and with `rebalance` moves one excess shard to an operator under the cap. */
   private async spread(set: ShardSet): Promise<void> {
     const risk = this.tell(set);
-    if (!this.opts.rebalance || this.opts.delegate || set.paused || risk.compliant || set.deals.some((d) => d.dealId === null)) return;
+    if (!this.opts.rebalance || this.opts.delegate || set.paused || risk.compliant || risk.excess.length === 0 || set.deals.some((d) => d.dealId === null)) return;
     if (Date.now() - (this.movedAt.get(set) ?? -Infinity) < (this.opts.rebalanceEveryMs ?? 3_600_000)) return;
     this.movedAt.set(set, Date.now());
     const shard = set.deals.find((d) => d.index === risk.excess[0]);
@@ -898,7 +898,7 @@ export class ShardKeeper {
     const risk = cohortRiskOf(set, this.opts.cohorts);
     const note = cohortNote(risk, set.layout);
     if (this.riskTold.get(set) !== note) {
-      if (this.riskTold.has(set) || !risk.compliant) this.emit({ kind: 'cohort-risk', detail: note });
+      if (this.riskTold.has(set) || !risk.compliant || risk.singleOperatorRisk) this.emit({ kind: 'cohort-risk', detail: note });
       this.riskTold.set(set, note);
     }
     return risk;

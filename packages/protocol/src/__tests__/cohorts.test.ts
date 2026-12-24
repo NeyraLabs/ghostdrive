@@ -46,6 +46,18 @@ describe('operator cohorts', () => {
     expect(cohortNote(assessCohorts([], { k: 1, m: 2 }), { k: 1, m: 2 })).toBe('Not placed yet.');
   });
 
+  it('never calls a no-parity (m = 0) placement single-operator-loss tolerant', () => {
+    const risk = assessCohorts([{ index: 0, cohort: 'a' }, { index: 1, cohort: 'b' }], { k: 2, m: 0 });
+    expect(risk.singleOperatorRisk).toBe(true);
+    expect(risk.compliant).toBe(false);
+    expect(risk.excess).toEqual([]); // nothing to move: no spread of a no-parity file survives a loss
+    expect(cohortNote(risk, { k: 2, m: 0 })).toMatch(/losing any shard loses the file/);
+    expect(cohortNote(risk, { k: 2, m: 0 })).not.toMatch(/leaves enough to rebuild/);
+    // one operator holding both is the same risk, and an unplaced no-parity file is not yet at risk
+    expect(assessCohorts([{ index: 0, cohort: 'a' }, { index: 1, cohort: 'a' }], { k: 2, m: 0 }).singleOperatorRisk).toBe(true);
+    expect(assessCohorts([{ index: 0, cohort: null }], { k: 1, m: 0 }).singleOperatorRisk).toBe(false);
+  });
+
   it('property: after moving the excess to new cohorts no cohort is over the cap, and no fewer moves would do', () => {
     const next = rng(369);
     for (let run = 0; run < 500; run++) {
@@ -61,7 +73,8 @@ describe('operator cohorts', () => {
       expect(new Set(risk.excess).size).toBe(risk.excess.length);
       const moved = shards.map((s) => (risk.excess.includes(s.index) ? { ...s, cohort: `new${s.index}` } : s));
       const after = assessCohorts(moved, layout);
-      expect(after.compliant).toBe(true);
+      // moving the excess meets the cap; a placed no-parity file still cannot survive losing a cohort
+      expect(after.compliant).toBe(m > 0 || after.cohorts === 0);
       for (const c of Object.values(after.counts)) expect(c).toBeLessThanOrEqual(after.cap);
       // losing any one cohort leaves at least k placed shards whenever every shard is placed
       if (m > 0 && moved.every((s) => s.cohort !== null)) {
