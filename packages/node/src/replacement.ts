@@ -272,6 +272,8 @@ export interface KeeperMemory {
   readonly pendingCancels?: readonly PendingCancel[];
   /** Deals a provider accepted after all while their shard already had a live deal: kept (settled) to their end. */
   readonly extraDeals?: readonly PendingCancel[];
+  /** createDeal transactions whose receipt timed out: watched until they land or revert. */
+  readonly pendingOrphans?: readonly PendingOrphan[];
 }
 
 /** A refused deal still Open on chain because its cancel failed (an RPC error, a timeout). */
@@ -285,6 +287,25 @@ export interface PendingCancel {
   readonly vault?: boolean;
   /** The whitened copy offered with it (unique replicas): adopted with the deal. */
   readonly replicaNonce?: string;
+}
+
+/**
+ * A createDeal that was sent but whose receipt timed out (or whose log did not parse): the deal may
+ * still mine later as an Open deal nobody offered, escrowing pricePerEpoch × epochs with no record.
+ * Watched on every pass until the receipt reverts, a matching DealCreated log proves the deal (then
+ * it joins pendingCancels: Open is cancelled, Active adopted/kept), or seven days pass with no log.
+ */
+export interface PendingOrphan {
+  readonly root: string;
+  /** The createDeal transaction hash, when the send returned one before the receipt timed out. */
+  readonly hash?: string;
+  readonly setId: string;
+  readonly index: number;
+  readonly provider: string;
+  readonly wallet?: number;
+  readonly replicaNonce?: string;
+  /** When the createDeal was sent (ms since the epoch): the seven-day watch starts here. */
+  readonly since: number;
 }
 
 /** The most deal wallets one provider may tie to one file in WALLET_CAP_MS by any refusal after createDeal. */
@@ -344,6 +365,7 @@ export class ShardKeeper {
     }
     for (const c of m.pendingCancels ?? []) if (c && typeof c.dealId === 'string' && /^\d+$/.test(c.dealId)) this.pendingCancels.push(c);
     for (const c of m.extraDeals ?? []) if (c && typeof c.dealId === 'string' && /^\d+$/.test(c.dealId)) this.extraDeals.push(c);
+    for (const o of m.pendingOrphans ?? []) if (o && typeof o.root === 'string' && /^0x[0-9a-fA-F]{64}$/.test(o.root) && Number.isFinite(o.since)) this.pendingOrphans.push(o);
   }
 
   /** The memory as it is saved: only refusals still waiting. */
@@ -356,7 +378,7 @@ export class ShardKeeper {
     for (const [k, ts] of this.walletsTied) { const live = ts.filter((t) => now - t < WALLET_CAP_MS); if (live.length) walletsTied[k] = live; }
     return {
       refusedUntil, walletsSpent, ...(Object.keys(walletsTied).length ? { walletsTied } : {}), ...(this.pendingCancels.length ? { pendingCancels: [...this.pendingCancels] } : {}),
-      ...(this.extraDeals.length ? { extraDeals: [...this.extraDeals] } : {}),
+      ...(this.extraDeals.length ? { extraDeals: [...this.extraDeals] } : {}), ...(this.pendingOrphans.length ? { pendingOrphans: [...this.pendingOrphans] } : {}),
     };
   }
 
@@ -420,6 +442,7 @@ export class ShardKeeper {
   private readonly declared = new Map<string, string>();
   private readonly pendingCancels: PendingCancel[] = [];
   private readonly extraDeals: PendingCancel[] = [];
+  private readonly pendingOrphans: PendingOrphan[] = [];
   /** Set → the last cohort note reported, so a risk is told once per change, not every pass. */
   private readonly riskTold = new Map<ShardSet, string>();
   /** Set → when one of its shards was last moved for the cohort rule. */
@@ -486,23 +509,88 @@ export class ShardKeeper {
    * Finds an Open deal this wallet created for `root` (a createDeal whose receipt was lost) and cancels it, so the
    * escrow returns the money; true when nothing is left open, false when the chain could not tell.
    */
-  private async cancelOrphan(wallet: WalletClient<Transport, Chain | undefined, Account>, root: `0x${string}`, index: number): Promise<boolean> {
+  private async findOrphanDeal(wallet: WalletClient<Transport, Chain | undefined, Account>, root: string): Promise<bigint | null> {
     const { publicClient, escrow } = this.opts;
+    const head = await publicClient.getBlockNumber();
+    const logs = await publicClient.getLogs({
+      address: escrow, event: ESCROW_ABI.find((x) => x.type === 'event' && x.name === 'DealCreated') as never,
+      args: { owner: wallet.account.address } as never, fromBlock: head > 5_000n ? head - 5_000n : 0n, toBlock: head,
+    });
+    for (const l of logs as unknown as { args: { id: bigint; root: string } }[]) {
+      if (l.args.root.toLowerCase() === root.toLowerCase()) return l.args.id;
+    }
+    return null;
+  }
+
+  /**
+   * Cancels an Open deal this wallet created for `root` (a createDeal whose receipt was lost). True
+   * only when a matching DealCreated log proves what happened and nothing is left Open; no matching
+   * log is NOT settled — the transaction may still be pending and mine later, so the caller records
+   * a PendingOrphan and watches it instead of freeing the wallet and dropping the replica.
+   */
+  private async cancelOrphan(wallet: WalletClient<Transport, Chain | undefined, Account>, root: string, index: number): Promise<boolean> {
+    const { escrow } = this.opts;
     try {
-      const head = await publicClient.getBlockNumber();
-      const logs = await publicClient.getLogs({
-        address: escrow, event: ESCROW_ABI.find((x) => x.type === 'event' && x.name === 'DealCreated') as never,
-        args: { owner: wallet.account.address } as never, fromBlock: head > 5_000n ? head - 5_000n : 0n, toBlock: head,
-      });
-      for (const l of logs as unknown as { args: { id: bigint; root: `0x${string}` } }[]) {
-        if (l.args.root.toLowerCase() !== root.toLowerCase()) continue;
-        const d = await publicClient.readContract({ address: escrow, abi: ESCROW_ABI, functionName: 'deals', args: [l.args.id] });
-        if (d[13] === STATUS.Open) await this.send(wallet, () => wallet.writeContract({ address: escrow, abi: ESCROW_ABI, functionName: 'cancelDeal', args: [l.args.id], chain: wallet.chain }));
-      }
+      const dealId = await this.findOrphanDeal(wallet, root);
+      if (dealId === null) return false;
+      const d = await this.readDeal(dealId);
+      if (d[13] === STATUS.Open) await this.send(wallet, () => wallet.writeContract({ address: escrow, abi: ESCROW_ABI, functionName: 'cancelDeal', args: [dealId], chain: wallet.chain }), true);
       return true;
     } catch (err) {
-      this.emit({ kind: 'error', index, detail: `a createDeal of this shard may be open on chain; its deal wallet stays busy until it is settled (${err instanceof Error ? err.message.split('\n')[0] : String(err)})` });
+      this.emit({ kind: 'error', index, detail: 'a createDeal of this shard may be open on chain; its deal could not be looked up or cancelled: ' + (err instanceof Error ? err.message.split('\n')[0] : String(err)) });
       return false;
+    }
+  }
+
+  /**
+   * Watched createDeals whose receipt timed out. A reverted receipt settles one (wallet freed); a
+   * proven DealCreated log hands the deal to pendingCancels (Open is cancelled there, Active is
+   * adopted or kept as an extra deal); still pending with no log stays watched, its wallet busy and
+   * its shard unplaced, for seven days — after that the record is dropped with a loud error (a
+   * transaction mining later than that would strand its escrow; no watch is infinite).
+   */
+  private async settlePendingOrphans(): Promise<void> {
+    if (!this.pendingOrphans.length) return;
+    const { publicClient } = this.opts;
+    for (const o of [...this.pendingOrphans]) {
+      const drop = async (release: boolean): Promise<void> => {
+        const i = this.pendingOrphans.indexOf(o);
+        if (i >= 0) this.pendingOrphans.splice(i, 1);
+        this.saveMemory();
+        if (release && o.wallet !== undefined) await this.opts.dealWallets?.release(o.wallet);
+      };
+      try {
+        let dealId: bigint | null = null;
+        if (o.hash) {
+          try {
+            const r = await publicClient.getTransactionReceipt({ hash: o.hash as never });
+            if (r.status !== 'success') { await drop(true); continue; }
+            const log = parseEventLogs({ abi: ESCROW_ABI, logs: r.logs, eventName: 'DealCreated' })[0];
+            if (log) dealId = log.args.id;
+          } catch { /* still pending, or the RPC cannot tell yet: the log scan below may prove it */ }
+        }
+        if (dealId === null) {
+          const w = o.wallet !== undefined && this.opts.dealWallets ? this.opts.dealWallets.client(o.wallet) : this.opts.walletClient;
+          dealId = await this.findOrphanDeal(w, o.root).catch(() => null);
+        }
+        if (dealId !== null) {
+          if (!this.pendingCancels.some((c) => c.dealId === String(dealId))) {
+            this.pendingCancels.push({
+              dealId: String(dealId), setId: o.setId, index: o.index, provider: o.provider,
+              ...(o.wallet !== undefined ? { wallet: o.wallet } : {}), ...(o.replicaNonce ? { replicaNonce: o.replicaNonce } : {}),
+            });
+          }
+          this.emit({ kind: 'error', index: o.index, dealId, detail: 'a watched createDeal landed after its receipt timed out; cancelling or adopting it as a refused deal' });
+          await drop(false); // pendingCancels owns the wallet from here
+          continue;
+        }
+        if (Date.now() - o.since > 7 * 24 * 3_600_000) {
+          this.emit({ kind: 'error', index: o.index, detail: 'a watched createDeal showed no receipt and no DealCreated log for seven days; dropping the watch — if it mines later its escrow is stranded in an Open deal' });
+          await drop(true);
+        }
+      } catch (err) {
+        this.emit({ kind: 'error', index: o.index, detail: 'pending orphan: ' + (err instanceof Error ? err.message.split('\n')[0] : String(err)) });
+      }
     }
   }
 
@@ -521,6 +609,7 @@ export class ShardKeeper {
       // node's own Open deal, withdrawing a refund) only gives money back, so it still goes after a move
       if (!cleanup) this.mustSpend();
       const hash = await fn();
+      onHash?.(hash);
       const r = await this.opts.publicClient.waitForTransactionReceipt({ hash });
       if (r.status !== 'success') throw new Error(`transaction ${hash} reverted`);
       return hash;
@@ -642,7 +731,7 @@ export class ShardKeeper {
    */
   async stopReport(rpcUrl: string, repairVault?: Address): Promise<string[]> {
     const { escrow, publicClient, walletClient } = this.opts;
-    try { await this.settlePendingCancels(); } catch { /* listed below */ }
+    try { await this.settlePendingOrphans(); await this.settlePendingCancels(); } catch { /* listed below */ }
     try { await this.withdrawOwed(); } catch { /* listed below */ }
     const lines: string[] = [];
     for (const c of this.pendingCancels) {
@@ -655,6 +744,9 @@ export class ShardKeeper {
       }
       const from = c.wallet !== undefined ? `deal wallet ${c.wallet} (m/369'/1'/${c.wallet}' of the owner key)` : 'the owner key';
       lines.push(`deal ${c.dealId} is still Open on escrow ${escrow}: cancel it from ${from}, e.g. cast send ${escrow} "cancelDeal(uint256)" ${c.dealId} --rpc-url ${rpcUrl} --private-key <that key>`);
+    }
+    for (const o of this.pendingOrphans) {
+      lines.push('a createDeal for shard ' + o.index + ' of set ' + (o.setId || '(no id)') + ' was sent ' + (o.hash ? '(tx ' + o.hash + ') ' : '') + 'and its receipt timed out: it may still mine as an Open deal on escrow ' + escrow + ' escrowing the price — watch for its DealCreated log (root ' + o.root + ') and cancel that deal from ' + (o.wallet !== undefined ? 'deal wallet ' + o.wallet : 'the main wallet') + ' if it lands');
     }
     const tokens = [...new Set(this.opts.sets.map((x) => x.terms.token.toLowerCase()))] as Address[];
     for (const token of tokens) {
@@ -743,7 +835,7 @@ export class ShardKeeper {
     if (this.running) return;
     this.running = true;
     try {
-      try { await this.settlePendingCancels(); } catch (err) {
+      try { await this.settlePendingOrphans(); await this.settlePendingCancels(); } catch (err) {
         this.emit({ kind: 'error', detail: `pending cancels: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}` });
       }
       try { await this.keepExtraDeals(); } catch (err) {
@@ -776,6 +868,9 @@ export class ShardKeeper {
     if (this.opts.delegate || this.opts.payer) return;
     const { publicClient, walletClient, escrow } = this.opts;
     // every token a set pays in (a set's deals are opened in its terms' token)
+    for (const o of this.pendingOrphans) {
+      lines.push('a createDeal for shard ' + o.index + ' of set ' + (o.setId || '(no id)') + ' was sent ' + (o.hash ? '(tx ' + o.hash + ') ' : '') + 'and its receipt timed out: it may still mine as an Open deal on escrow ' + escrow + ' escrowing the price — watch for its DealCreated log (root ' + o.root + ') and cancel that deal from ' + (o.wallet !== undefined ? 'deal wallet ' + o.wallet : 'the main wallet') + ' if it lands');
+    }
     const tokens = [...new Set(this.opts.sets.map((x) => x.terms.token.toLowerCase()))] as Address[];
     for (const token of tokens) {
       const owed = await publicClient.readContract({ address: escrow, abi: ESCROW_ABI, functionName: 'owed', args: [token, walletClient.account.address] });
@@ -929,7 +1024,7 @@ export class ShardKeeper {
     if (!this.due(set, shard, first)) return;
     // a refused deal of this shard may still be Open (its cancel failed): it may yet be accepted, so nothing else is
     // offered until it is cancelled or adopted
-    if (this.pendingCancels.some((c) => c.setId === (set.id ?? '') && c.index === shard.index)) {
+    if (this.pendingCancels.some((c) => c.setId === (set.id ?? '') && c.index === shard.index) || this.pendingOrphans.some((o) => o.setId === (set.id ?? '') && o.index === shard.index)) {
       this.emit({ kind: 'waiting', index: shard.index, detail: 'a refused deal of this shard is still open on chain; it is cancelled first' });
       return;
     }
@@ -1038,6 +1133,9 @@ export class ShardKeeper {
     const tried = new Set<string>();
     // root of a createDeal sent whose outcome is not known yet (null: none in flight)
     let createdRoot: `0x${string}` | null = null;
+    let createdHash: string | null = null;
+    let createdProvider = '';
+    let createdReplicaNonce: string | undefined;
     // The wallet that opens and pays: a fresh deal wallet for an unlinkable set, never the main wallet.
     let walletClient = this.opts.walletClient;
     let dealWallet: number | undefined;
@@ -1137,16 +1235,16 @@ export class ShardKeeper {
           await this.send(walletClient, () => walletClient.writeContract({ address: token, abi: ERC20_ABI, functionName: 'approve', args: [escrow, pricePerEpoch * epochs], chain: walletClient.chain }));
           // from here the wallet is tied to this file on chain (even if the deal is refused and cancelled)
           if (dealWallet !== undefined) await this.opts.dealWallets?.commit?.(dealWallet);
-          createdRoot = `0x${commitment.root}`;
+          createdRoot = `0x${commitment.root}`; createdProvider = candidate.address; createdReplicaNonce = replica?.nonce; createdHash = null;
           const created = await this.send(walletClient, () => walletClient.writeContract({
             address: escrow, abi: ESCROW_ABI, functionName: 'createDeal', chain: walletClient.chain,
             args: [candidate.address, token, `0x${commitment.root}`, BigInt(commitment.segmentCount), epochs, epochBlocks, pricePerEpoch, stake, challenges],
-          }));
+          }), false, (hash) => { createdHash = hash; });
           const receipt = await publicClient.getTransactionReceipt({ hash: created });
           const log = parseEventLogs({ abi: ESCROW_ABI, logs: receipt.logs, eventName: 'DealCreated' })[0];
           if (!log) throw new Error('DealCreated not found in the receipt');
           newId = log.args.id;
-          createdRoot = null;
+          createdRoot = null; createdHash = null;
         }
         this.emit({ kind: 'offered', index: shard.index, dealId: newId, detail: candidate.address });
         const offeredAt = Date.now();
@@ -1249,14 +1347,32 @@ export class ShardKeeper {
         }
       }
     } catch (err) {
-      await dropReplica();
-      // A failed transaction frees the deal wallet it took (a set it opened a deal for stays on its list; one it never
-      // reached the chain for does not). But when createDeal was sent and its outcome is unknown (receipt timeout, a
-      // log that did not parse) the deal may be open on chain: it is looked up and cancelled first, and the wallet
-      // stays busy if that cannot be settled now.
-      if (dealWallet !== undefined) {
-        const settled = createdRoot === null || await this.cancelOrphan(walletClient, createdRoot, shard.index);
-        if (settled) await this.opts.dealWallets?.release(dealWallet);
+      // A failed transaction frees the deal wallet it took and drops the whitened copy. But when
+      // createDeal was sent and its outcome is unknown (receipt timeout, a log that did not parse)
+      // the deal may still mine later as an Open deal nobody offered, escrowing the price: it is
+      // settled only by proof — a matching DealCreated log cancelled/read, or a reverted receipt.
+      // No proof yet (the main wallet's path included): record a PendingOrphan and watch it on
+      // every pass; the wallet stays busy, the replica stays, and the shard stays unplaced.
+      let settled = createdRoot === null;
+      if (createdRoot !== null) {
+        settled = await this.cancelOrphan(walletClient, createdRoot, shard.index);
+        if (!settled && createdHash) {
+          const r = await publicClient.getTransactionReceipt({ hash: createdHash as never }).catch(() => null);
+          if (r && r.status !== 'success') settled = true;
+        }
+        if (!settled) {
+          this.pendingOrphans.push({
+            root: createdRoot, ...(createdHash ? { hash: createdHash } : {}), setId: set.id ?? '', index: shard.index,
+            provider: createdProvider, ...(dealWallet !== undefined ? { wallet: dealWallet } : {}),
+            ...(createdReplicaNonce ? { replicaNonce: createdReplicaNonce } : {}), since: Date.now(),
+          });
+          this.saveMemory();
+          this.emit({ kind: 'error', index: shard.index, detail: 'createDeal receipt timed out and no DealCreated log proves it yet; watching it instead of freeing the wallet — it will be cancelled or adopted when it lands' });
+        }
+      }
+      if (settled) {
+        await dropReplica();
+        if (dealWallet !== undefined) await this.opts.dealWallets?.release(dealWallet);
       }
       throw err;
     }
