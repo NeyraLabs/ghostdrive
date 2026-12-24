@@ -1281,6 +1281,9 @@ async function maybeStartKeeper(repo: Repo, node: GhostNode): Promise<import('./
   // wallets a crash left taken before any createDeal are free; marks an older build wrote are migrated once
   void pool.recover().then(() => pool.forgetUnpaid()).catch(() => 0).then(() => (usesPool() ? pool.tick() : undefined)).catch(() => undefined);
   const { adoptFromChain, deliverTicket, refreshTicket, sendRepairTicket } = await import('./repair.js');
+    // One adopt closure per ticket body, so its shared log scan is reused across the set's
+    // failed shards instead of a fresh closure (and a fresh scan) on every call.
+    const adoptScans = new WeakMap<object, ReturnType<typeof adoptFromChain>>();
   keeper = new ShardKeeper({
     publicClient: publicClient as never, walletClient: walletClient!, escrow: cfg.escrow, registry: cfg.registry,
     // repair deals a delegate opened through the RepairVault are owned by the vault, not by a deal wallet: adopting one
@@ -1295,7 +1298,10 @@ async function maybeStartKeeper(repo: Repo, node: GhostNode): Promise<import('./
     // A shard a delegate already replaced through the RepairVault while this node was away is adopted, not paid twice.
     adopt: async (set, shard) => {
       const r = (set as import('./owner.js').StoredSet).repair;
-      return r?.ticket && !r.exited ? adoptFromChain(publicClient as never, r.ticket.body)(set, shard) : null;
+      if (!r?.ticket || r.exited) return null;
+      let scan = adoptScans.get(r.ticket.body);
+      if (!scan) { scan = adoptFromChain(publicClient as never, r.ticket.body); adoptScans.set(r.ticket.body, scan); }
+      return scan(set, shard);
     },
     ...(cfg.allowSameSubnet ? { allowSameSubnet: true } : {}),
     cohorts: cohortSources(cfg), rebalance: cfg.rebalanceCohorts !== false,

@@ -397,37 +397,54 @@ async function blocksFor(publicClient: PublicClient, ms: number): Promise<bigint
  * owner's own wallet for the same root, still Open or Active, seen in the last `lookbackMs`.
  */
 export function adoptFromChain(publicClient: PublicClient, t: RepairTicketBody, opts: { lookbackMs?: number; chunk?: bigint; listings?: () => Promise<ProviderListing[]> } = {}) {
+  // The vault+escrow log scan is identical for every shard of this set, so one scan is shared
+  // across the set's failed shards instead of repeated per shard per keeper tick (on a public
+  // RPC the chunk-halving cascade repeated too, and a rate limit here can make the keeper open
+  // a duplicate replacement). Single-flight while scanning, reused for 15s after it completes,
+  // failures not cached. The per-shard filter, candidate order, deal status check and listings
+  // below stay fresh on every call; the scan itself can be up to 15s stale.
+  let cached: { at: number; scan: Promise<{ repairs: unknown[]; own: unknown[] }> } | null = null;
+  const scanLogs = (): Promise<{ repairs: unknown[]; own: unknown[] }> => {
+    if (cached && Date.now() - cached.at < 15_000) return cached.scan;
+    const scan = (async () => {
+        const span = await blocksFor(publicClient, opts.lookbackMs ?? Math.max(3 * t.graceMs, 86_400_000));
+      const latest = await publicClient.getBlockNumber();
+      const from = latest > span ? latest - span : 0n;
+      const repairsAll: unknown[] = [];
+      const ownAll: unknown[] = [];
+      let step = opts.chunk && opts.chunk > 0n ? opts.chunk : 10_000n;
+      for (let a = from; a <= latest;) {
+        const to = a + step - 1n > latest ? latest : a + step - 1n;
+        let repairs, own;
+        try {
+          repairs = await publicClient.getLogs({ address: t.vault as Address, event: VAULT_ABI[6], args: { id: hex(t.budgetId) }, fromBlock: a, toBlock: to });
+          own = t.uniqueReplicas ? [] : await publicClient.getLogs({ address: t.escrow as Address, event: ESCROW_ABI[1], args: { owner: t.owner as Address }, fromBlock: a, toBlock: to });
+        } catch (err) {
+          if (step <= 100n) throw err;
+          step /= 2n;
+          continue;
+        }
+        repairsAll.push(...repairs);
+        ownAll.push(...own);
+        a = to + 1n;
+      }
+      return { repairs: repairsAll, own: ownAll };
+    })();
+    cached = { at: Number.POSITIVE_INFINITY, scan };
+    scan.then(() => { if (cached?.scan === scan) cached.at = Date.now(); }, () => { if (cached?.scan === scan) cached = null; });
+    return scan;
+  };
   return async (_set: ShardSet, shard: ShardDeal): Promise<{ dealId: bigint; provider: ProviderListing; replicaNonce?: string } | null> => {
     const s = t.shards.find((x) => x.index === shard.index);
     if (!s) return null;
-    const span = await blocksFor(publicClient, opts.lookbackMs ?? Math.max(3 * t.graceMs, 86_400_000));
-    const latest = await publicClient.getBlockNumber();
-    const from = latest > span ? latest - span : 0n;
+    const { repairs, own } = await scanLogs();
     const found: { dealId: bigint; provider: Address; replicaNonce?: string }[] = [];
-    // Public RPCs cap the getLogs range ("Request exceeds defined limit"): halve the chunk on a refusal, as
-    // readReputation does; once it is under 100 blocks the refusal is not about the range and is thrown.
-    let step = opts.chunk && opts.chunk > 0n ? opts.chunk : 10_000n;
-    for (let a = from; a <= latest;) {
-      const to = a + step - 1n > latest ? latest : a + step - 1n;
-      let repairs, own;
-      try {
-        repairs = await publicClient.getLogs({ address: t.vault as Address, event: VAULT_ABI[6], args: { id: hex(t.budgetId) }, fromBlock: a, toBlock: to });
-        // The owner's own replacements (plain shards: same root). With unique replicas every deal has a new root; the
-        // owner's keeper then reissues the ticket instead (refreshTicket).
-        own = t.uniqueReplicas ? [] : await publicClient.getLogs({ address: t.escrow as Address, event: ESCROW_ABI[1], args: { owner: t.owner as Address }, fromBlock: a, toBlock: to });
-      } catch (err) {
-        if (step <= 100n) throw err;
-        step /= 2n;
-        continue;
-      }
-      for (const l of repairs) {
-        if (l.args.index !== shard.index || l.args.dealId === undefined || !l.args.provider) continue;
-        const n = l.args.replicaNonce ? strip(l.args.replicaNonce) : '';
-        found.push({ dealId: l.args.dealId, provider: l.args.provider, ...(n && /[^0]/.test(n) ? { replicaNonce: n } : {}) });
-      }
-      for (const l of own) if (l.args.root && strip(l.args.root) === strip(s.root) && l.args.id !== undefined && l.args.provider) found.push({ dealId: l.args.id, provider: l.args.provider });
-      a = to + 1n;
+    for (const l of repairs as Array<{ args: { index?: number; dealId?: bigint; provider?: Address; replicaNonce?: string } }>) {
+      if (l.args.index !== shard.index || l.args.dealId === undefined || !l.args.provider) continue;
+      const n = l.args.replicaNonce ? strip(l.args.replicaNonce) : '';
+      found.push({ dealId: l.args.dealId, provider: l.args.provider, ...(n && /[^0]/.test(n) ? { replicaNonce: n } : {}) });
     }
+    for (const l of own as Array<{ args: { root?: string; id?: bigint; provider?: Address } }>) if (l.args.root && strip(l.args.root) === strip(s.root) && l.args.id !== undefined && l.args.provider) found.push({ dealId: l.args.id, provider: l.args.provider });
     for (const f of found.sort((x, y) => (y.dealId > x.dealId ? 1 : -1))) {
       if (shard.dealId !== null && f.dealId <= shard.dealId) continue;
       const deal = await publicClient.readContract({ address: t.escrow as Address, abi: ESCROW_ABI, functionName: 'deals', args: [f.dealId] }) as readonly unknown[];
