@@ -48,20 +48,54 @@ export interface ExchangeStats {
   wanted: number;
 }
 
-/** Fixed-window per-peer limiter: enough to stop a single peer from hammering the disk. */
-class PeerLimiter {
+/**
+ * Fixed-window per-peer limiter: enough to stop a single peer from hammering the disk.
+ *
+ * The window map is bounded, but a flood of fresh peer ids must neither wipe every
+ * live window (that would hand an over-limit peer a fresh budget, #19) nor lock
+ * genuine new peers out while the map is full (the objection that closed #78).
+ * So when a new peer arrives at a full map, expired windows go first; if every
+ * slot is still live, the window with the smallest count is evicted (oldest first
+ * on a tie) and the new peer takes its place. Flood windows sit at count 1, so
+ * they evict each other long before a busy window is touched — and evicting a
+ * window with count C first requires filling the map with windows of count >= C,
+ * which costs the flooder at least as many requests as the budget it could win.
+ */
+export class PeerLimiter {
   private readonly windows = new Map<string, { start: number; count: number }>();
-  constructor(private readonly max: number, private readonly windowMs: number) {}
+  constructor(
+    private readonly max: number,
+    private readonly windowMs: number,
+    private readonly maxWindows = 10_000,
+  ) {}
   allow(peer: string): boolean {
     const now = Date.now();
     const w = this.windows.get(peer);
     if (!w || now - w.start >= this.windowMs) {
+      if (!w && this.windows.size >= this.maxWindows) this.makeRoom(now);
       this.windows.set(peer, { start: now, count: 1 });
-      if (this.windows.size > 10_000) this.windows.clear();
       return true;
     }
     w.count += 1;
     return w.count <= this.max;
+  }
+  /** Free one slot for a new peer without forgetting a busy live window. */
+  private makeRoom(now: number): void {
+    let victim: string | undefined;
+    let victimCount = Infinity;
+    let victimStart = Infinity;
+    for (const [peer, w] of this.windows) {
+      if (now - w.start >= this.windowMs) {
+        this.windows.delete(peer);
+        continue;
+      }
+      if (w.count < victimCount || (w.count === victimCount && w.start < victimStart)) {
+        victim = peer;
+        victimCount = w.count;
+        victimStart = w.start;
+      }
+    }
+    if (this.windows.size >= this.maxWindows && victim !== undefined) this.windows.delete(victim);
   }
 }
 
