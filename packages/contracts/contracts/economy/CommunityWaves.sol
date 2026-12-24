@@ -38,12 +38,18 @@ contract CommunityWaves {
     address public publisher;
     address public guardian;
     bool public paused;
+    /// @notice Wall-clock start of the current pause (0 while not paused).
+    uint64 public pausedAt;
+    /// @notice Total wall-clock seconds spent in completed pauses.
+    uint256 public totalPaused;
 
     struct Wave {
         bytes32 root;
         uint128 total;
         uint128 claimed;
         uint128 perUserCap;
+        /// @notice Challenge deadline in virtual time (see _challengeNow): paused
+        ///         time does not count. Use claimableAtOf for wall time.
         uint64 claimableAt;
     }
 
@@ -117,6 +123,21 @@ contract CommunityWaves {
         return uint256(start) + wave * waveLength;
     }
 
+        /// @notice Virtual challenge clock: wall time minus all paused time, so it
+    ///         freezes while paused — the same rule as the mining vaults, where
+    ///         paused time does not count against the challenge window.
+    function _challengeNow() private view returns (uint256) {
+        return block.timestamp - (totalPaused + (paused ? block.timestamp - pausedAt : 0));
+    }
+
+    /// @notice Wall-clock time at which `wave` becomes claimable. The stored
+    ///         `claimableAt` is in virtual (pause-excluded) time; this projects
+    ///         it back to wall time, so while paused the projection keeps moving
+    ///         forward with the clock and only settles once unpaused.
+    function claimableAtOf(uint256 wave) external view returns (uint256) {
+        return uint256(waves[wave].claimableAt) + totalPaused + (paused ? block.timestamp - pausedAt : 0);
+    }
+
     /// @notice The Merkle leaf for a claim; pair hashing is OpenZeppelin's (sorted pairs).
     function leaf(uint256 wave, address account, uint256 amount) public pure returns (bytes32) {
         return keccak256(bytes.concat(keccak256(abi.encode(wave, account, amount))));
@@ -132,17 +153,17 @@ contract CommunityWaves {
         uint256 room = reserve - totalDeclared;
         if (total > room) revert AboveLifetimeCap(room);
 
-        uint64 claimableAt = uint64(block.timestamp) + challengeWindow;
+        uint64 claimableAt = uint64(_challengeNow()) + challengeWindow;
         totalDeclared += total;
         waves[wave] = Wave(root, total, 0, perUserCap, claimableAt);
-        emit WavePublished(wave, root, total, perUserCap, claimableAt);
+        emit WavePublished(wave, root, total, perUserCap, uint64(block.timestamp) + challengeWindow);
     }
 
     /// @notice The guardian rejects a wave during its challenge window; the publisher may then post a corrected one.
     function veto(uint256 wave) external {
         if (msg.sender != guardian) revert NotGuardian();
         Wave memory w = waves[wave];
-        if (w.root == bytes32(0) || block.timestamp >= w.claimableAt) revert NothingPending();
+        if (w.root == bytes32(0) || _challengeNow() >= w.claimableAt) revert NothingPending();
         totalDeclared -= w.total;
         delete waves[wave];
         emit WaveVetoed(wave, w.root);
@@ -151,7 +172,7 @@ contract CommunityWaves {
     /// @notice Pays `account` its amount in `wave`, once. Anyone may submit; tokens go to `account`.
     function claim(uint256 wave, address account, uint256 amount, bytes32[] calldata proof) external whenNotPaused {
         Wave storage w = waves[wave];
-        if (w.root == bytes32(0) || block.timestamp < w.claimableAt) revert NotClaimable();
+        if (w.root == bytes32(0) || _challengeNow() < w.claimableAt) revert NotClaimable();
         if (hasClaimed[wave][account]) revert AlreadyClaimed();
         if (amount == 0 || amount > w.perUserCap) revert AboveUserCap(w.perUserCap);
         if (!MerkleProof.verifyCalldata(proof, w.root, leaf(wave, account, amount))) revert InvalidProof();
@@ -199,13 +220,20 @@ contract CommunityWaves {
 
     function pause() external {
         if (msg.sender != guardian) revert NotGuardian();
-        paused = true;
+        if (!paused) {
+            paused = true;
+            pausedAt = uint64(block.timestamp);
+        }
         emit Paused(true);
     }
 
     function unpause() external {
         if (msg.sender != admin) revert NotAdmin();
-        paused = false;
+        if (paused) {
+            paused = false;
+            totalPaused += block.timestamp - pausedAt;
+            pausedAt = 0;
+        }
         emit Paused(false);
     }
 }
