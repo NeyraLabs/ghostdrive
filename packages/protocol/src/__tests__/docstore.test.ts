@@ -142,6 +142,27 @@ describe('DocStore', () => {
     expect((await b.store.get<Notes>('notes:v1')).n1?.body).toBe('one more');
   });
 
+  it('a mergeElsewhere result that drops the incoming changes is not accepted or marked merged', async () => {
+    const a = await device(9); const b = await device(9);
+    await a.store.change<Notes>('notes:v1', (d) => { d.n1 = { title: 'big', body: 'x'.repeat(80_000) }; });
+    // A buggy worker answers with the local save unchanged, dropping everything that came in.
+    const dropping = new DocStore({
+      automerge: Automerge, blocks: b.blocks, keys: b.keys, heads: b.heads,
+      mergeElsewhere: async (local) => local,
+    });
+    expect(await dropping.importRemote(await a.store.head('notes:v1'), a.blocks)).toBe(true);
+    expect((await dropping.get<Notes>('notes:v1')).n1?.body).toHaveLength(80_000);
+    // mergeSaved keeps the off-thread path, verified against the saved document's own heads.
+    const c = await device(9);
+    const saved = await a.store.exportSaved('notes:v1');
+    const droppingSaved = new DocStore({
+      automerge: Automerge, blocks: c.blocks, keys: c.keys, heads: c.heads,
+      mergeElsewhere: async (local) => local,
+    });
+    expect(await droppingSaved.mergeSaved('notes:v1', saved!)).toBe(true);
+    expect((await droppingSaved.get<Notes>('notes:v1')).n1?.body).toHaveLength(80_000);
+  });
+
   it('refuses bad document ids and oversized remote heads', async () => {
     const a = await device(7);
     await expect(a.store.get('../x')).rejects.toThrow(/invalid document id/);
