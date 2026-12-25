@@ -194,6 +194,9 @@ export function parseCID(cid: string): ParsedCID {
   }
   const digest = bytes.slice(o, o + hashLen.value);
   if (digest.length !== hashLen.value) throw new CIDError('truncated multihash');
+  if (o + hashLen.value !== bytes.length) throw new CIDError('trailing bytes after multihash');
+  // one spelling per value: overlong varints, uppercase or padded base32 are another spelling of the same block
+  if (cid !== cidFromDigest(digest, codec.value)) throw new CIDError('not canonical CID');
   return { version: 1, codec: codec.value, hashCode: hashCode.value, digest, bytes: bytes.slice(0, o + hashLen.value) };
 }
 

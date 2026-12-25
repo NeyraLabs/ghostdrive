@@ -54,6 +54,17 @@ describe('CIDv1 raw', () => {
     expect(isCID('bafy')).toBe(false);
     expect(isCID(EMPTY_RAW_CID)).toBe(true);
   });
+  it('rejects non-canonical spellings of a valid CID', () => {
+    const bytes = base32Decode(EMPTY_RAW_CID.slice(1));
+    // one extra byte after the digest
+    expect(isCID('b' + base32Encode(Uint8Array.from([...bytes, 0])))).toBe(false);
+    // version 1 written as an overlong varint (0x81 0x00)
+    expect(isCID('b' + base32Encode(Uint8Array.from([0x81, 0x00, ...bytes.slice(1)])))).toBe(false);
+    // uppercase payload and padded base32
+    expect(isCID('b' + EMPTY_RAW_CID.slice(1).toUpperCase())).toBe(false);
+    expect(isCID(EMPTY_RAW_CID + '=')).toBe(false);
+    expect(() => parseCID('b' + base32Encode(Uint8Array.from([...bytes, 0])))).toThrow('trailing bytes');
+  });
   it('hex helpers round-trip', () => {
     const b = crypto.getRandomValues(new Uint8Array(33));
     expect([...fromHex(toHex(b))]).toEqual([...b]);
