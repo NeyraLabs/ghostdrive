@@ -173,8 +173,9 @@ export class UploadSessions {
       if (!f.endsWith('.json') || !ID.test(id)) continue;
       try {
         const meta = JSON.parse(await readFile(this.meta(id), 'utf8')) as UploadMeta;
-        const have = (await stat(this.part(id)).catch(() => null))?.size ?? 0;
-        total += Math.max(0, meta.size - have);
+        const part = await stat(this.part(id)).catch(() => null);
+        if (!part) continue; // completed (or gone): nothing still to come
+        total += Math.max(0, meta.size - part.size);
       } catch { /* a session being removed */ }
     }
     return total;

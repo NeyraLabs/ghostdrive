@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Server } from 'node:http';
 import { request } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, readdir, rm, utimes } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryBlockstore, bytesEqual, readFile } from '@ghostdrive/protocol';
@@ -117,5 +117,20 @@ describe('upload disk quota', () => {
     // 600 GiB promised is over the 512 GiB quota, so at least the third is refused, and only ever with 507
     expect(results.at(-1)).toBe(507);
     expect(results.every((r) => r === 'ok' || r === 507)).toBe(true);
+  });
+
+  it('completed sessions still holding their result do not consume the open-upload quota', async () => {
+    const quotaDir = join(dir, 'quota-completed');
+    await mkdir(quotaDir, { recursive: true });
+    // Two completed 256 GiB uploads: complete() removes the .part file and keeps
+    // .json + .done for a day so a client that lost the response can retry.
+    for (const id of ['a'.repeat(32), 'b'.repeat(32)]) {
+      await writeFile(join(quotaDir, `${id}.json`), JSON.stringify({
+        id, size: 256 * 1024 ** 3, name: 'big', mime: 'application/octet-stream', policy: 'random', created: Date.now(),
+      }));
+      await writeFile(join(quotaDir, `${id}.done`), JSON.stringify({ cap: 'x', cid: 'y', stats: {} }));
+    }
+    const sessions = new UploadSessions(quotaDir);
+    await expect(sessions.create({ size: 1, name: 'small' })).resolves.toMatchObject({ size: 1 });
   });
 });
