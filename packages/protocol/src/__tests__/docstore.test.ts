@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as Automerge from '@automerge/automerge';
 import { KeyRing, base64urlEncode } from '../crypto.js';
 import { MemoryBlockstore } from '../blockstore.js';
@@ -52,6 +52,19 @@ describe('DocStore', () => {
     expect((await a.store.get<Notes>('notes:v1')).n1!.body).toBe('hello');
     await a.store.changeAt<Notes>('notes:v1', seen, edit);
     expect((await a.store.get<Notes>('notes:v1')).n1!.body).toBe('hello world');
+  });
+
+  it('can retry a local edit after its change block failed to write', async () => {
+    const a = await device();
+    const id = 'notes:v1';
+    await a.store.change<Notes>(id, (d) => { d.n1 = { title: 'Plan', body: 'hello' }; });
+    vi.spyOn(a.blocks, 'put').mockRejectedValueOnce(new Error('disk full'));
+    const append = () => a.store.change<Notes>(id, (d) => { d.n1!.body += '!'; });
+    await expect(append()).rejects.toThrow('disk full');
+    expect((await a.store.get<Notes>(id)).n1!.body).toBe('hello');
+    await append();
+    const reopened = new DocStore({ automerge: Automerge, blocks: a.blocks, keys: a.keys, heads: a.heads });
+    expect((await reopened.get<Notes>(id)).n1!.body).toBe('hello!');
   });
 
   it('persists changes as encrypted blocks and reloads them', async () => {
