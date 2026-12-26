@@ -78,5 +78,8 @@ describe('pinning tiers', () => {
     expect(tierProviders('cold', [])).toBeNull();
     expect(() => tierProviders('hot', ['0x' + 'a'.repeat(40)])).toThrow(PinError);
     expect(tierProviders('hot', ['0x' + 'A'.repeat(40), '0x' + 'b'.repeat(40), '0x' + 'c'.repeat(40)])).toHaveLength(3);
+    // the same provider three times (any case) is one provider, not three
+    expect(() => tierProviders('hot', ['0x' + 'a'.repeat(40), '0x' + 'A'.repeat(40), '0x' + 'a'.repeat(40)])).toThrow(PinError);
+    expect(tierProviders('hot', ['0x' + 'a'.repeat(40), '0x' + 'A'.repeat(40), '0x' + 'b'.repeat(40), '0x' + 'c'.repeat(40)])).toHaveLength(3);
   });
 });
