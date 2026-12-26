@@ -158,7 +158,7 @@ export function quotePin(opts: { tier: PinTier; bytes: number; blocks: number; m
 /** The providers allowed to hold a tier's shards: hot = the pinned SSD list; cold = anyone listed (null). */
 export function tierProviders(tier: PinTier, hotList: readonly string[]): readonly string[] | null {
   if (tier !== 'hot') return null;
-  const list = hotList.map((a) => a.toLowerCase()).filter((a) => /^0x[0-9a-f]{40}$/.test(a));
+  const list = [...new Set(hotList.map((a) => a.toLowerCase()).filter((a) => /^0x[0-9a-f]{40}$/.test(a)))];
   if (list.length < 3) throw new PinError('hot pinning needs at least three SSD providers on the pinned list');
   return list;
 }
