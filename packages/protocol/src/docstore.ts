@@ -220,11 +220,11 @@ export class DocStore {
    * error, and its retry applies the change once instead of twice (a block written without a head is never read).
    */
   private async commit(docId: string, l: Loaded, next: Doc<unknown>, before: readonly string[]): Promise<void> {
-    const cid = await this.writeBlock(docId, this.am.saveSince(next, [...before]));
     const was = { changes: l.changes, snapshot: l.snapshot };
-    l.doc = next;
-    l.changes = [...l.changes, cid];
     try {
+      const cid = await this.writeBlock(docId, this.am.saveSince(next, [...before]));
+      l.doc = next;
+      l.changes = [...l.changes, cid];
       if (l.changes.length >= this.compactEvery) await this.compact(docId, l);
       else await this.persistHead(docId, l);
     } catch (err) {
