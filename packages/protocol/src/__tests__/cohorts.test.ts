@@ -46,6 +46,34 @@ describe('operator cohorts', () => {
     expect(cohortNote(assessCohorts([], { k: 1, m: 2 }), { k: 1, m: 2 })).toBe('Not placed yet.');
   });
 
+  it('does not promise a rebuild while placement is still partial', () => {
+    // one of three hot copies placed, on the only operator: compliant (under the cap), but losing
+    // that operator leaves nothing, so the note must not claim a rebuild is possible
+    const partial = assessCohorts(
+      [{ index: 0, cohort: 'a' }, { index: 1, cohort: null }, { index: 2, cohort: null }],
+      { k: 1, m: 2 },
+    );
+    expect(partial.compliant).toBe(true);
+    expect(cohortNote(partial, { k: 1, m: 2 })).toBe(
+      'Spread over 1 operator so far: 1 of 3 shards placed, and losing the largest operator would leave 0 of the 1 needed to rebuild it.',
+    );
+    // a cold file with five of fourteen shards placed, one per operator, is in the same position
+    const cold = assessCohorts(
+      Array.from({ length: 14 }, (_, index) => ({ index, cohort: index < 5 ? `c${index}` : null })),
+      { k: 10, m: 4 },
+    );
+    expect(cold.compliant).toBe(true);
+    expect(cohortNote(cold, { k: 10, m: 4 })).toMatch(/5 of 14 shards placed, and losing the largest operator would leave 4 of the 10 needed/);
+    // once enough shards are placed that losing the largest cohort still leaves k, the promise holds
+    const enough = assessCohorts(
+      [{ index: 0, cohort: 'a' }, { index: 1, cohort: 'b' }, { index: 2, cohort: null }],
+      { k: 1, m: 2 },
+    );
+    expect(cohortNote(enough, { k: 1, m: 2 })).toBe(
+      'Spread over 2 operators: losing any one of them leaves enough to rebuild it.',
+    );
+  });
+
   it('property: after moving the excess to new cohorts no cohort is over the cap, and no fewer moves would do', () => {
     const next = rng(369);
     for (let run = 0; run < 500; run++) {

@@ -109,7 +109,18 @@ export function assessCohorts(shards: readonly PlacedShard[], layout: { readonly
 /** One line for people: what the spread means for this file. */
 export function cohortNote(risk: CohortRisk, layout: { readonly k: number; readonly m: number }): string {
   if (risk.cohorts === 0) return 'Not placed yet.';
-  if (risk.compliant) return `Spread over ${risk.cohorts} operator${risk.cohorts === 1 ? '' : 's'}: losing any one of them leaves enough to rebuild it.`;
+  if (risk.compliant) {
+    // Compliant only says no cohort is over the cap. While placement is still partial (or there is no
+    // parity), losing the largest cohort can still leave fewer than k shards, so say that instead of
+    // promising a rebuild the placed shards cannot do yet.
+    const placed = Object.values(risk.counts).reduce((n, c) => n + c, 0);
+    const left = placed - (risk.worst?.count ?? 0);
+    if (left < layout.k) {
+      return `Spread over ${risk.cohorts} operator${risk.cohorts === 1 ? '' : 's'} so far: ${placed} of ${layout.k + layout.m} shards placed, `
+        + `and losing the largest operator would leave ${left} of the ${layout.k} needed to rebuild it.`;
+    }
+    return `Spread over ${risk.cohorts} operator${risk.cohorts === 1 ? '' : 's'}: losing any one of them leaves enough to rebuild it.`;
+  }
   return `Single-operator risk: ${risk.worst!.count} of ${layout.k + layout.m} shards are run by one operator, so losing that operator would lose the file. `
     + `It moves to other operators as they join (needs ${cohortsNeeded(layout)}).`;
 }
