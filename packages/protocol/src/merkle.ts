@@ -9,6 +9,15 @@ const te = new TextEncoder();
 
 const hexBytes = (h: string): Uint8Array => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
 
+/**
+ * Whether `h` spells a commitment the way `hashOf` writes one: 32 bytes, lower-case hex, nothing else. The root
+ * below stays pure hashing over whatever leaves it is given, so the spelling is checked where a candidate is
+ * admitted (the ledger's ingest, a batch under verification), and only that candidate is refused. Without the
+ * check a malformed leaf respells silently: `parseInt` turns a bad pair into a byte, so `'0g'` repeated hashes
+ * exactly like the all-zero leaf, and an upper-case respelling of the same bytes roots differently.
+ */
+export const isCanonicalCommitment = (h: string): boolean => /^[0-9a-f]{64}$/.test(h);
+
 /** Binary Merkle root (hex) over 32-byte hex leaves, sorted so order cannot change it. Empty set → hash of nothing. */
 export async function merkleRoot(leaves: readonly string[]): Promise<string> {
   if (leaves.length === 0) return toHex(await sha256(te.encode('drive369/v3/merkle/empty')));

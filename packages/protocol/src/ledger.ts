@@ -15,7 +15,7 @@
 
 import { verifyReceiptChain, type EvidenceReceipt } from './receiptChain.js';
 import { hashOf } from './signed.js';
-import { merkleRoot } from './merkle.js';
+import { isCanonicalCommitment, merkleRoot } from './merkle.js';
 import { STORAGE_COUNT, storageCommitment, storageWeight, verifyStorageReceipt, type StorageReceipt } from './storageService.js';
 
 export class LedgerError extends Error {
@@ -258,6 +258,9 @@ export class RewardLedger {
     for (const r of receipts) {
       if (r.body.processing_mode === 'external') continue;
       const c = r.body.contribution_commitment;
+      // Admission is where a commitment's spelling is checked: a candidate that does not spell 32 bytes of
+      // lower-case hex is refused here, on its own, instead of respelling inside the batch root later.
+      if (!isCanonicalCommitment(c)) continue;
       const revoked = this.revokedAt.get(c);
       const started = startOf.get(`${c}|${r.body.job_id ?? ''}`);
       if (revoked !== undefined && started !== undefined && started >= revoked && (r.body.event_type === 'applied' || r.body.event_type === 'evaluated')) {
@@ -452,6 +455,7 @@ export const batchWeights = (b: RewardBatch): Map<string, bigint> => new Map(b.a
  */
 export async function verifyBatch(b: RewardBatch, weights: ReadonlyMap<string, bigint>): Promise<void> {
   const ids = b.allocations.map((a) => a.commitment);
+  if (ids.some((id) => !isCanonicalCommitment(id))) throw new LedgerError('non-canonical commitment in batch');
   if (new Set(ids).size !== ids.length) throw new LedgerError('duplicate commitment in batch');
   if (b.allocations.some((a) => a.amount < 0n)) throw new LedgerError('negative allocation');
   const sum = b.allocations.reduce((a, x) => a + x.amount, 0n);
