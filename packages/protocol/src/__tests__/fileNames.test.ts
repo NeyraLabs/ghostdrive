@@ -28,4 +28,15 @@ describe('names that never take the place of a file', () => {
     expect(nested.startsWith('dir/')).toBe(true);
     expect(nested.split('/')[1]!.length).toBeLessThan(255);
   });
+
+  it('keeps a marked non-ASCII name within the byte limit of a folder entry', () => {
+    const now = new Date('2026-11-12T14:05:00Z');
+    for (const long of [`${'é'.repeat(250)}.md`, `${'😀'.repeat(250)}.md`]) {
+      const put = freeFileName(long, [long], 'an agent', now);
+      expect(new TextEncoder().encode(put).length).toBeLessThan(255);
+      expect(put.endsWith('(added by an agent 2026-11-12 14:05).md')).toBe(true);
+      // no lone surrogate from cutting inside a code point
+      expect(new TextDecoder().decode(new TextEncoder().encode(put))).toBe(put);
+    }
+  });
 });
