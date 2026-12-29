@@ -92,6 +92,23 @@ describe('resumable uploads', () => {
     expect(pre.headers.get('access-control-allow-headers')).toMatch(/Upload-Offset/);
   });
 
+  it('sweeps other idle sessions without deleting or waiting for a resumed PATCH', async () => {
+    const { Readable } = await import('node:stream');
+    const sessions = new UploadSessions(join(dir, 'resuming'));
+    const active = await sessions.create({ size: 3 });
+    const idle = await sessions.create({ size: 3 });
+    const tomorrow = Date.now() + 25 * 3600 * 1000;
+    // The first bytes have not arrived yet, so both sessions still look idle on disk.
+    async function* body() {
+      expect(await sessions.sweep(tomorrow)).toBe(1);
+      yield Buffer.from('abc');
+    }
+    expect(await sessions.append(active.id, 0, Readable.from(body()))).toBe(3);
+    expect((await sessions.status(active.id)).offset).toBe(3);
+    await expect(sessions.status(idle.id)).rejects.toThrow(/no such upload/);
+    expect(await sessions.sweep(tomorrow)).toBe(1);
+  });
+
   it('sessions survive a restart and idle ones are swept', async () => {
     const sessions = new UploadSessions(join(dir, 'restart'));
     const s = await sessions.create({ size: 5 });

@@ -68,8 +68,9 @@ export class UploadSessions {
   private async serial<T>(id: string, fn: () => Promise<T>): Promise<T> {
     const prev = this.locks.get(id) ?? Promise.resolve();
     const run = prev.then(fn, fn);
-    this.locks.set(id, run.catch(() => undefined));
-    try { return await run; } finally { if (this.locks.get(id) === run) this.locks.delete(id); }
+    const tail = run.catch(() => undefined);
+    this.locks.set(id, tail);
+    try { return await run; } finally { if (this.locks.get(id) === tail) this.locks.delete(id); }
   }
 
   async create(input: Record<string, unknown>): Promise<UploadMeta & { offset: number }> {
@@ -160,6 +161,10 @@ export class UploadSessions {
 
   async remove(id: string): Promise<void> {
     if (!ID.test(id)) throw new UploadError(404, 'no such upload');
+    await this.removeFiles(id);
+  }
+
+  private async removeFiles(id: string): Promise<void> {
     await rm(this.part(id), { force: true });
     await rm(this.done(id), { force: true });
     await rm(this.meta(id), { force: true });
@@ -186,12 +191,18 @@ export class UploadSessions {
     for (const f of await readdir(this.dir).catch(() => [] as string[])) {
       const id = f.replace(/\.(json|part)$/, '');
       if (!f.endsWith('.json') || !ID.test(id)) continue;
-      const touched = Math.max(
-        (await stat(this.meta(id)).catch(() => null))?.mtimeMs ?? 0,
-        (await stat(this.part(id)).catch(() => null))?.mtimeMs ?? 0,
-        (await stat(this.done(id)).catch(() => null))?.mtimeMs ?? 0,
-      );
-      if (now - touched > IDLE_MS) { await this.remove(id); removed += 1; }
+      // create() runs this sweep. Never make a new upload wait for another request's body.
+      if (this.locks.has(id)) continue;
+      await this.serial(id, async () => {
+        const meta = await stat(this.meta(id)).catch(() => null);
+        if (!meta) return;
+        const touched = Math.max(
+          meta.mtimeMs,
+          (await stat(this.part(id)).catch(() => null))?.mtimeMs ?? 0,
+          (await stat(this.done(id)).catch(() => null))?.mtimeMs ?? 0,
+        );
+        if (now - touched > IDLE_MS) { await this.removeFiles(id); removed += 1; }
+      });
     }
     return removed;
   }
