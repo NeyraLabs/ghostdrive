@@ -144,6 +144,25 @@ describe('node API as a model host', () => {
 });
 
 describe('node API as a tool server for an agent on this machine', () => {
+  it('keeps Unicode characters intact at the MCP memory name and read limits', async () => {
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+    const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+    const client = new Client({ name: 'test', version: '1' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${apiUrl}/v1/mcp`), { requestInit: { headers: { Authorization: `Bearer ${TOKEN}` } } }));
+    try {
+      const prefix = 'a'.repeat(59);
+      const saved = await client.callTool({ name: 'ghostdrive_remember', arguments: { title: prefix + '𠮷', text: 'note' } });
+      expect(saved.isError).not.toBe(true);
+      expect(saved.content).toMatchObject([{ text: expect.stringContaining(`memory/${prefix}-`) }]);
+
+      const start = 'b'.repeat(99);
+      const { capString } = await node.drive.putFile(new TextEncoder().encode(start + '🌍end'), { name: 'planet.txt', mime: 'text/plain' });
+      const read = (maxChars: number) => client.callTool({ name: 'ghostdrive_read', arguments: { cap: capString, maxChars } });
+      expect((await read(100)).content).toMatchObject([{ text: expect.stringContaining(start + '\n\n[truncated') }]);
+      expect((await read(101)).content).toMatchObject([{ text: expect.stringContaining(start + '🌍\n\n[truncated') }]);
+    } finally { await client.close(); }
+  });
+
   it('serves the Ghostdrive tools over MCP with the token, and a message to a person waits for the owner', async () => {
     const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
     const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');

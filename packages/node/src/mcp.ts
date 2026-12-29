@@ -90,8 +90,14 @@ const MAX_TEXT_CHARS = 200_000;
 const MAX_READ_CHARS = 20_000;
 const MAX_BINARY_BYTES = 256 * 1024;
 
+/** Keep the UTF-16 length bound without leaving half a character at the cut. */
+function prefix(s: string, limit: number): string {
+  return s.slice(0, limit).replace(/[\uD800-\uDBFF]$/, '');
+}
+
 function slug(s: string): string {
-  return s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'memory';
+  const name = s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+  return prefix(name, 60) || 'memory';
 }
 
 const text = (v: unknown): { content: { type: 'text'; text: string }[] } => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 2) }] });
@@ -188,7 +194,7 @@ export function createMcpServer(api: NodeApi, opts: McpOptions = {}): McpServer 
     if (isTextual(mime, bytes)) {
       const full = new TextDecoder().decode(bytes);
       const limit = maxChars ?? MAX_READ_CHARS;
-      return text(full.length > limit ? `${full.slice(0, limit)}\n\n[truncated: ${full.length} characters in all]` : full);
+      return text(full.length > limit ? `${prefix(full, limit)}\n\n[truncated: ${full.length} characters in all]` : full);
     }
     if (bytes.length > MAX_BINARY_BYTES) return text({ mime, size: bytes.length, note: 'binary file larger than 256 KB; use `ghostdrive get <cap>` on the node to fetch it' });
     return text({ mime, size: bytes.length, base64: Buffer.from(bytes).toString('base64') });
