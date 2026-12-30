@@ -12,7 +12,7 @@ export interface ChunkOptions {
   readonly min?: number;
 }
 
-const SENTENCE = /(?<=[.!?。！？])\s+/u;
+const SENTENCE = /(?<=[.!?。！？\u0964\u0965])\s+/u;
 
 export function chunkText(text: string, opts: ChunkOptions = {}): string[] {
   const size = Math.max(100, opts.size ?? 600);
