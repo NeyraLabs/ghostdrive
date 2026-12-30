@@ -91,7 +91,7 @@ const MAX_READ_CHARS = 20_000;
 const MAX_BINARY_BYTES = 256 * 1024;
 
 function slug(s: string): string {
-  return s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'memory';
+  return s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'memory';
 }
 
 const text = (v: unknown): { content: { type: 'text'; text: string }[] } => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 2) }] });
