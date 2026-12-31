@@ -39,4 +39,17 @@ describe('names that never take the place of a file', () => {
       expect(new TextDecoder().decode(new TextEncoder().encode(put))).toBe(put);
     }
   });
+
+  it('keeps a marked name with a very long non-ASCII extension within the byte limit', () => {
+    const now = new Date('2026-11-12T14:05:00Z');
+    const name = 'a.' + '文'.repeat(80);
+    const put = freeFileName(name, [name], 'an agent', now);
+    expect(new TextEncoder().encode(put).length).toBe(231);
+    expect(put.startsWith('a (added by an agent 2026-11-12 14:05).')).toBe(true);
+    const duplicate = freeFileName(name, [name, put], 'an agent', now);
+    expect(new TextEncoder().encode(duplicate).length).toBe(233);
+    expect(duplicate.startsWith('a (added by an agent 2026-11-12 14:05 2).')).toBe(true);
+    // no lone surrogate from cutting inside a code point
+    expect(new TextDecoder().decode(new TextEncoder().encode(duplicate))).toBe(duplicate);
+  });
 });
