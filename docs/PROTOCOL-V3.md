@@ -121,7 +121,7 @@ pinning services, relays and strangers, which is what makes a paid storage marke
 
 - `MemoryBlockstore` (tests), `IndexedDBBlockstore` (browser, DB `drive369_v3`).
 - `GatewayBlockstore` (read-only): `GET https://<gw>/ipfs/<cid>?format=raw` with `Accept:
-  application/vnd.ipld.raw`, verified. Default gateways: `w3s.link`, `ipfs.io`, `dweb.link`, `cloudflare-ipfs.com`.
+  application/vnd.ipld.raw`, verified. Default gateways: `w3s.link`, `ipfs.io`, `dweb.link`.
 - A pinning relay (not in this repository) is authenticated, verifies `sha256(bytes) == cid` server-side, pins to a
   pinning service with `cidVersion: 1`, and refuses if the returned CID differs. A compromised pinning service therefore cannot
   substitute content.

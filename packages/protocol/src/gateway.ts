@@ -11,7 +11,6 @@ export const DEFAULT_GATEWAYS: readonly string[] = Object.freeze([
   'https://w3s.link',
   'https://ipfs.io',
   'https://dweb.link',
-  'https://cloudflare-ipfs.com',
 ]);
 
 export interface GatewayOptions {
