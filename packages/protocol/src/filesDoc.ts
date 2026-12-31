@@ -83,6 +83,22 @@ export function fileNameKey(name: string): string {
   return name.replace(/\\/g, '/').split('/').filter((p) => p !== '' && p !== '.').join('/').normalize('NFC').toUpperCase().toLowerCase().normalize('NFC');
 }
 
+const utf8 = new TextEncoder();
+
+/** `s` cut to at most `maxBytes` of UTF-8, never inside a code point. */
+function truncateUtf8(s: string, maxBytes: number): string {
+  if (utf8.encode(s).length <= maxBytes) return s;
+  let out = '';
+  let bytes = 0;
+  for (const ch of s) {
+    const n = utf8.encode(ch).length;
+    if (bytes + n > maxBytes) break;
+    out += ch;
+    bytes += n;
+  }
+  return out;
+}
+
 /**
  * `name` when no file in `taken` sits at the same place, else a name next to it that says who added it:
  * `report (added by an agent 2026-11-12 14:05).md`, with a number when that is taken too. For writes nobody approved
@@ -94,13 +110,19 @@ export function freeFileName(name: string, taken: Iterable<string>, by: string, 
   if (!keys.has(fileNameKey(name))) return name;
   const dot = name.lastIndexOf('.');
   const slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
-  const ext = dot > slash + 1 ? name.slice(dot) : '';
-  // the marked last segment stays well under the 255 a folder entry allows, or a file manager could not place it at all
-  const room = 200 - ext.length;
-  const full = dot > slash + 1 ? name.slice(0, dot) : name;
-  const stem = full.length - (slash + 1) > room ? full.slice(0, slash + 1 + Math.max(room, 1)) : full;
+  const rawExt = dot > slash + 1 ? name.slice(dot) : '';
   const stamp = now.toISOString().slice(0, 16).replace('T', ' ');
-  let put = `${stem} (added by ${by} ${stamp})${ext}`;
+  const marker = ` (added by ${by} ${stamp})`;
+  // the marked last segment stays well under the 255 bytes a folder entry allows, or a file manager could not
+  // place it at all; the budget is bytes, so a long non-ASCII name is cut by UTF-8 length, not character count
+  // A very long "extension" would otherwise carry the marked name past the limit on its own, so cap it
+  // to the budget left after the marker, reserving room for the stem and a duplicate count; ordinary
+  // extensions fit that budget and pass through unchanged.
+  const ext = truncateUtf8(rawExt, Math.max(1, 240 - utf8.encode(marker).length - 10));
+  const room = Math.max(1, 240 - utf8.encode(marker).length - utf8.encode(ext).length - 4);
+  const full = dot > slash + 1 ? name.slice(0, dot) : name;
+  const stem = full.slice(0, slash + 1) + truncateUtf8(full.slice(slash + 1), room);
+  let put = `${stem}${marker}${ext}`;
   for (let n = 2; keys.has(fileNameKey(put)); n++) put = `${stem} (added by ${by} ${stamp} ${n})${ext}`;
   return put;
 }
