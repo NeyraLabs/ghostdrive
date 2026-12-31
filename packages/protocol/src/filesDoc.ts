@@ -110,11 +110,15 @@ export function freeFileName(name: string, taken: Iterable<string>, by: string, 
   if (!keys.has(fileNameKey(name))) return name;
   const dot = name.lastIndexOf('.');
   const slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
-  const ext = dot > slash + 1 ? name.slice(dot) : '';
+  const rawExt = dot > slash + 1 ? name.slice(dot) : '';
   const stamp = now.toISOString().slice(0, 16).replace('T', ' ');
   const marker = ` (added by ${by} ${stamp})`;
   // the marked last segment stays well under the 255 bytes a folder entry allows, or a file manager could not
   // place it at all; the budget is bytes, so a long non-ASCII name is cut by UTF-8 length, not character count
+  // A very long "extension" would otherwise carry the marked name past the limit on its own, so cap it
+  // to the budget left after the marker, reserving room for the stem and a duplicate count; ordinary
+  // extensions fit that budget and pass through unchanged.
+  const ext = truncateUtf8(rawExt, Math.max(1, 240 - utf8.encode(marker).length - 10));
   const room = Math.max(1, 240 - utf8.encode(marker).length - utf8.encode(ext).length - 4);
   const full = dot > slash + 1 ? name.slice(0, dot) : name;
   const stem = full.slice(0, slash + 1) + truncateUtf8(full.slice(slash + 1), room);
