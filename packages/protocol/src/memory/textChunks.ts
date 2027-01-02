@@ -31,7 +31,7 @@ export function chunkText(text: string, opts: ChunkOptions = {}): string[] {
       return;
     }
     if (current.length + piece.length + 1 > size) {
-      const tail = current.slice(-overlap);
+      const tail = overlap > 0 ? current.slice(-overlap) : '';
       push();
       current = tail.includes(' ') ? `${tail.slice(tail.indexOf(' ') + 1)} ` : '';
     }
